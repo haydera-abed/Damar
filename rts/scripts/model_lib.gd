@@ -37,6 +37,12 @@ const TURRET_SPLIT := {
 		"pivot": Vector3(0.166, 0.0, 0.025), "muzzle": Vector3(-0.97, 0.178, 0.0)},
 	"flak_tank": {"y": -0.06, "min_y": -0.085, "x0": -0.3, "x1": 0.76, "z": 0.33, "barrel_z": 0.08, "barrel_y": -0.06,
 		"pivot": Vector3(0.208, 0.0, -0.034), "muzzle": Vector3(-0.97, 0.004, -0.02)},
+	# رشاش العربة: سبطانته في النموذج تتجه للخلف فنديره نصف دورة (flip)
+	"jeep": {"y": 0.4, "min_y": 0.36, "x0": -0.05, "x1": 0.62, "z": 0.22, "barrel_z": 0.0, "barrel_y": 9.0,
+		"pivot": Vector3(0.274, 0.0, -0.048), "muzzle": Vector3(0.56, 0.556, -0.05), "flip": true},
+	# رشاش السيارة المسلحة: كتلة بلا سبطانة واضحة فنضيف سبطانة حقيقية [الارتفاع، الطول، نصف القطر]
+	"technical": {"y": 0.19, "min_y": 0.165, "x0": 0.45, "x1": 0.85, "z": 0.16, "barrel_z": 0.0, "barrel_y": 9.0,
+		"pivot": Vector3(0.645, 0.0, -0.014), "muzzle": Vector3(0.36, 0.29, -0.014), "barrel": [0.29, 0.3, 0.014]},
 }
 static var _split_cache := {}
 
@@ -154,7 +160,10 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 		var pv := _split_turret(model, kind)
 		if pv:
 			out.turret = pv
-			out.muzzle = (TURRET_SPLIT[kind].muzzle as Vector3) - (TURRET_SPLIT[kind].pivot as Vector3)
+			var m: Vector3 = (TURRET_SPLIT[kind].muzzle as Vector3) - (TURRET_SPLIT[kind].pivot as Vector3)
+			if TURRET_SPLIT[kind].get("flip", false):
+				m = Vector3(-m.x, m.y, -m.z)
+			out.muzzle = m
 	# لا صبغة لونية فوق النماذج (كانت تجعلها باهتة)؛ الفريق يُعرف بالعلم والحلقة الأرضية
 	return out
 
@@ -225,6 +234,30 @@ static func _split_turret(model: Node3D, kind: String) -> Node3D:
 	mi.get_parent().add_child(pivot)
 	var tm := MeshInstance3D.new()
 	tm.mesh = _split_cache[kind][1]
-	tm.position = -(cfg.pivot as Vector3)
+	var pv: Vector3 = cfg.pivot
+	if cfg.get("flip", false):
+		# نصف دورة حول محور البرج: v' = R(π)·(v − pivot)
+		tm.rotation.y = PI
+		tm.position = Vector3(pv.x, 0.0, pv.z)
+	else:
+		tm.position = -pv
 	pivot.add_child(tm)
+	if cfg.has("barrel"):
+		var bcfg: Array = cfg.barrel
+		var b := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = bcfg[2]
+		cm.bottom_radius = bcfg[2]
+		cm.height = bcfg[1]
+		cm.radial_segments = 8
+		b.mesh = cm
+		b.material_override = Models.mat(Color(0.07, 0.07, 0.07), 0.5, 0.6)
+		b.rotation.z = PI / 2
+		b.position = Vector3(-bcfg[1] * 0.5, bcfg[0], 0.0)
+		pivot.add_child(b)
+		var box := MeshInstance3D.new()
+		box.mesh = Models.box_mesh(Vector3(0.09, 0.05, 0.04))
+		box.material_override = b.material_override
+		box.position = Vector3(0.02, bcfg[0], 0.0)
+		pivot.add_child(box)
 	return pivot

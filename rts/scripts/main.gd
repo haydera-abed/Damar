@@ -1621,7 +1621,8 @@ func _frame_battle() -> void:
 		var lay := [["tank", Vector3(0, 0, 0)], ["rifle", Vector3(-3.5, 0, 3)], ["rifle", Vector3(-2, 0, 3.6)],
 			["rocket", Vector3(-0.5, 0, 3.8)], ["rifle", Vector3(1.2, 0, 3.6)], ["rocket", Vector3(2.8, 0, 3.2)],
 			["jeep", Vector3(4.5, 0, -0.5)], ["heavy_tank", Vector3(-6.0, 0, -1.0)],
-			["old_tank", Vector3(-1.0, 0, -6.5)], ["flak_tank", Vector3(5.0, 0, -6.0)]]
+			["old_tank", Vector3(-1.0, 0, -6.5)], ["flak_tank", Vector3(5.0, 0, -6.0)],
+			["technical", Vector3(9.5, 0, 2.0)]]
 		for l in lay:
 			var u := spawn_unit(0, l[0], hq)
 			u.position = c + (l[1] as Vector3)
@@ -1631,6 +1632,7 @@ func _frame_battle() -> void:
 			made.append(u)
 		made[0].turret.rotation.y = -1.1
 		var turn := 1.2
+		made[6].turret.rotation.y = -1.3
 		for u in made.slice(7):
 			if u.turret:
 				u.turret.rotation.y = turn
