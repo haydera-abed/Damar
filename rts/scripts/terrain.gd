@@ -19,7 +19,6 @@ var theme: Dictionary = {}
 const RIVER_W := 7.0
 var mask_img: Image
 var mask_tex: ImageTexture
-var mesh_instance: MeshInstance3D
 var material: ShaderMaterial
 
 
@@ -198,25 +197,36 @@ func build_mask() -> void:
 	mask_tex = ImageTexture.create_from_image(mask_img)
 
 
-func build_mesh(fog_tex: Texture2D) -> MeshInstance3D:
+const CHUNK := 16                 # مربعات في كل قطعة من الأرض
+var chunks := {}                  # Vector2i -> MeshInstance3D
+var root_node: Node3D
+
+
+## يبني قطعة واحدة من الأرض (لتحديث جزء صغير فقط عند تسوية الأرض تحت مبنى)
+func _chunk_mesh(ci: int, cj: int) -> ArrayMesh:
+	var i0 := ci * CHUNK
+	var j0 := cj * CHUNK
+	var i1 := mini(i0 + CHUNK, n - 1)
+	var j1 := mini(j0 + CHUNK, n - 1)
+	var w := i1 - i0 + 1
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var idx := PackedInt32Array()
-	verts.resize(n * n)
-	norms.resize(n * n)
-	for j in n:
-		for i in n:
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
 			var x := i * STEP
 			var z := j * STEP
-			verts[j * n + i] = Vector3(x, heights[j * n + i], z)
-			norms[j * n + i] = normal(x, z)
-	for j in n - 1:
-		for i in n - 1:
-			var a := j * n + i
-			var b := a + 1
-			var c := a + n
-			var d := c + 1
-			idx.append_array([a, b, c, b, d, c])
+			verts.append(Vector3(x, heights[j * n + i], z))
+			# المتجه العمودي من فروق الارتفاع المجاورة (أسرع من أخذ العينات)
+			var hl := heights[j * n + maxi(i - 1, 0)]
+			var hr := heights[j * n + mini(i + 1, n - 1)]
+			var hd := heights[maxi(j - 1, 0) * n + i]
+			var hu := heights[mini(j + 1, n - 1) * n + i]
+			norms.append(Vector3(hl - hr, 2.0 * STEP, hd - hu).normalized())
+	for j in range(j1 - j0):
+		for i in range(i1 - i0):
+			var a := j * w + i
+			idx.append_array([a, a + 1, a + w, a + 1, a + w + 1, a + w])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -224,6 +234,35 @@ func build_mesh(fog_tex: Texture2D) -> MeshInstance3D:
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## تسوية الأرض تحت مبنى إلى ارتفاع واحد مع انحدار ناعم حوله
+func flatten(r: Rect2, y: float, margin: float) -> void:
+	var g := r.grow(margin)
+	var i0 := clampi(floori(g.position.x / STEP), 0, n - 1)
+	var i1 := clampi(ceili(g.end.x / STEP), 0, n - 1)
+	var j0 := clampi(floori(g.position.y / STEP), 0, n - 1)
+	var j1 := clampi(ceili(g.end.y / STEP), 0, n - 1)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var p := Vector2(i * STEP, j * STEP)
+			var cx := clampf(p.x, r.position.x, r.end.x)
+			var cz := clampf(p.y, r.position.y, r.end.y)
+			var d := Vector2(p.x - cx, p.y - cz).length()
+			var k := smoothstep(0.0, margin, d)
+			heights[j * n + i] = lerpf(y, heights[j * n + i], k)
+	if root_node == null:
+		return
+	for cj in range(j0 / CHUNK, j1 / CHUNK + 1):
+		for ci in range(i0 / CHUNK, i1 / CHUNK + 1):
+			# القطعة تبدأ عند حدها وتشاركه مع جارتها، فنحدّث الجارة السابقة أيضاً
+			for key: Vector2i in [Vector2i(ci, cj), Vector2i(ci - 1, cj), Vector2i(ci, cj - 1), Vector2i(ci - 1, cj - 1)]:
+				if chunks.has(key):
+					(chunks[key] as MeshInstance3D).mesh = _chunk_mesh(key.x, key.y)
+
+
+func build_mesh(fog_tex: Texture2D) -> Node3D:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
 	var T := "res://assets/textures/"
@@ -251,7 +290,14 @@ func build_mesh(fog_tex: Texture2D) -> MeshInstance3D:
 	material.set_shader_parameter("mask_tex", mask_tex)
 	material.set_shader_parameter("fog_tex", fog_tex)
 	material.set_shader_parameter("map_size", size)
-	mesh_instance = MeshInstance3D.new()
-	mesh_instance.mesh = mesh
-	mesh_instance.material_override = material
-	return mesh_instance
+	root_node = Node3D.new()
+	var nc := ceili(float(n - 1) / CHUNK)
+	for cj in nc:
+		for ci in nc:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _chunk_mesh(ci, cj)
+			mi.material_override = material
+			mi.layers = 3      # الطبقة 2 تخص طبقات الأرض (آثار الحروق وأرضيات المباني)
+			root_node.add_child(mi)
+			chunks[Vector2i(ci, cj)] = mi
+	return root_node

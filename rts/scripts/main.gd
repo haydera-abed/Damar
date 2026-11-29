@@ -381,11 +381,10 @@ func _place_structure(kind: String, o: Vector2i) -> void:
 				push_warning("structure %s at %s blocked" % [kind, o])
 				return
 	var s := Structure.new()
-	var y := -INF
-	for p: Vector2 in [Vector2(o.x, o.y), Vector2(o.x + sz.x, o.y), Vector2(o.x, o.y + sz.y), Vector2(o.x + sz.x, o.y + sz.y)]:
-		y = maxf(y, terrain.height(p.x * C, p.y * C))
+	var y := _ground_level(o, sz)
 	s.setup(self, kind, o, y)
 	world.add_child(s)
+	_settle(s, o, sz, y)
 	structures.append(s)
 	for yy in sz.y:
 		for xx in sz.x:
@@ -976,18 +975,32 @@ func _check_victory() -> void:
 
 func _footprint_y(kind: String, o: Vector2i) -> float:
 	var s: Vector2i = Data.BUILDINGS[kind].size
-	var y := -INF
+	return _ground_level(o, s)
+
+
+## الارتفاع الذي تُسوّى إليه الأرض تحت مبنى (متوسط الأركان والوسط)
+func _ground_level(o: Vector2i, s: Vector2i) -> float:
+	var y := 0.0
 	for p: Vector2 in [Vector2(o.x, o.y), Vector2(o.x + s.x, o.y), Vector2(o.x, o.y + s.y), Vector2(o.x + s.x, o.y + s.y),
 			Vector2(o.x + s.x * 0.5, o.y + s.y * 0.5)]:
-		y = maxf(y, terrain.height(p.x * C, p.y * C))
-	return y
+		y += terrain.height(p.x * C, p.y * C)
+	return y / 5.0
+
+
+## يسوّي الأرض تحت المبنى ويضع أرضية ترابية/خرسانية تمزجه بما حوله
+func _settle(e: Node3D, o: Vector2i, s: Vector2i, y: float) -> void:
+	var r := Rect2(Vector2(o) * C, Vector2(s) * C)
+	terrain.flatten(r.grow(0.4), y, 3.5)
+	e.add_child(Models.ground_pad(s.x * C, s.y * C))
 
 
 ## يضع موقع بناء (المال يُخصم من المستدعي)
 func place_site(team: int, kind: String, o: Vector2i) -> Building:
 	var b := Building.new()
-	b.setup(self, team, kind, o, _footprint_y(kind, o))
+	var gy := _footprint_y(kind, o)
+	b.setup(self, team, kind, o, gy)
 	world.add_child(b)
+	_settle(b, o, b.size, gy)
 	buildings.append(b)
 	for y in b.size.y:
 		for x in b.size.x:

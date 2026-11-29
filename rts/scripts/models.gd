@@ -402,7 +402,7 @@ static func building_model(kind: String, size: Vector2i, tc: Color) -> Dictionar
 	var steel := tmat("metal_plate", METAL, 0.8, 0.6)
 	var window := mat(Color(1.0, 0.85, 0.55), 0.3, 0.0, 1.4)
 	# أساس خرساني يمتد تحت الأرض لتغطية الانحدار
-	bx(root, Vector3(w - 0.1, 1.6, dd - 0.1), Vector3(0, -0.5, 0), concrete(CONCRETE.darkened(0.35)))
+	bx(root, Vector3(w - 0.3, 1.6, dd - 0.3), Vector3(0, -0.82, 0), concrete(CONCRETE.darkened(0.35)))
 	match kind:
 		"hq":
 			bx(root, Vector3(w * 0.84, 3.0, dd * 0.62), Vector3(0, 1.8, -0.6), wall)
@@ -709,15 +709,15 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dictionary:
 	var w := size.x * Data.CELL
 	var dd := size.y * Data.CELL
-	var g := ModelLib.instance(kind, tc, Vector2(w, dd) * 0.96)
+	var g := ModelLib.instance(kind, tc, Vector2(w, dd) * 0.99)
 	if g.is_empty():
 		return {}
 	var root := Node3D.new()
 	var d := {"root": root, "turret": null, "spinner": null, "muzzle": Vector3.ZERO, "glow": null,
 		"doors": [], "missile": null}
-	bx(root, Vector3(w - 0.1, 1.6, dd - 0.1), Vector3(0, -0.55, 0), concrete(CONCRETE.darkened(0.35)))
+	bx(root, Vector3(w - 0.3, 1.6, dd - 0.3), Vector3(0, -0.82, 0), concrete(CONCRETE.darkened(0.35)))
 	var model: Node3D = g.root
-	model.position.y = 0.25
+	model.position.y = 0.0
 	root.add_child(model)
 	var gs: Vector3 = g.size
 	if kind == "turret" or kind == "aa":
@@ -743,11 +743,11 @@ static func structure_model(kind: String, size: Vector2i) -> Dictionary:
 	var w := size.x * Data.CELL
 	var dd := size.y * Data.CELL
 	var root := Node3D.new()
-	bx(root, Vector3(w - 0.1, 1.4, dd - 0.1), Vector3(0, -0.5, 0), concrete(CONCRETE.darkened(0.3)))
+	bx(root, Vector3(w - 0.3, 1.4, dd - 0.3), Vector3(0, -0.72, 0), concrete(CONCRETE.darkened(0.3)))
 	var g := ModelLib.instance(kind, Color(0.7, 0.7, 0.7), Vector2(w, dd) * 0.95)
 	var h: float = Data.STRUCTURES[kind].height
 	if not g.is_empty():
-		(g.root as Node3D).position.y = 0.2
+		(g.root as Node3D).position.y = 0.0
 		root.add_child(g.root)
 		h = (g.size as Vector3).y
 	elif kind == "oil":
@@ -763,3 +763,39 @@ static func structure_model(kind: String, size: Vector2i) -> Dictionary:
 	var flag := bx(root, Vector3(0.04, 0.6, 1.0), Vector3(w * 0.42, h + 2.7, dd * 0.42 - 0.5), mat(Color.WHITE))
 	flag.visible = false
 	return {"root": root, "flag": flag, "height": h}
+
+
+
+static var _pad_tex: Texture2D
+
+
+## أرضية تحت المبنى: تراب مدكوك وخرسانة بحواف ناعمة تتلاشى في الأرض (تُسقط على الأرض فقط)
+static func ground_pad(w: float, dd: float) -> Decal:
+	if _pad_tex == null:
+		var src: Image = (tex("concrete_wall_008", "diff") as Texture2D).get_image()
+		if src.is_compressed():
+			src.decompress()
+		src = src.duplicate()
+		src.resize(128, 128)
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.08
+		var img := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+		for y in 128:
+			for x in 128:
+				var u := absf(x - 63.5) / 64.0
+				var v := absf(y - 63.5) / 64.0
+				var edge := maxf(u, v)
+				var nz := noise.get_noise_2d(x, y) * 0.12
+				var a := 1.0 - smoothstep(0.62 + nz, 0.98, edge)
+				var c := src.get_pixel(x, y)
+				# أغمق قليلاً قرب الجدران (اتساخ وظل)
+				var dark := lerpf(0.62, 0.85, smoothstep(0.35, 0.7, edge))
+				img.set_pixel(x, y, Color(c.r * dark, c.g * dark * 0.97, c.b * dark * 0.92, a * 0.92))
+		_pad_tex = ImageTexture.create_from_image(img)
+	var d := Decal.new()
+	d.texture_albedo = _pad_tex
+	d.size = Vector3(w + 4.0, 3.0, dd + 4.0)
+	d.cull_mask = 2
+	d.upper_fade = 0.3
+	d.lower_fade = 0.3
+	return d

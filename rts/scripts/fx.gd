@@ -463,7 +463,7 @@ func scorch(p: Vector3, size: float) -> void:
 	d.size = Vector3(size * 2.0, 4.0, size * 2.0)
 	d.position = Vector3(p.x, main.ground_y(p.x, p.z), p.z)
 	d.rotation.y = randf() * TAU
-	d.cull_mask = 1
+	d.cull_mask = 2       # على الأرض فقط، لا على المباني والوحدات
 	add_child(d)
 	decals.append(d)
 	if decals.size() > 50:
