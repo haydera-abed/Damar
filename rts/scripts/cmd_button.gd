@@ -73,13 +73,26 @@ func _draw() -> void:
 			Color(0.45, 0.45, 0.45) if locked else Color.WHITE)
 	elif title != "":
 		var col := Color(0.6, 0.6, 0.6) if locked else Color(0.95, 0.92, 0.85)
-		var fs := 15
+		# يقسم العنوان على سطرين أو ثلاثة ويصغّر الخط حتى يتسع داخل الزر
+		var words: Array = Array(title.split(" ", false))
 		var lines: Array = [title]
-		if font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 6:
-			lines = Array(title.split(" ", false, 1))
-		var y0 := size.y * 0.5 + 6 - (lines.size() - 1) * 10
+		var fs := 15
+		if font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 6 and words.size() > 1:
+			var half := int(ceil(words.size() / 2.0))
+			lines = [" ".join(words.slice(0, half)), " ".join(words.slice(half))]
+		var widest := 0.0
+		for ln in lines:
+			widest = maxf(widest, font.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		while widest > size.x - 6 and fs > 10:
+			fs -= 1
+			widest = 0.0
+			for ln in lines:
+				widest = maxf(widest, font.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		var lh := fs + 5
+		var y0 := size.y * 0.5 + fs * 0.4 - (lines.size() - 1) * lh * 0.5
 		for li in lines.size():
-			draw_string(font, Vector2(0, y0 + li * 20), lines[li], HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
+			draw_string_outline(font, Vector2(0, y0 + li * lh), lines[li], HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, 3, Color(0, 0, 0, 0.7))
+			draw_string(font, Vector2(0, y0 + li * lh), lines[li], HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
 	if icon_tex and title != "":
 		draw_rect(Rect2(0, size.y - label_h - 1, size.x, label_h + 1), Color(0, 0, 0, 0.55))
 		draw_string(font, Vector2(0, size.y - 4), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12,

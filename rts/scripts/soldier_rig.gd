@@ -14,7 +14,8 @@ const POSES := {
 
 
 ## حركات واقعية مشتركة لكل الجنود (نفس الهيكل العظمي): ركض بالسلاح، وقوف، وقفة قتال، سقوط
-const CLIPS := {"run": true, "idle": true, "aim": true, "die_b": false, "die_f": false}
+const CLIPS := {"run": true, "idle": true, "aim": true, "die_b": false, "die_f": false,
+	"advance": true, "hit": false}
 static var _lib: AnimationLibrary
 
 
@@ -53,11 +54,24 @@ static func find_skeleton(n: Node) -> Skeleton3D:
 ## يجهّز بيانات الهيكل: أرقام العظام وأي جهة هي «يمين» الجندي
 static func setup(skel: Skeleton3D) -> Dictionary:
 	var ids := {}
+	var spine := skel.find_bone("Spine02")
 	for name in ["Hips", "RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand"]:
 		ids[name] = skel.find_bone(name)
 	if ids.values().has(-1):
 		return {}
-	return {"ids": ids}
+	return {"ids": ids, "spine": spine}
+
+
+## ارتداد السلاح: الجذع يرتد للخلف لحظة الإطلاق (يُضاف فوق الحركة الحالية)
+static func recoil(rig: Dictionary, skel: Skeleton3D, body: Node3D, kick: float) -> void:
+	var sp: int = rig.get("spine", -1)
+	if sp < 0 or kick <= 0.001:
+		return
+	var to_skel := skel.global_transform.basis.inverse() * body.global_transform.basis
+	var right := (to_skel * Vector3(1, 0, 0)).normalized()
+	var gb := skel.get_bone_global_pose(sp)
+	var axis := (gb.basis.inverse() * right).normalized()
+	skel.set_bone_pose_rotation(sp, skel.get_bone_pose_rotation(sp) * Quaternion(axis, -0.14 * kick))
 
 
 ## يطبّق وضعية الذراعين. body = عقدة الجندي (أمامها +Z)

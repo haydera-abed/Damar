@@ -476,6 +476,7 @@ func _aim(delta: float, p: Vector3, rotate_body: bool) -> bool:
 
 func _fire() -> void:
 	cooldown = weapon.cooldown * randf_range(0.92, 1.08)
+	fire_kick = 1.0
 	var src: Node3D = turret if turret else body
 	var muzzle: Vector3 = src.global_transform * (model.muzzle as Vector3)
 	if model.get("tip"):
@@ -594,6 +595,13 @@ func _animate(delta: float) -> void:
 
 
 func _on_damaged(attacker) -> void:
+	# ارتداد الجندي عند إصابته (إن لم يكن يتحرك)
+	if not is_vehicle and alive and hp > 0.0 and not moving and hit_t <= 0.0 and visible:
+		var ap: AnimationPlayer = model.get("anim")
+		if ap and ap.has_animation("rig/hit") and randf() < 0.5:
+			clip = "rig/hit"
+			ap.play("rig/hit", 0.08)
+			hit_t = minf(0.6, ap.get_animation("rig/hit").length)
 	if state == IDLE and can_attack() and Entity.valid(attacker) and attacker.team != team and can_hit(attacker):
 		target = attacker
 		forced_target = false
@@ -710,6 +718,8 @@ func _return(delta: float) -> void:
 ## الذراعان تمسكان السلاح من الحركة نفسها أثناء الركض، وفي وضعية تصويب ثابتة عند الوقوف.
 var clip := ""
 var anim_acc := 0.0
+var fire_kick := 0.0
+var hit_t := 0.0
 
 
 func _animate_soldier(delta: float, skel: Skeleton3D, ap: AnimationPlayer) -> void:
@@ -719,9 +729,13 @@ func _animate_soldier(delta: float, skel: Skeleton3D, ap: AnimationPlayer) -> vo
 	if rigged:
 		var want := "rig/idle"
 		if moving:
-			want = "rig/run"
+			# تقدّم مع الإطلاق عند الهجوم، وركض عادي في غير ذلك
+			want = "rig/advance" if (attack_move or state == ATTACK) and ap.has_animation("rig/advance") else "rig/run"
 		elif state == ATTACK and Entity.valid(target):
 			want = "rig/aim"
+		if hit_t > 0.0:
+			hit_t -= delta
+			want = clip
 		if want != clip:
 			clip = want
 			ap.play(want, 0.25)
@@ -750,7 +764,7 @@ func _animate_soldier(delta: float, skel: Skeleton3D, ap: AnimationPlayer) -> vo
 	var ids: Dictionary = model.rig.ids
 	var w: Node3D = model.weapon_node
 	var launcher: bool = kind in Models.LAUNCHERS
-	if rigged and clip == "rig/run" and not launcher:
+	if rigged and (clip == "rig/run" or clip == "rig/advance" or clip == "rig/hit") and not launcher:
 		# السلاح بين اليدين كما في حركة الركض
 		var rh := SoldierRig.bone_pos(skel, body, ids.RightHand)
 		var lh := SoldierRig.bone_pos(skel, body, ids.LeftHand)
@@ -760,6 +774,9 @@ func _animate_soldier(delta: float, skel: Skeleton3D, ap: AnimationPlayer) -> vo
 		w.position = rh
 		return
 	SoldierRig.apply(model.rig, skel, body, kind)
+	if fire_kick > 0.0:
+		SoldierRig.recoil(model.rig, skel, body, fire_kick)
+		fire_kick = maxf(0.0, fire_kick - delta * 7.0)
 	if launcher:
 		w.position = SoldierRig.bone_pos(skel, body, ids.RightShoulder) + Vector3(0, 0.12, 0.05)
 		w.rotation = Vector3.ZERO

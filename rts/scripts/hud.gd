@@ -95,42 +95,76 @@ func _label(sz: int, col: Color) -> Label:
 	return l
 
 
+## صفيحة معدنية عسكرية مرسومة بالكود: تدرّج، حافة مضيئة أعلى وظل أسفل، زوايا مشطوفة، مسامير صغيرة وخط ذهبي
+static func _ui_plate(top: Color, bottom: Color, edge: Color, rivets := true, chamfer := 5) -> ImageTexture:
+	var n := 48
+	var img := Image.create_empty(n, n, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.35
+	for y in n:
+		for x in n:
+			var cx: int = mini(x, n - 1 - x)
+			var cy: int = mini(y, n - 1 - y)
+			# زوايا مشطوفة شفافة
+			if cx + cy < chamfer:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			var c := top.lerp(bottom, float(y) / (n - 1))
+			c = c.lightened(noise.get_noise_2d(x, y) * 0.04)
+			var d: int = mini(cx, cy)
+			if cx + cy == chamfer or d == 0:
+				c = edge
+			elif d == 1:
+				c = c.lightened(0.18) if y < n / 2 else c.darkened(0.35)
+			elif d == 2:
+				c = c.lightened(0.06) if y < n / 2 else c.darkened(0.12)
+			if rivets and ((x == 6 or x == n - 7) and (y == 6 or y == n - 7)):
+				c = edge.darkened(0.2)
+			if rivets and ((x == 7 or x == n - 6) and (y == 7 or y == n - 6)):
+				c = c.darkened(0.5)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+static func _plate_box(tex: Texture2D, margin := 4.0) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = 10
+	sb.texture_margin_right = 10
+	sb.texture_margin_top = 10
+	sb.texture_margin_bottom = 10
+	sb.content_margin_left = margin + 4
+	sb.content_margin_right = margin + 4
+	sb.content_margin_top = margin
+	sb.content_margin_bottom = margin
+	return sb
+
+
 func _make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = load("res://assets/fonts/Cairo.ttf")
 	t.default_font_size = 18
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.17, 0.17, 0.95)
-	sb.border_color = Color(0.42, 0.4, 0.34)
-	sb.set_border_width_all(1)
-	sb.border_width_top = 2
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = 6
-	sb.content_margin_right = 6
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	var hv := sb.duplicate() as StyleBoxFlat
-	hv.bg_color = Color(0.22, 0.23, 0.22, 0.95)
-	var pr := sb.duplicate() as StyleBoxFlat
-	pr.bg_color = Color(0.3, 0.26, 0.12, 0.95)
-	pr.border_color = Color(1.0, 0.78, 0.3)
-	var ds := sb.duplicate() as StyleBoxFlat
-	ds.bg_color = Color(0.1, 0.1, 0.1, 0.8)
+	var gold := Color(0.78, 0.62, 0.3)
+	var sb := _plate_box(_ui_plate(Color(0.24, 0.25, 0.22), Color(0.13, 0.14, 0.12), Color(0.45, 0.42, 0.33)))
+	var hv := _plate_box(_ui_plate(Color(0.3, 0.31, 0.27), Color(0.17, 0.18, 0.15), gold))
+	var pr := _plate_box(_ui_plate(Color(0.42, 0.33, 0.14), Color(0.24, 0.18, 0.07), Color(1.0, 0.8, 0.35)))
+	var ds := _plate_box(_ui_plate(Color(0.11, 0.11, 0.1, 0.9), Color(0.07, 0.07, 0.07, 0.9), Color(0.25, 0.25, 0.23), false))
 	t.set_stylebox("normal", "Button", sb)
 	t.set_stylebox("hover", "Button", hv)
 	t.set_stylebox("pressed", "Button", pr)
 	t.set_stylebox("hover_pressed", "Button", pr)
 	t.set_stylebox("disabled", "Button", ds)
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_color("font_color", "Button", Color(0.95, 0.91, 0.82))
+	t.set_color("font_hover_color", "Button", Color(1.0, 0.92, 0.7))
+	t.set_color("font_pressed_color", "Button", Color(1.0, 0.9, 0.6))
 	t.set_color("font_disabled_color", "Button", Color(0.5, 0.5, 0.5))
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.07, 0.075, 0.07, 0.9)
-	panel.border_color = Color(0.5, 0.45, 0.32, 0.9)
-	panel.set_border_width_all(1)
-	panel.border_width_top = 2
-	panel.set_corner_radius_all(6)
-	panel.set_content_margin_all(6)
+	t.set_color("font_outline_color", "Button", Color(0, 0, 0, 0.8))
+	t.set_constant("outline_size", "Button", 3)
+	var panel := _plate_box(_ui_plate(Color(0.1, 0.11, 0.1, 0.93), Color(0.05, 0.055, 0.05, 0.93), gold, true, 7), 6.0)
 	t.set_stylebox("panel", "PanelContainer", panel)
+	t.set_color("font_outline_color", "Label", Color(0, 0, 0, 0.75))
+	t.set_constant("outline_size", "Label", 3)
 	return t
 
 
@@ -451,7 +485,7 @@ func _build_menu() -> void:
 	menu_faction = Game.saved_faction
 	menu_teams = Game.saved_teams
 	menu_panel = _modal()
-	var p := _center_panel(1000, 640)
+	var p := _center_panel(1000, 560)
 	menu_panel.add_child(p)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
