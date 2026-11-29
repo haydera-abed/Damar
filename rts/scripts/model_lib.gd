@@ -30,6 +30,9 @@ const MAP_OBJECTS := ["house", "apartment", "oil"]
 const TURRET_SPLIT := {
 	"tank": {"y": -0.115, "x0": -0.2, "x1": 0.7, "z": 0.3, "barrel_z": 0.09, "barrel_y": -0.06,
 		"pivot": Vector3(0.276, 0.0, -0.013), "muzzle": Vector3(-0.97, 0.04, -0.01)},
+	# الدبابة الثقيلة: البرج يُحدَّد بمركز كل مثلث (جوانبه تلامس سطح الهيكل)
+	"heavy_tank": {"y": 0.075, "min_y": 0.045, "x0": -0.2, "x1": 0.52, "z": 0.34, "barrel_z": 0.08, "barrel_y": 0.1,
+		"pivot": Vector3(0.146, 0.0, -0.009), "muzzle": Vector3(-0.97, 0.227, -0.03)},
 }
 static var _split_cache := {}
 
@@ -194,7 +197,13 @@ static func _split_turret(model: Node3D, kind: String) -> Node3D:
 				var a := idx[t]
 				var b := idx[t + 1]
 				var c := idx[t + 2]
-				if _is_turret(verts[a], cfg) and _is_turret(verts[b], cfg) and _is_turret(verts[c], cfg):
+				var is_t := false
+				if cfg.has("min_y"):
+					var lo := minf(verts[a].y, minf(verts[b].y, verts[c].y))
+					is_t = lo >= cfg.min_y and _is_turret((verts[a] + verts[b] + verts[c]) / 3.0, cfg)
+				else:
+					is_t = _is_turret(verts[a], cfg) and _is_turret(verts[b], cfg) and _is_turret(verts[c], cfg)
+				if is_t:
 					ti.append_array([a, b, c])
 				else:
 					hi.append_array([a, b, c])
