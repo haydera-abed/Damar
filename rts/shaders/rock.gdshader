@@ -19,7 +19,7 @@ void fragment() {
 	vec3 c = texture(rock_d, wpos.zy * tiling).rgb * bw.x + texture(rock_d, wpos.xz * tiling).rgb * bw.y + texture(rock_d, wpos.xy * tiling).rgb * bw.z;
 	vec3 nm = texture(rock_n, wpos.zy * tiling).rgb * bw.x + texture(rock_n, wpos.xz * tiling).rgb * bw.y + texture(rock_n, wpos.xy * tiling).rgb * bw.z;
 	float f = texture(fog_tex, wpos.xz / map_size).r;
-	ALBEDO = c * COLOR.rgb * 0.62 * mix(0.05, 1.0, f);
+	ALBEDO = c * COLOR.rgb * 0.42 * mix(0.05, 1.0, f);
 	NORMAL_MAP = nm;
 	ROUGHNESS = 0.9;
 }

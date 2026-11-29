@@ -64,7 +64,7 @@ static func _fix_materials(n: Node, done: Dictionary) -> void:
 			if m is BaseMaterial3D and not done.has(m):
 				done[m] = true
 				var bm := m as BaseMaterial3D
-				bm.albedo_color = Color(0.78, 0.76, 0.72)
+				bm.albedo_color = Color(0.9, 0.88, 0.85)
 				bm.roughness = maxf(bm.roughness, 0.85)
 				bm.metallic = minf(bm.metallic, 0.15)
 				bm.metallic_specular = 0.3
@@ -148,8 +148,7 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 		if pv:
 			out.turret = pv
 			out.muzzle = (TURRET_SPLIT[kind].muzzle as Vector3) - (TURRET_SPLIT[kind].pivot as Vector3)
-	if fit != Vector2.ZERO:
-		_tint(model, overlay)   # المباني فقط؛ الوحدات تُميَّز بحلقة ملونة على الأرض
+	# لا صبغة لونية فوق النماذج (كانت تجعلها باهتة)؛ الفريق يُعرف بالعلم والحلقة الأرضية
 	return out
 
 
