@@ -39,6 +39,7 @@ func setup(m: Node, t: int, k: String, o: Vector2i, base_y: float) -> void:
 	position = Vector3((o.x + size.x * 0.5) * Data.CELL, base_y, (o.y + size.y * 0.5) * Data.CELL)
 	rally = dock_point() + Vector3(randf_range(-2, 2), 0, 3.0)
 	model = Models.building_model(k, size, Data.TEAM_COLORS[t])
+	Models.apply_camo(model.root, Data.FACTIONS[m.teams[t].faction].camo)
 	add_child(model.root)
 	turret = model.turret
 	bar_height = data.height + 1.2

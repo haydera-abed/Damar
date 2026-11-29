@@ -13,6 +13,7 @@ const AIR_HEIGHT := 9.0
 
 const TEAM_COLORS := [Color(0.2, 0.5, 1.0), Color(0.92, 0.22, 0.15), Color(0.25, 0.8, 0.3), Color(0.95, 0.78, 0.15)]
 const TEAM_LABELS := ["أنت", "الخصم الأحمر", "الخصم الأخضر", "الخصم الأصفر"]
+const COLOR_NAMES := ["الأزرق", "الأحمر", "الأخضر", "الأصفر"]
 
 const ARMOR_LIGHT := 0
 const ARMOR_HEAVY := 1
@@ -128,30 +129,30 @@ const FACTIONS := [
 	{"name": "جبهة الصقر", "desc": "جيش حديث متوازن: دبابات، عربات، ومروحيات هجومية.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "rocket"], "factory": ["jeep", "tank"], "airfield": ["heli"]},
 		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"],
-		"powers": ["supply", "artillery", "airstrike"], "hp_mult": 1.0, "cost_mult": 1.0, "power_mult": 1.0},
+		"powers": ["supply", "artillery", "airstrike"], "hp_mult": 1.0, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(1.0, 1.0, 1.0, 0.0)},
 	{"name": "الفيلق الحديدي", "desc": "قوة ثقيلة بطيئة: دبابات ضخمة، مدفعية بعيدة المدى وراجمات صواريخ.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "rocket"], "factory": ["heavy_tank", "flak_tank", "artillery", "mlrs"]},
 		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
-		"powers": ["supply", "artillery", "carpet"], "hp_mult": 1.25, "cost_mult": 1.0, "power_mult": 1.0},
+		"powers": ["supply", "artillery", "carpet"], "hp_mult": 1.25, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(0.5, 0.56, 0.48, 0.6)},
 	{"name": "كتائب الصحراء", "desc": "مقاتلون سريعون رخيصون: سيارات مسلحة، عربات صواريخ، وكمائن. مبانيها تستهلك طاقة أقل.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["militia", "rpg_militia"], "factory": ["quad", "technical", "buggy", "old_tank"]},
 		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
-		"powers": ["supply", "ambush", "artillery"], "hp_mult": 0.9, "cost_mult": 0.85, "power_mult": 0.5},
+		"powers": ["supply", "ambush", "artillery"], "hp_mult": 0.9, "cost_mult": 0.85, "power_mult": 0.5, "camo": Color(1.0, 0.82, 0.55, 0.5)},
 	{"name": "سرب العقاب", "desc": "قوة جوية: مسيّرات ومروحيات حربية ثقيلة، قنّاصون، وإنزال مظلي خلف خطوط العدو. طائراتها أرخص بـ25%.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "sniper", "rocket"], "factory": ["apc", "jeep"],
 			"airfield": ["drone", "heli", "gunship"]},
 		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"],
-		"powers": ["supply", "paradrop", "airstrike"], "hp_mult": 0.95, "cost_mult": 1.0, "power_mult": 1.0, "air_cost_mult": 0.75},
+		"powers": ["supply", "paradrop", "airstrike"], "hp_mult": 0.95, "cost_mult": 1.0, "power_mult": 1.0, "air_cost_mult": 0.75, "camo": Color(0.46, 0.52, 0.62, 0.65)},
 	{"name": "درع البرق", "desc": "سلاح متطور: دبابات ليزر، جنود الصاعقة الكهربائية، صواريخ موجّهة، ونبضة تشلّ مركبات العدو.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "shock_trooper", "rocket"],
 			"factory": ["jeep", "laser_tank", "missile_carrier"]},
 		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
-		"powers": ["supply", "emp", "airstrike"], "hp_mult": 1.1, "cost_mult": 1.1, "power_mult": 1.0},
-	{"name": "الحرس الجبلي", "desc": "مشاة أشداء ومدفعية خفيفة: فرق هاون، قاذفو لهب، مدمّرات دبابات، وتعزيزات سريعة.",
+		"powers": ["supply", "emp", "airstrike"], "hp_mult": 1.1, "cost_mult": 1.1, "power_mult": 1.0, "camo": Color(0.3, 0.42, 0.8, 0.65)},
+	{"name": "الحرس الجبلي", "desc": "مشاة أشداء ومدفعية خفيفة: فرق هاون، قاذفو لهب، مدمّرات دبابات، وتعزيزات سريعة. تمويه ثلجي أبيض.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "flamer", "mortar", "rocket"],
 			"factory": ["jeep", "tank_destroyer", "flak_tank"]},
 		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
-		"powers": ["supply", "artillery", "reinforce"], "hp_mult": 1.05, "cost_mult": 0.95, "power_mult": 1.0},
+		"powers": ["supply", "artillery", "reinforce"], "hp_mult": 1.05, "cost_mult": 0.95, "power_mult": 1.0, "camo": Color(0.93, 0.95, 0.97, 0.65)},
 ]
 
 ## مبانٍ محايدة على الخريطة: يحتلها المشاة للتحصن، وآبار نفط تعطي دخلاً لمن يسيطر عليها

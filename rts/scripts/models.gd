@@ -712,13 +712,96 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 	if kind in SOLDIERS:
 		r = 0.55
 	var tag := ring(r)
-	tag.material_override = mat(Color(tc.r, tc.g, tc.b, 0.55), 1.0, 0.0, 0.0, true)
+	tag.material_override = mat(Color(tc.r, tc.g, tc.b, 0.85), 1.0, 0.0, 0.0, true)
 	tag.position.y = 0.06
-	if Data.UNITS.has(kind) and Data.UNITS[kind].get("air", false):
-		tag.position.y = -Data.AIR_HEIGHT + 0.1
-		tag.visible = false
+	var is_air: bool = Data.UNITS.has(kind) and Data.UNITS[kind].get("air", false)
+	if is_air:
+		# الطائرات: حلقة الفريق حول جسمها في الجو
+		tag.position.y = size.y * 0.35
 	root.add_child(tag)
+	_team_marks(d, kind, size, tc, is_air)
 	return d
+
+
+## علامات الفريق الظاهرة من الأعلى: شارة على ذراعي الجندي، وراية على هوائي المركبة
+static func _team_marks(d: Dictionary, kind: String, size: Vector3, tc: Color, is_air: bool) -> void:
+	var root: Node3D = d.root
+	var team_mat := mat(tc, 0.6, 0.0, 0.0)
+	team_mat.emission_enabled = true
+	team_mat.emission = tc
+	team_mat.emission_energy_multiplier = 0.35
+	if kind in SOLDIERS:
+		var skel: Skeleton3D = d.get("skel")
+		if skel == null:
+			return
+		for side in [["LeftArm", "LeftForeArm"], ["RightArm", "RightForeArm"]]:
+			var b := skel.find_bone(side[0])
+			var c := skel.find_bone(side[1])
+			if b < 0 or c < 0:
+				continue
+			var rb := skel.get_bone_global_rest(b)
+			var rc := skel.get_bone_global_rest(c)
+			var dir := rc.origin - rb.origin
+			var len := dir.length()
+			if len < 0.0001:
+				continue
+			var att := BoneAttachment3D.new()
+			att.bone_name = side[0]
+			skel.add_child(att)
+			var band := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = len * 0.34
+			cm.bottom_radius = len * 0.34
+			cm.height = len * 0.42
+			cm.radial_segments = 10
+			band.mesh = cm
+			band.material_override = team_mat
+			band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			# من إحداثيات الهيكل في وضع الراحة إلى إحداثيات العظمة
+			var up := dir / len
+			var side_v := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+			var bas := Basis(side_v, up, side_v.cross(up)).orthonormalized()
+			band.transform = rb.affine_inverse() * Transform3D(bas, rb.origin + dir * 0.35)
+			att.add_child(band)
+		return
+	if is_air:
+		return
+	# هوائي خلفي عليه راية بلون الفريق
+	var steel := mat(Color(0.12, 0.12, 0.12), 0.5, 0.6)
+	var base := Vector3(size.x * 0.3, size.y * 0.75, -size.z * 0.36)
+	cy(root, 0.025, 1.6, base + Vector3(0, 0.8, 0), steel, Vector3.ZERO, -1.0, 5)
+	bx(root, Vector3(0.03, 0.42, 0.7), base + Vector3(0, 1.38, -0.36), team_mat)
+
+
+## تمويه الجيش: يضرب ألوان خامات النموذج بلون الجيش (لا يمس علامات الفريق ذات المادة الخاصة)
+static var _camo_cache := {}
+
+
+static func apply_camo(n: Node, camo: Color) -> void:
+	if camo.a <= 0.0:
+		return
+	if n is MeshInstance3D and (n as MeshInstance3D).material_override == null and (n as MeshInstance3D).mesh:
+		var mi := n as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(s)
+			if not (m is StandardMaterial3D) or (m as StandardMaterial3D).albedo_texture == null:
+				continue
+			var key := "%d_%s" % [m.get_instance_id(), camo.to_html()]
+			if not _camo_cache.has(key):
+				var sm := m as StandardMaterial3D
+				var cm := ShaderMaterial.new()
+				cm.shader = preload("res://shaders/camo.gdshader")
+				cm.set_shader_parameter("albedo_tex", sm.albedo_texture)
+				cm.set_shader_parameter("base_col", sm.albedo_color)
+				cm.set_shader_parameter("camo", Vector3(camo.r, camo.g, camo.b))
+				cm.set_shader_parameter("strength", camo.a)
+				if sm.normal_enabled and sm.normal_texture:
+					cm.set_shader_parameter("normal_tex", sm.normal_texture)
+					cm.set_shader_parameter("has_normal", true)
+				_camo_cache[key] = cm
+			mi.set_surface_override_material(s, _camo_cache[key])
+	for c in n.get_children():
+		apply_camo(c, camo)
 
 
 static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dictionary:
@@ -748,7 +831,18 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	if kind != "turret" and kind != "aa":
 		var steel := tmat("metal_plate", METAL, 0.8, 0.6)
 		cy(root, 0.05, 4.5, Vector3(w * 0.45, 2.25, dd * 0.45), steel, Vector3.ZERO, -1.0, 6)
-		d.glow = bx(root, Vector3(0.04, 0.7, 1.1), Vector3(w * 0.45, 4.1, dd * 0.45 - 0.55), mat(tc, 0.6, 0.1, 0.8))
+		d.glow = bx(root, Vector3(0.05, 1.1, 1.8), Vector3(w * 0.45, 3.9, dd * 0.45 - 0.9), mat(tc, 0.6, 0.1, 0.8))
+	else:
+		# البرج الدفاعي: علم صغير
+		var steel2 := tmat("metal_plate", METAL, 0.8, 0.6)
+		cy(root, 0.04, 3.0, Vector3(w * 0.4, 1.5, dd * 0.4), steel2, Vector3.ZERO, -1.0, 6)
+		bx(root, Vector3(0.04, 0.6, 0.9), Vector3(w * 0.4, 2.7, dd * 0.4 - 0.45), mat(tc, 0.6, 0.1, 0.8))
+	# شريط بلون الفريق حول قاعدة المبنى
+	var band_m := mat(tc, 0.6, 0.0, 0.5)
+	bx(root, Vector3(w - 0.25, 0.22, 0.06), Vector3(0, -0.08, dd * 0.5 - 0.17), band_m)
+	bx(root, Vector3(w - 0.25, 0.22, 0.06), Vector3(0, -0.08, -dd * 0.5 + 0.17), band_m)
+	bx(root, Vector3(0.06, 0.22, dd - 0.25), Vector3(w * 0.5 - 0.17, -0.08, 0), band_m)
+	bx(root, Vector3(0.06, 0.22, dd - 0.25), Vector3(-w * 0.5 + 0.17, -0.08, 0), band_m)
 	return d
 
 

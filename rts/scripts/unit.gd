@@ -61,6 +61,8 @@ func setup(m: Node, t: int, k: String) -> void:
 	if data.weapon != "":
 		weapon = Data.WEAPONS[data.weapon]
 	model = Models.unit_model(k, Data.TEAM_COLORS[t])
+	if not k in Models.SOLDIERS:
+		Models.apply_camo(model.root, Data.FACTIONS[m.teams[t].faction].camo)
 	body = model.root
 	add_child(body)
 	turret = model.turret

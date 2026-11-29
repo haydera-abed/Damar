@@ -35,6 +35,10 @@ var diff_btns: Array[Button] = []
 var msg_t := 0.0
 var shown_money := 0.0
 var ctx_src = null
+var legend: PanelContainer
+var legend_rows: Array = []
+var intro_lbl: Label
+var intro_t := 0.0
 var flash_rect: ColorRect           # المبنى المحدد الذي تُعرض وحداته
 
 
@@ -193,7 +197,66 @@ func _build_powers() -> void:
 
 
 ## أزرار قدرات القائد حسب جيش اللاعب (تُبنى عند بدء المعركة)
+## اسم الفريق كما يراه اللاعب: أنت / الحليف الأحمر / الخصم الأخضر
+func team_name(t: int) -> String:
+	if t == 0:
+		return "أنت"
+	return ("الحليف " if main.allied(0, t) else "الخصم ") + Data.COLOR_NAMES[t]
+
+
+func faction_name(t: int) -> String:
+	return Data.FACTIONS[main.teams[t].faction].name
+
+
+## قائمة الفرق وجيوشها أعلى يمين الشاشة، ولافتة البداية
+func _build_legend() -> void:
+	if legend:
+		legend.queue_free()
+	legend_rows.clear()
+	legend = PanelContainer.new()
+	legend.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	legend.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	legend.position = Vector2(-6, 4)
+	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(legend)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	legend.add_child(vb)
+	var parts: PackedStringArray = []
+	for t in main.teams.size():
+		var row := HBoxContainer.new()
+		row.layout_direction = Control.LAYOUT_DIRECTION_RTL
+		row.add_theme_constant_override("separation", 6)
+		var sw := ColorRect.new()
+		sw.color = Data.TEAM_COLORS[t]
+		sw.custom_minimum_size = Vector2(14, 14)
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(sw)
+		var l := _label(14, Color(0.92, 0.92, 0.92))
+		l.text = "%s: %s" % [team_name(t), faction_name(t)]
+		row.add_child(l)
+		vb.add_child(row)
+		legend_rows.append(l)
+		if t > 0:
+			parts.append("%s (%s)" % [Data.COLOR_NAMES[t], faction_name(t)])
+	if intro_lbl == null:
+		intro_lbl = _label(24, Color(1.0, 0.88, 0.5))
+		intro_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		intro_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		intro_lbl.offset_left = -450.0
+		intro_lbl.offset_right = 450.0
+		intro_lbl.offset_top = 110.0
+		intro_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+		intro_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		intro_lbl.add_theme_constant_override("outline_size", 6)
+		intro_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(intro_lbl)
+	intro_lbl.text = "جيشك: %s\nفي مواجهة: %s" % [faction_name(0), "، ".join(parts)]
+	intro_t = 6.0
+
+
 func on_game_start() -> void:
+	_build_legend()
 	for k in power_btns:
 		power_btns[k].queue_free()
 	power_btns.clear()
@@ -613,6 +676,16 @@ func _process(delta: float) -> void:
 	if msg_t > 0.0:
 		msg_t -= delta
 		msg_lbl.modulate.a = clampf(msg_t, 0.0, 1.0)
+	if intro_lbl:
+		# حد للخطوة: أول إطار بعد التحميل قد يكون طويلاً
+		intro_t = maxf(0.0, intro_t - minf(delta, 0.1))
+		intro_lbl.modulate.a = clampf(intro_t, 0.0, 1.0)
+		intro_lbl.visible = intro_t > 0.0 and main.running
+	if legend:
+		legend.visible = top_bar.visible
+		for i in legend_rows.size():
+			var tm: Team = main.teams[i]
+			(legend_rows[i] as Label).modulate.a = 0.45 if tm.defeated else 1.0
 	var t: Team = main.teams[0]
 	shown_money = move_toward(shown_money, t.money, maxf(absf(t.money - shown_money) * delta * 6.0, 30.0 * delta))
 	money_lbl.text = "$ %d" % int(round(shown_money))

@@ -78,6 +78,10 @@ func _draw() -> void:
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * f, bar.size.y)),
 			Color(0.3, 0.95, 0.35) if f > 0.6 else (Color(1.0, 0.8, 0.2) if f > 0.3 else Color(1, 0.25, 0.2)))
 		draw_string(font, Vector2(x, 70), "%d / %d" % [int(e.hp), int(e.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.8, 0.8))
+		# الفريق والجيش (لوحدات ومباني الآخرين)
+		if e.team > 0:
+			var who: String = "%s — %s" % [main.hud.team_name(e.team), main.hud.faction_name(e.team)]
+			draw_string(font, Vector2(6, 124), who, HORIZONTAL_ALIGNMENT_LEFT, size.x - 12, 13, Data.TEAM_COLORS[e.team].lightened(0.35))
 		if e.rank > 0:
 			_chevrons(Vector2(x + 90, 66), e.rank)
 		draw_string(font, Vector2(x, 94), _state_text(e), HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 4, 14, Color(0.7, 0.9, 1.0))
