@@ -99,6 +99,8 @@ func _ready() -> void:
 			shot_showcase = true
 		elif a == "--feature-test":
 			feature_test = true
+		elif a == "--shot-defs":
+			shot_defs = true
 		elif a == "--shot-pick":
 			shot_pick = true
 		elif a == "--super-test":
@@ -1916,10 +1918,27 @@ func _autotest_step(delta: float) -> void:
 
 
 var shot_pick := false
+var shot_defs := false
 
 
 func _frame_battle() -> void:
 	ais.clear()
+	if shot_defs:
+		var hq0 = null
+		for b in buildings:
+			if b.team == 0 and b.kind == "hq":
+				hq0 = b
+		var c0: Vector2i = grid.to_cell(hq0.position) + Vector2i(6, -8)
+		var i := 0
+		for k in ["bunker", "gatling", "wall", "wall", "wall", "turret"]:
+			var o: Vector2i = c0 + Vector2i([0, 3, 6, 7, 8, 10][i], 0)
+			var bk := place_site(0, k, o)
+			bk.add_progress(999.0)
+			i += 1
+		input_ctrl.center_on(grid.to_world(c0 + Vector2i(5, 0)))
+		input_ctrl.dist = shot_dist
+		input_ctrl._apply()
+		return
 	if shot_pick:
 		teams[0].cmd_points = 11000.0
 		hud.rebuild_powers()
