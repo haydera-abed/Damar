@@ -35,7 +35,7 @@ const UNITS := {
 	"missile_carrier": {"len": 5.0, "yaw": PI / 2},
 	"tank_destroyer": {"len": 4.6, "yaw": PI / 2},
 }
-const MAP_OBJECTS := ["house", "apartment", "oil"]
+const MAP_OBJECTS := ["house", "apartment", "oil", "hospital", "repair_bay", "reinforce_pad", "arty_platform"]
 ## تقسيم النموذج إلى هيكل وبرج دوّار (بإحداثيات النموذج الأصلية، قبل التدوير والتحجيم)
 const TURRET_SPLIT := {
 	"tank": {"y": -0.115, "x0": -0.2, "x1": 0.7, "z": 0.3, "barrel_z": 0.09, "barrel_y": -0.06,

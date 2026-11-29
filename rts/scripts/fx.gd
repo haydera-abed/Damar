@@ -391,6 +391,14 @@ func _lightning(from: Vector3, to: Vector3) -> void:
 		prev = p
 
 
+## علاج (صليب أخضر) أو إصلاح (شرر وأدوات)
+func heal_fx(p: Vector3, infantry: bool) -> void:
+	if infantry:
+		_billboard(p, 0.8, 0.5, Color(0.4, 1.0, 0.5))
+	else:
+		_ps(p, _spark_mat, _spark_grad, 4, 0.4, Vector2(1.5, 3.0), Vector2(0.06, 0.12), Vector3(0, -6.0, 0), 60.0)
+
+
 func zap_spark(p: Vector3) -> void:
 	_ps(p, _spark_mat, _spark_grad, 4, 0.3, Vector2(2.0, 5.0), Vector2(0.06, 0.12), Vector3(0, -6.0, 0), 90.0)
 	_billboard(p, 0.8, 0.06, Color(0.6, 0.8, 1.0))

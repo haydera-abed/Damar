@@ -52,8 +52,12 @@ func is_structure() -> bool:
 	return true
 
 
+## مبنى يُسيطر عليه (بئر نفط أو مبنى تقني) — لا يُدمَّر ولا يُحتل
 func is_oil() -> bool:
-	return kind == "oil"
+	return data.get("capture", false)
+
+
+var tech_t := 0.0
 
 
 func is_producer() -> bool:
@@ -142,11 +146,16 @@ func capture(u: Unit) -> void:
 		return
 	team = u.team
 	_update_flag()
+	tech_t = 5.0
 	if u.team == 0:
-		main.hud.msg("سيطرتَ على بئر نفط: +$%d/ث" % int(data.income), Color(1.0, 0.85, 0.4))
-		main.audio.say("oil", true)
+		if kind == "oil":
+			main.hud.msg("سيطرتَ على بئر نفط: +$%d/ث" % int(data.income), Color(1.0, 0.85, 0.4))
+			main.audio.say("oil", true)
+		else:
+			main.hud.msg("سيطرتَ على %s: %s" % [data.name, data.desc], Color(1.0, 0.85, 0.4))
+			main.audio.say("built", true)
 	elif main.hostile(0, u.team) and team >= 0:
-		main.hud.msg("العدو سيطر على بئر نفط!", Color(1.0, 0.5, 0.4))
+		main.hud.msg("العدو سيطر على " + data.name + "!", Color(1.0, 0.5, 0.4))
 
 
 func take_damage(amount: float, attacker) -> void:
@@ -175,7 +184,7 @@ func tick(delta: float) -> void:
 	if team < 0:
 		return
 	if is_oil():
-		main.teams[team].money += data.income * delta * main.teams[team].income_mult
+		_tech_tick(delta)
 		return
 	# كل جندي بالداخل يطلق من نافذة
 	for u in occupants:
@@ -196,3 +205,47 @@ func tick(delta: float) -> void:
 		var from := position + dir * radius * 0.85 + Vector3(randf_range(-1, 1), randf_range(1.5, data.height * 0.8), randf_range(-1, 1))
 		var dmg: float = u.weapon.damage * u.weapon.mult[t.armor] * 1.25 * u.damage_mult()
 		main.fx.shot(from, t.aim_point(), u.weapon.fx, t, dmg, u)
+
+
+## خدمة المباني التقنية للفريق المسيطر
+func _tech_tick(delta: float) -> void:
+	match kind:
+		"oil":
+			main.teams[team].money += data.income * delta * main.teams[team].income_mult
+			return
+	tech_t -= delta
+	if tech_t > 0.0:
+		return
+	match kind:
+		"hospital", "repair_bay":
+			tech_t = 1.0
+			var heal_inf: bool = kind == "hospital"
+			for u in main.units:
+				if u.team != team or not u.alive or u.hp >= u.max_hp:
+					continue
+				if heal_inf != (not u.is_vehicle) or u.air:
+					continue
+				if u.position.distance_to(position) < 16.0:
+					u.hp = minf(u.max_hp, u.hp + u.max_hp * 0.06)
+					if u.visible and randf() < 0.4:
+						main.fx.heal_fx(u.position + Vector3(0, 1.2, 0), heal_inf)
+		"reinforce_pad":
+			tech_t = 90.0
+			var veh: Array = main.teams[team].produces("factory")
+			if veh.is_empty():
+				return
+			var k: String = veh[mini(1, veh.size() - 1)]
+			var g: MapGrid = main.grid
+			var c: Vector2i = g.nearest_free(g.to_cell(position + Vector3(0, 0, size.y * Data.CELL * 0.5 + 2.5)))
+			main.fx.ambush_dust(g.to_world(c))
+			var u: Unit = main.spawn_at(team, k, g.to_world(c))
+			if team == 0:
+				main.hud.msg("وصلت تعزيزات من المنصة: " + u.data.name, Color(0.6, 1.0, 0.7))
+		"arty_platform":
+			var w: Dictionary = Data.WEAPONS.howitzer
+			var t = main.find_enemy(position, team, 34.0, w)
+			if t == null or t.is_air():
+				tech_t = 1.0
+				return
+			tech_t = 6.0
+			main.fx.heavy_shot(position + Vector3(0, 3.0, 0), t.aim_point(), w, t, w.damage, self)

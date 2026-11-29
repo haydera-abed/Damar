@@ -160,7 +160,17 @@ const FACTIONS := [
 const STRUCTURES := {
 	"house": {"name": "بيت", "hp": 1400.0, "size": Vector2i(3, 3), "slots": 4, "height": 3.5},
 	"apartment": {"name": "عمارة سكنية", "hp": 2400.0, "size": Vector2i(4, 4), "slots": 8, "height": 7.0},
-	"oil": {"name": "بئر نفط", "hp": 99999.0, "size": Vector2i(2, 2), "slots": 0, "height": 4.0, "income": 9.0},
+	"oil": {"name": "بئر نفط", "hp": 99999.0, "size": Vector2i(2, 2), "slots": 0, "height": 4.0, "income": 9.0,
+		"capture": true},
+	# مبانٍ تقنية محايدة: يسيطر عليها المشاة فتخدم فريقهم
+	"hospital": {"name": "مستشفى ميداني", "hp": 99999.0, "size": Vector2i(3, 3), "slots": 0, "height": 3.5,
+		"capture": true, "desc": "يعالج مشاتك القريبين"},
+	"repair_bay": {"name": "ورشة إصلاح", "hp": 99999.0, "size": Vector2i(3, 3), "slots": 0, "height": 4.0,
+		"capture": true, "desc": "يصلح مركباتك القريبة"},
+	"reinforce_pad": {"name": "منصة تعزيزات", "hp": 99999.0, "size": Vector2i(3, 3), "slots": 0, "height": 3.0,
+		"capture": true, "desc": "ترسل مركبة مجانية كل 90 ثانية"},
+	"arty_platform": {"name": "منصة مدفعية", "hp": 99999.0, "size": Vector2i(3, 3), "slots": 0, "height": 3.5,
+		"capture": true, "desc": "تقصف الأعداء حتى 34 متراً"},
 }
 
 const BUILDINGS := {

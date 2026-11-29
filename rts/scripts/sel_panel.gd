@@ -24,7 +24,11 @@ func _chevrons(at: Vector2, n: int, s := 7.0) -> void:
 func _state_text(e) -> String:
 	if e is Structure:
 		if e.is_oil():
-			return ("دخل: $%d/ث" % int(e.data.income)) if e.team >= 0 else "محايدة — أرسل جندياً للسيطرة عليها"
+			if e.team < 0:
+				return "محايد — أرسل جندياً للسيطرة عليه"
+			if e.kind == "oil":
+				return "دخل: $%d/ث" % int(e.data.income)
+			return e.data.get("desc", "")
 		if e.team < 0:
 			return "فارغ — أرسل المشاة للتحصن (%d أماكن)" % e.slots
 		return "بداخله %d/%d من المشاة" % [e.occupants.size(), e.slots]
