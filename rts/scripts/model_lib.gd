@@ -73,13 +73,13 @@ static func has(kind: String) -> bool:
 		var p := path_for(kind)
 		_scenes[kind] = load(p) if ResourceLoader.exists(p) else null
 		if _scenes[kind]:
-			_fix_materials((_scenes[kind] as PackedScene).instantiate(), {})
+			_fix_materials((_scenes[kind] as PackedScene).instantiate(), {}, ModelStyle.bright(kind))
 	return _scenes[kind] != null
 
 
 ## مواد النماذج المولَّدة لامعة وفاتحة أكثر من اللازم تحت شمس الصحراء: نجعلها مطفأة وأغمق قليلاً.
 ## المواد مشتركة بين كل نسخ المشهد، فيكفي تعديلها مرة واحدة.
-static func _fix_materials(n: Node, done: Dictionary) -> void:
+static func _fix_materials(n: Node, done: Dictionary, bright := 1.0) -> void:
 	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
 		var mesh := (n as MeshInstance3D).mesh
 		for i in mesh.get_surface_count():
@@ -87,12 +87,13 @@ static func _fix_materials(n: Node, done: Dictionary) -> void:
 			if m is BaseMaterial3D and not done.has(m):
 				done[m] = true
 				var bm := m as BaseMaterial3D
-				bm.albedo_color = Color(0.9, 0.88, 0.85)
+				# السطوع موحّد حسب جدول الأسلوب (ModelStyle)
+				bm.albedo_color = Color(0.9, 0.88, 0.85) * bright
 				bm.roughness = maxf(bm.roughness, 0.85)
 				bm.metallic = minf(bm.metallic, 0.15)
 				bm.metallic_specular = 0.3
 	for c in n.get_children():
-		_fix_materials(c, done)
+		_fix_materials(c, done, bright)
 	if n.get_parent() == null:
 		n.queue_free()
 

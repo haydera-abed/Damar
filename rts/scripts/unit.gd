@@ -64,9 +64,15 @@ func setup(m: Node, t: int, k: String) -> void:
 	max_hp *= hm
 	hp = max_hp
 	model = Models.unit_model(k, Data.TEAM_COLORS[t])
-	if not k in Models.SOLDIERS:
-		Models.apply_camo(model.root, Data.FACTIONS[m.teams[t].faction].camo)
+	# تمويه الجيش للمركبات، وتوحيد التشبّع لكل النماذج (والجنود بلا تمويه)
+	var camo: Color = Data.FACTIONS[m.teams[t].faction].camo if not k in Models.SOLDIERS else Color(1, 1, 1, 0)
+	Models.apply_camo(model.root, camo, ModelStyle.sat(k))
 	body = model.root
+	if not air:
+		var cs := Models.contact_shadow(radius * 2.6 + (0.6 if is_vehicle else 0.3), radius * (3.2 if is_vehicle else 2.6) + 0.6)
+		cs.position.y = 0.3
+		cs.visible = Game.quality > 0
+		body.add_child(cs)
 	add_child(body)
 	turret = model.turret
 	bar_height = model.height + 0.6

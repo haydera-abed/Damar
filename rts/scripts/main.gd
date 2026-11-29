@@ -6,6 +6,26 @@ extends Node3D
 static var saved_difficulty := 1
 static var skip_menu := false
 static var high_quality := true
+## جودة الرسوم: 0 منخفضة، 1 متوسطة، 2 عالية (تُحفظ بين الجلسات)
+static var quality := -1
+const QUALITY_NAMES := ["منخفضة", "متوسطة", "عالية"]
+
+
+static func load_quality() -> void:
+	if quality >= 0:
+		return
+	var cf := ConfigFile.new()
+	quality = 1
+	if cf.load("user://settings.cfg") == OK:
+		quality = int(cf.get_value("gfx", "quality", 1))
+	high_quality = quality > 0
+
+
+static func save_quality() -> void:
+	var cf := ConfigFile.new()
+	cf.load("user://settings.cfg")
+	cf.set_value("gfx", "quality", quality)
+	cf.save("user://settings.cfg")
 static var saved_map := 0
 static var saved_faction := 0
 static var saved_teams := false       # في خرائط الأربعة: أنت وحليف ضد اثنين
@@ -99,6 +119,8 @@ func _ready() -> void:
 			shot_showcase = true
 		elif a == "--feature-test":
 			feature_test = true
+		elif a.begins_with("--quality="):
+			quality = int(a.split("=")[1])
 		elif a == "--shot-defs":
 			shot_defs = true
 		elif a == "--shot-pick":
@@ -245,16 +267,35 @@ func _build_environment() -> void:
 	add_child(camera)
 
 
-## جودة الرسوم: المنخفضة تطفئ الظلال والضباب الجوي لهواتف أضعف
+## جودة الرسوم:
+## منخفضة: بلا ظلال ولا ضباب ولا توهج، ودقة عرض أقل (للهواتف الضعيفة)
+## متوسطة: ظلال وتوهج ومضاد تعرّج خفيف
+## عالية: ظلال أدق وأنعم بثلاثة مستويات، تنعيم 4x، توهج أقوى للانفجارات، وظلال تلامس تحت الوحدات
 func apply_quality() -> void:
-	sun.shadow_enabled = high_quality
-	env_res.fog_enabled = high_quality
-	env_res.glow_enabled = high_quality
-	get_viewport().msaa_3d = Viewport.MSAA_2X if high_quality else Viewport.MSAA_DISABLED
+	load_quality()
+	high_quality = quality > 0
+	var vp := get_viewport()
+	sun.shadow_enabled = quality > 0
+	env_res.fog_enabled = quality > 0
+	env_res.glow_enabled = quality > 0
+	env_res.glow_intensity = 0.45 if quality == 2 else 0.3
+	env_res.glow_bloom = 0.06 if quality == 2 else 0.03
+	env_res.glow_hdr_threshold = 0.9 if quality == 2 else 1.0
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	vp.scaling_3d_scale = 0.8 if quality == 0 else 1.0
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_4X if quality == 2 else Viewport.ANISOTROPY_2X
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = 1.6 if quality == 2 else 1.0
+	RenderingServer.directional_shadow_atlas_set_size(4096 if quality == 2 else 2048, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if quality == 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	get_tree().call_group("contact_shadow", "set_visible", quality > 0)
 
 
 func toggle_quality() -> void:
-	high_quality = not high_quality
+	load_quality()
+	quality = (quality + 1) % 3
+	save_quality()
 	apply_quality()
 
 

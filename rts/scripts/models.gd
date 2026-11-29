@@ -810,8 +810,8 @@ static func _team_marks(d: Dictionary, kind: String, size: Vector3, tc: Color, i
 static var _camo_cache := {}
 
 
-static func apply_camo(n: Node, camo: Color) -> void:
-	if camo.a <= 0.0:
+static func apply_camo(n: Node, camo: Color, sat := 1.0) -> void:
+	if camo.a <= 0.0 and absf(sat - 1.0) < 0.03:
 		return
 	if n is MeshInstance3D and (n as MeshInstance3D).material_override == null and (n as MeshInstance3D).mesh:
 		var mi := n as MeshInstance3D
@@ -819,7 +819,7 @@ static func apply_camo(n: Node, camo: Color) -> void:
 			var m := mi.get_active_material(s)
 			if not (m is StandardMaterial3D) or (m as StandardMaterial3D).albedo_texture == null:
 				continue
-			var key := "%d_%s" % [m.get_instance_id(), camo.to_html()]
+			var key := "%d_%s_%.2f" % [m.get_instance_id(), camo.to_html(), sat]
 			if not _camo_cache.has(key):
 				var sm := m as StandardMaterial3D
 				var cm := ShaderMaterial.new()
@@ -828,13 +828,17 @@ static func apply_camo(n: Node, camo: Color) -> void:
 				cm.set_shader_parameter("base_col", sm.albedo_color)
 				cm.set_shader_parameter("camo", Vector3(camo.r, camo.g, camo.b))
 				cm.set_shader_parameter("strength", camo.a)
+				cm.set_shader_parameter("sat", sat)
 				if sm.normal_enabled and sm.normal_texture:
 					cm.set_shader_parameter("normal_tex", sm.normal_texture)
 					cm.set_shader_parameter("has_normal", true)
+				if sm.roughness_texture:
+					cm.set_shader_parameter("rough_tex", sm.roughness_texture)
+					cm.set_shader_parameter("has_rough", true)
 				_camo_cache[key] = cm
 			mi.set_surface_override_material(s, _camo_cache[key])
 	for c in n.get_children():
-		apply_camo(c, camo)
+		apply_camo(c, camo, sat)
 
 
 static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dictionary:
@@ -906,6 +910,31 @@ static func structure_model(kind: String, size: Vector2i) -> Dictionary:
 	flag.visible = false
 	return {"root": root, "flag": flag, "height": h}
 
+
+
+static var _blob_tex: Texture2D
+
+
+## ظل تلامس ناعم تحت الوحدة (يحاكي الإطباق المحيطي): بقعة داكنة تُسقط على الأرض فقط
+static func contact_shadow(w: float, l: float) -> Decal:
+	if _blob_tex == null:
+		var img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var dx := (x - 31.5) / 32.0
+				var dy := (y - 31.5) / 32.0
+				var r := sqrt(dx * dx + dy * dy)
+				var a := clampf(1.0 - r, 0.0, 1.0)
+				img.set_pixel(x, y, Color(0, 0, 0, pow(a, 1.6) * 0.75))
+		_blob_tex = ImageTexture.create_from_image(img)
+	var d := Decal.new()
+	d.texture_albedo = _blob_tex
+	d.size = Vector3(w, 2.0, l)
+	d.cull_mask = 2
+	d.upper_fade = 0.5
+	d.lower_fade = 0.5
+	d.add_to_group("contact_shadow")
+	return d
 
 
 static var _pad_tex: Texture2D

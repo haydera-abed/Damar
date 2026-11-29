@@ -36,6 +36,7 @@ func setup(m: Node, k: String, o: Vector2i, base_y: float) -> void:
 	position = Vector3((o.x + size.x * 0.5) * Data.CELL, base_y, (o.y + size.y * 0.5) * Data.CELL)
 	bar_height = data.height + 1.0
 	model = Models.structure_model(k, size)
+	Models.apply_camo(model.root, Color(1, 1, 1, 0), ModelStyle.sat(k))
 	add_child(model.root)
 	flag = model.flag
 	ring = Models.rect_ring(size.x * Data.CELL + 0.4, size.y * Data.CELL + 0.4)

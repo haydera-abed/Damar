@@ -547,10 +547,11 @@ func _build_pause() -> void:
 	vb.add_child(_title("متوقفة مؤقتاً", 30, Color.WHITE))
 	vb.add_child(_btn("متابعة", func() -> void: main.toggle_pause(), Vector2(300, 54)))
 	var q := _btn("", func() -> void: pass, Vector2(300, 54))
-	q.text = "جودة الرسوم: " + ("عالية" if Game.high_quality else "منخفضة")
+	Game.load_quality()
+	q.text = "جودة الرسوم: " + Game.QUALITY_NAMES[Game.quality]
 	q.pressed.connect(func() -> void:
 		main.toggle_quality()
-		q.text = "جودة الرسوم: " + ("عالية" if Game.high_quality else "منخفضة"))
+		q.text = "جودة الرسوم: " + Game.QUALITY_NAMES[Game.quality])
 	vb.add_child(q)
 	var snd := _btn("", func() -> void: pass, Vector2(300, 54))
 	snd.text = "المؤثرات والأصوات: " + ("تشغيل" if Sfx.enabled else "إيقاف")
