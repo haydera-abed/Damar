@@ -12,7 +12,7 @@ var think_every := 1.0
 var wave_size := 6
 var wave_max := 18
 var build_list := ["power", "refinery", "barracks", "power", "factory", "turret", "aa", "power",
-	"refinery", "airfield", "turret", "gatling", "power", "barracks", "factory", "aa", "power", "silo", "turret", "gatling", "power", "turret"]
+	"refinery", "airfield", "turret", "bunker", "gatling", "power", "barracks", "factory", "aa", "power", "silo", "turret", "gatling", "power", "turret"]
 var waves_sent := 0
 
 
@@ -54,6 +54,8 @@ func tick(delta: float) -> void:
 	_powers()
 	if randf() < 0.25:
 		_structures()
+	_garrison_bunkers()
+	_transports()
 
 
 func _hq() -> Building:
@@ -150,7 +152,7 @@ func _find_spot(kind: String) -> Vector2i:
 	var center := g.to_cell(hq.position)
 	var to_enemy := (_enemy_base() - hq.position)
 	var ang0 := atan2(to_enemy.z, to_enemy.x)
-	var defensive: bool = kind == "turret" or kind == "aa"
+	var defensive: bool = kind in ["turret", "aa", "gatling", "bunker"]
 	var r_min := 7 if defensive else 4
 	for r in range(r_min, 24):
 		var steps := 10 + r * 2
@@ -277,6 +279,64 @@ func _pick_vehicle(opts: Array, enemy_air: int) -> String:
 		if r < 0:
 			return o
 	return opts[0]
+
+
+# ------------------------------------------------------------------ المخابئ وناقلات الجند
+
+func _idle_infantry() -> Array:
+	var out: Array = []
+	for u in main.units:
+		if u.team == team and u.is_infantry() and u.state == Unit.IDLE and u.can_attack() and not u.guarding:
+			out.append(u)
+	return out
+
+
+## يملأ المخابئ بالمشاة الخاملين القريبين (مع إبقاء مشاة كافين للهجوم)
+func _garrison_bunkers() -> void:
+	var inf := _idle_infantry()
+	if inf.size() < 4:
+		return
+	for b in main.buildings:
+		if b.team != team or b.kind != "bunker" or not b.complete:
+			continue
+		var coming := 0
+		for u in main.units:
+			if u.team == team and u.state == Unit.ENTER and u.enter_target == b:
+				coming += 1
+		var room: int = b.capacity() - b.occupants.size() - coming
+		if room <= 0:
+			continue
+		inf.sort_custom(func(x, y) -> bool: return x.position.distance_squared_to(b.position) < y.position.distance_squared_to(b.position))
+		var sent := 0
+		for u in inf.duplicate():
+			if sent >= room or inf.size() <= 3:
+				break
+			if u.position.distance_to(b.position) > 50.0:
+				break
+			u.cmd_enter(b)
+			inf.erase(u)
+			sent += 1
+
+
+## ناقلات الجند: تُحمَّل بالمشاة قرب القاعدة، وتُنزلهم عند ملاقاة العدو أو عند تضررها
+func _transports() -> void:
+	var probe: Dictionary = Data.WEAPONS.rifle
+	for apc in main.units:
+		if apc.team != team or apc.capacity() <= 0 or not apc.alive:
+			continue
+		if not apc.passengers.is_empty():
+			var near = main.find_enemy(apc.position, team, 12.0, probe)
+			if near != null or apc.hp < apc.max_hp * 0.35:
+				apc.unload()
+			continue
+		if apc.state != Unit.IDLE:
+			continue
+		var inf := _idle_infantry()
+		inf = inf.filter(func(u) -> bool: return u.position.distance_to(apc.position) < 30.0)
+		if inf.size() < 3:
+			continue
+		for i in mini(apc.capacity(), inf.size()):
+			inf[i].cmd_enter(apc)
 
 
 # ------------------------------------------------------------------ النفط والمباني المدنية

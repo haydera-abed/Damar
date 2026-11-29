@@ -1879,6 +1879,22 @@ func _feature_step() -> void:
 		print("FEATURE after_unload=%d units_has=%s" % [_ft.apc.passengers.size(), _ft.inf[0] in units])
 
 
+func _count_garr(tm: int) -> int:
+	var n := 0
+	for b in buildings:
+		if b.team == tm:
+			n += b.occupants.size()
+	return n
+
+
+func _count_apc(tm: int) -> int:
+	var n := 0
+	for u in units:
+		if u.team == tm:
+			n += u.passengers.size()
+	return n
+
+
 func _autotest_step(delta: float) -> void:
 	if feature_test:
 		_feature_step()
@@ -2030,6 +2046,6 @@ func _print_report() -> void:
 			if u.team == t.id:
 				n += 1
 				kinds[u.kind] = kinds.get(u.kind, 0) + 1
-		print("t=%4.0f team%d money=%5d power=%d/%d rank=%d buildings=%s units=%d %s built=%d lost=%d kills=%d harvested=%d ups=%s pw=%s" % [
+		print("t=%4.0f team%d money=%5d power=%d/%d rank=%d buildings=%s units=%d %s built=%d lost=%d kills=%d harvested=%d ups=%s pw=%s garr=%d apc=%d" % [
 			time, t.id, int(t.money), t.power_used, t.power_made, t.rank(), t.counts, n, kinds, t.units_built,
-			t.units_lost, t.kills, int(t.harvested), t.upgrades.keys(), t.chosen])
+			t.units_lost, t.kills, int(t.harvested), t.upgrades.keys(), t.chosen, _count_garr(t.id), _count_apc(t.id)])
