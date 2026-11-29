@@ -185,17 +185,32 @@ func _build_powers() -> void:
 	powers_box.position = Vector2(8, 62)
 	powers_box.add_theme_constant_override("separation", 6)
 	root.add_child(powers_box)
-	for k in Data.POWER_ORDER:
-		var b := CmdButton.new(Vector2(76, 76))
-		b.configure(k, null, Data.POWERS[k].name)
-		b.tapped.connect(func(_id: String) -> void: main.player_power(k))
-		powers_box.add_child(b)
-		power_btns[k] = b
 	launch_btn = CmdButton.new(Vector2(76, 76))
 	launch_btn.configure("launch", null, "إطلاق الصاروخ")
 	launch_btn.tapped.connect(func(_id: String) -> void: main.player_launch())
 	launch_btn.visible = false
 	powers_box.add_child(launch_btn)
+
+
+## أزرار قدرات القائد حسب جيش اللاعب (تُبنى عند بدء المعركة)
+func on_game_start() -> void:
+	for k in power_btns:
+		power_btns[k].queue_free()
+	power_btns.clear()
+	var i := 0
+	for k in main.teams[0].powers():
+		var b := CmdButton.new(Vector2(76, 76))
+		b.configure(k, _power_icon(k), Data.POWERS[k].name)
+		b.tapped.connect(func(_id: String) -> void: main.player_power(k))
+		powers_box.add_child(b)
+		powers_box.move_child(b, i)
+		power_btns[k] = b
+		i += 1
+
+
+func _power_icon(k: String) -> Texture2D:
+	var key: String = {"carpet": "p_artillery", "ambush": "militia"}.get(k, "p_" + k)
+	return main.icons.get_icon(key)
 
 
 func _build_bottom() -> void:
@@ -279,38 +294,111 @@ func _title(text: String, sz: int, col: Color) -> Label:
 	return l
 
 
+var menu_map := 0
+var menu_faction := 0
+var menu_teams := false
+var map_btns: Array[Button] = []
+var fac_btns: Array[Button] = []
+var mode_btns: Array[Button] = []
+var map_desc: Label
+var fac_desc: Label
+var mode_row: HBoxContainer
+
+
+func _row(vb: VBoxContainer, title: String) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	line.add_theme_constant_override("separation", 8)
+	var l := _label(17, Color(1.0, 0.85, 0.45))
+	l.text = title
+	l.custom_minimum_size.x = 110
+	line.add_child(l)
+	vb.add_child(line)
+	return line
+
+
 func _build_menu() -> void:
+	menu_map = Game.saved_map
+	menu_faction = Game.saved_faction
+	menu_teams = Game.saved_teams
 	menu_panel = _modal()
-	var p := _center_panel(600, 500)
+	var p := _center_panel(1000, 640)
 	menu_panel.add_child(p)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 8)
 	p.add_child(vb)
-	vb.add_child(_title("دمار: جبهة النار", 42, Color(1.0, 0.75, 0.3)))
-	vb.add_child(_title("استراتيجية حربية في الوقت الحقيقي", 17, Color(0.85, 0.85, 0.85)))
-	var help := _label(15, Color(0.92, 0.92, 0.92))
-	help.text = "• اسحب بإصبع لتحريك الكاميرا، وبإصبعين للتكبير\n• حدّد الجرافة ثم اختر مبنىً من شبكة الأوامر لتبنيه\n• حدّد مبنىً منتجاً لتدريب الوحدات (ضغطة مطولة تلغي)\n• دمّر قوات العدو لترتفع رتبتك وتفتح قدرات القائد\n• المروحيات لا تصيبها الدبابات — ابنِ برج دفاع جوي"
-	help.text_direction = Control.TEXT_DIRECTION_RTL
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vb.add_child(_title("دمار: جبهة النار", 40, Color(1.0, 0.75, 0.3)))
+	vb.add_child(_title("استراتيجية حربية في الوقت الحقيقي — ابنِ، احصد، وقُد جيشك", 16, Color(0.85, 0.85, 0.85)))
+	var mrow := _row(vb, "الخريطة")
+	for i in Maps.LIST.size():
+		var md: Dictionary = Maps.LIST[i]
+		var b := _btn("%s\n%d لاعبين" % [md.name, md.players] if md.players > 2 else "%s\nلاعبان" % md.name, _pick_map.bind(i), Vector2(160, 62))
+		b.toggle_mode = true
+		b.add_theme_font_size_override("font_size", 15)
+		mrow.add_child(b)
+		map_btns.append(b)
+	map_desc = _label(14, Color(0.85, 0.85, 0.85))
+	map_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(map_desc)
+	mode_row = _row(vb, "الأسلوب")
+	for i in 2:
+		var b := _btn(["كل ضد الكل", "أنت وحليف ضد اثنين"][i], _pick_mode.bind(i == 1), Vector2(220, 48))
+		b.toggle_mode = true
+		mode_row.add_child(b)
+		mode_btns.append(b)
+	var frow := _row(vb, "جيشك")
+	for i in Data.FACTIONS.size():
+		var b := _btn(Data.FACTIONS[i].name, _pick_faction.bind(i), Vector2(200, 54))
+		b.toggle_mode = true
+		frow.add_child(b)
+		fac_btns.append(b)
+	fac_desc = _label(14, Color(0.85, 0.85, 0.85))
+	fac_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fac_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+	vb.add_child(fac_desc)
+	var drow := _row(vb, "الصعوبة")
+	for i in 3:
+		var b := _btn(Data.DIFFICULTY_NAMES[i], _pick_diff.bind(i), Vector2(120, 48))
+		b.toggle_mode = true
+		drow.add_child(b)
+		diff_btns.append(b)
+	var help := _label(13, Color(0.75, 0.75, 0.75))
+	help.text = "اسحب لتحريك الكاميرا وبإصبعين للتكبير • حدّد الجرافة لتبني • حدّد المشاة ثم انقر بيتاً للتحصن أو بئر نفط للسيطرة عليها"
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vb.add_child(help)
-	vb.add_child(_title("مستوى الصعوبة", 18, Color.WHITE))
-	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.layout_direction = Control.LAYOUT_DIRECTION_RTL
-	vb.add_child(hb)
-	for i in 3:
-		var b := _btn(Data.DIFFICULTY_NAMES[i], _pick_diff.bind(i), Vector2(120, 50))
-		b.toggle_mode = true
-		hb.add_child(b)
-		diff_btns.append(b)
 	_pick_diff(main.difficulty)
-	var start := _btn("ابدأ المعركة", func() -> void: main.start_game(), Vector2(260, 62))
+	_pick_map(menu_map)
+	_pick_faction(menu_faction)
+	_pick_mode(menu_teams)
+	var start := _btn("ابدأ المعركة", func() -> void: main.start_from_menu(menu_map, menu_faction, menu_teams), Vector2(260, 60))
 	start.add_theme_font_size_override("font_size", 24)
 	start.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	var c := CenterContainer.new()
 	c.add_child(start)
 	vb.add_child(c)
+
+
+func _pick_map(i: int) -> void:
+	menu_map = i
+	for j in map_btns.size():
+		map_btns[j].button_pressed = j == i
+	map_desc.text = Maps.LIST[i].desc
+	if mode_row:
+		mode_row.visible = Maps.LIST[i].players == 4
+
+
+func _pick_faction(i: int) -> void:
+	menu_faction = i
+	for j in fac_btns.size():
+		fac_btns[j].button_pressed = j == i
+	fac_desc.text = Data.FACTIONS[i].desc
+
+
+func _pick_mode(teams: bool) -> void:
+	menu_teams = teams
+	for j in mode_btns.size():
+		mode_btns[j].button_pressed = (j == 1) == teams
 
 
 func _pick_diff(i: int) -> void:
@@ -363,7 +451,7 @@ func _build_end() -> void:
 
 func on_icons_ready() -> void:
 	for k in power_btns:
-		power_btns[k].icon_tex = main.icons.get_icon("p_" + k)
+		power_btns[k].icon_tex = _power_icon(k)
 	launch_btn.icon_tex = main.icons.get_icon("launch")
 	refresh_commands()
 
@@ -426,12 +514,15 @@ func refresh_commands() -> void:
 		if _has_unit("harvester"):
 			entries.append(["s:harvester", "harvester", "الشاحنات", ""])
 		entries.append(["c:army", "", "كل الجيش", ""])
+	elif sel[0] is Structure:
+		if not sel[0].is_oil() and sel[0].occupants.size() > 0:
+			entries.append(["c:eject", "", "إخلاء المبنى", ""])
 	elif sel[0].is_building():
 		var b: Building = sel[0]
 		if b.complete and b.is_producer():
 			ctx_src = b
-			for k in Data.PRODUCES[b.kind]:
-				entries.append(["u:" + k, k, Data.UNITS[k].name, "$%d" % Data.UNITS[k].cost])
+			for k in main.teams[0].produces(b.kind):
+				entries.append(["u:" + k, k, Data.UNITS[k].name, "$%d" % main.cost_of(0, k)])
 		if b.kind == "silo" and b.complete:
 			entries.append(["c:launch", "launch", "إطلاق", ""])
 		if b.kind != "hq":
@@ -445,7 +536,7 @@ func refresh_commands() -> void:
 			if e.can_attack():
 				has_army = true
 		if has_dozer:
-			for k in Data.BUILD_MENU:
+			for k in main.teams[0].build_menu():
 				entries.append(["b:" + k, k, Data.BUILDINGS[k].name, "$%d" % Data.BUILDINGS[k].cost])
 		if has_army:
 			entries.append(["c:amove", "", "هجوم وتقدّم", ""])
@@ -494,6 +585,8 @@ func _on_cmd(id: String) -> void:
 					main.sell_selected()
 				"launch":
 					main.player_launch()
+				"eject":
+					main.eject_selected()
 				"amove":
 					main.player_attack_move()
 
@@ -549,7 +642,7 @@ func _process(delta: float) -> void:
 				b.locked = not main.can_build(0, k) or t.money < Data.BUILDINGS[k].cost
 				b.flash = main.placing == k
 			"u":
-				b.locked = not main.can_queue(0, k) or t.money < Data.UNITS[k].cost
+				b.locked = not main.can_queue(0, k) or t.money < main.cost_of(0, k)
 				if Entity.valid(ctx_src):
 					b.count = ctx_src.queue.count(k)
 					b.progress = ctx_src.qprog if (ctx_src.queue.size() > 0 and ctx_src.queue[0] == k) else 0.0

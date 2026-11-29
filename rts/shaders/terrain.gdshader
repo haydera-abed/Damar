@@ -12,6 +12,7 @@ uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D mask_tex : filter_linear_mipmap;
 uniform sampler2D fog_tex : filter_linear;
 uniform vec2 map_size = vec2(192.0, 192.0);
+uniform float rock_tint = 0.7;
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -44,7 +45,7 @@ void fragment() {
 	float rockw = clamp(smoothstep(0.18, 0.38, slope + (n2 - 0.5) * 0.12) + smoothstep(4.0, 8.0, wpos.y) * 0.6, 0.0, 1.0);
 	vec2 ruv = abs(wnorm.x) > abs(wnorm.z) ? vec2(wpos.z, wpos.y) : vec2(wpos.x, wpos.y);
 	ruv = mix(wpos.xz, ruv, smoothstep(0.2, 0.5, slope));
-	vec3 rock = texture(rock_d, ruv * 0.09).rgb * 0.7;
+	vec3 rock = texture(rock_d, ruv * 0.09).rgb * rock_tint;
 	col = mix(col, rock, rockw);
 	nrm = mix(nrm, texture(rock_n, ruv * 0.09).rgb, rockw);
 
@@ -53,6 +54,8 @@ void fragment() {
 	vec3 burn = texture(burn_d, uv * 0.12).rgb;
 	col = mix(col, burn * vec3(1.25, 1.05, 0.7), clamp(f.g * 1.8, 0.0, 0.8));
 
+	// ضفاف رطبة داكنة قرب الماء
+	col *= mix(0.55, 1.0, smoothstep(-1.6, -0.2, wpos.y));
 	// تنوع لوني خفيف
 	col *= 0.88 + 0.24 * n2;
 	float vis = mix(0.05, 1.0, f.r);

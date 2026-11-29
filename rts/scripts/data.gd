@@ -11,8 +11,8 @@ const HARVEST_RATE := 25.0
 const START_MONEY := 3000.0
 const AIR_HEIGHT := 9.0
 
-const TEAM_COLORS := [Color(0.2, 0.5, 1.0), Color(0.92, 0.22, 0.15)]
-const TEAM_NAMES := ["جبهة الصقر", "تحالف العقرب"]
+const TEAM_COLORS := [Color(0.2, 0.5, 1.0), Color(0.92, 0.22, 0.15), Color(0.25, 0.8, 0.3), Color(0.95, 0.78, 0.15)]
+const TEAM_LABELS := ["أنت", "الخصم الأحمر", "الخصم الأخضر", "الخصم الأصفر"]
 
 const ARMOR_LIGHT := 0
 const ARMOR_HEAVY := 1
@@ -28,6 +28,18 @@ const WEAPONS := {
 	"turret": {"damage": 50.0, "range": 15.0, "cooldown": 1.3, "mult": [0.8, 1.0, 0.6, 0.0], "fx": "shell"},
 	"flak": {"damage": 26.0, "range": 18.0, "cooldown": 0.45, "mult": [0.0, 0.0, 0.0, 1.0], "fx": "flak"},
 	"heli": {"damage": 40.0, "range": 13.0, "cooldown": 1.1, "mult": [0.7, 1.0, 0.8, 0.0], "fx": "rocket"},
+	# الفيلق الحديدي
+	"twin_cannon": {"damage": 70.0, "range": 13.0, "cooldown": 2.0, "mult": [0.5, 1.0, 1.0, 0.0], "fx": "shell", "shots": 2},
+	"howitzer": {"damage": 120.0, "range": 30.0, "min_range": 8.0, "cooldown": 4.5, "mult": [1.0, 0.7, 1.0, 0.0],
+		"fx": "artillery", "splash": 4.0},
+	"salvo": {"damage": 34.0, "range": 25.0, "min_range": 6.0, "cooldown": 7.0, "mult": [1.0, 0.6, 0.9, 0.0],
+		"fx": "salvo", "salvo": 8, "splash": 3.0},
+	"flak_mobile": {"damage": 20.0, "range": 18.0, "cooldown": 0.4, "mult": [0.35, 0.1, 0.1, 1.0], "fx": "flak"},
+	# كتائب الصحراء
+	"hmg": {"damage": 10.0, "range": 11.0, "cooldown": 0.25, "mult": [1.0, 0.3, 0.25, 0.8], "fx": "bullet"},
+	"buggy_rockets": {"damage": 32.0, "range": 14.0, "cooldown": 2.0, "mult": [0.5, 1.0, 0.8, 0.6], "fx": "salvo",
+		"salvo": 3, "splash": 1.5},
+	"light_cannon": {"damage": 40.0, "range": 11.0, "cooldown": 1.5, "mult": [0.5, 1.0, 0.8, 0.0], "fx": "shell"},
 }
 
 ## الرتب: خبرة لازمة (مضاعف لتكلفة الوحدة) ومكافأة الضرر
@@ -49,6 +61,53 @@ const UNITS := {
 		"sight": 15.0, "radius": 1.5, "weapon": "cannon", "producer": "factory", "requires": []},
 	"heli": {"name": "مروحية هجومية", "cost": 1300, "time": 14.0, "hp": 420.0, "armor": 3, "speed": 11.0,
 		"sight": 18.0, "radius": 1.6, "weapon": "heli", "producer": "airfield", "requires": [], "air": true},
+	# الفيلق الحديدي: ثقيل وبطيء وقوي
+	"conscript": {"name": "مجنّد", "cost": 80, "time": 3.5, "hp": 105.0, "armor": 0, "speed": 4.0,
+		"sight": 13.0, "radius": 0.5, "weapon": "rifle", "producer": "barracks", "requires": []},
+	"heavy_tank": {"name": "دبابة ثقيلة", "cost": 1150, "time": 14.0, "hp": 1250.0, "armor": 1, "speed": 4.0,
+		"sight": 15.0, "radius": 1.8, "weapon": "twin_cannon", "producer": "factory", "requires": []},
+	"flak_tank": {"name": "مدفع مضاد للطائرات", "cost": 750, "time": 9.0, "hp": 450.0, "armor": 1, "speed": 5.5,
+		"sight": 20.0, "radius": 1.5, "weapon": "flak_mobile", "producer": "factory", "requires": []},
+	"artillery": {"name": "مدفع ذاتي الحركة", "cost": 1200, "time": 13.0, "hp": 380.0, "armor": 1, "speed": 4.2,
+		"sight": 16.0, "radius": 1.6, "weapon": "howitzer", "producer": "factory", "requires": ["refinery"]},
+	"mlrs": {"name": "راجمة صواريخ", "cost": 1100, "time": 12.0, "hp": 320.0, "armor": 1, "speed": 5.5,
+		"sight": 16.0, "radius": 1.6, "weapon": "salvo", "producer": "factory", "requires": ["refinery"]},
+	# كتائب الصحراء: رخيصة وسريعة
+	"militia": {"name": "مقاتل", "cost": 70, "time": 3.0, "hp": 85.0, "armor": 0, "speed": 4.7,
+		"sight": 14.0, "radius": 0.5, "weapon": "rifle", "producer": "barracks", "requires": []},
+	"rpg_militia": {"name": "قاذف آر بي جي", "cost": 210, "time": 5.5, "hp": 80.0, "armor": 0, "speed": 4.4,
+		"sight": 14.0, "radius": 0.5, "weapon": "rocket", "producer": "barracks", "requires": []},
+	"quad": {"name": "دراجة رباعية", "cost": 250, "time": 4.5, "hp": 160.0, "armor": 1, "speed": 12.5,
+		"sight": 22.0, "radius": 0.9, "weapon": "mg", "producer": "factory", "requires": []},
+	"technical": {"name": "سيارة مسلحة", "cost": 350, "time": 5.5, "hp": 270.0, "armor": 1, "speed": 10.5,
+		"sight": 18.0, "radius": 1.2, "weapon": "hmg", "producer": "factory", "requires": []},
+	"buggy": {"name": "عربة صواريخ", "cost": 600, "time": 8.0, "hp": 240.0, "armor": 1, "speed": 9.5,
+		"sight": 17.0, "radius": 1.2, "weapon": "buggy_rockets", "producer": "factory", "requires": []},
+	"old_tank": {"name": "دبابة قديمة", "cost": 550, "time": 8.0, "hp": 460.0, "armor": 1, "speed": 5.8,
+		"sight": 14.0, "radius": 1.4, "weapon": "light_cannon", "producer": "factory", "requires": []},
+}
+
+## الجيوش الثلاثة (أصلية): ما ينتجه كل مبنى، قائمة البناء، القدرات، والمزايا
+const FACTIONS := [
+	{"name": "جبهة الصقر", "desc": "جيش حديث متوازن: دبابات، عربات، ومروحيات هجومية.",
+		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "rocket"], "factory": ["jeep", "tank"], "airfield": ["heli"]},
+		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"],
+		"powers": ["supply", "artillery", "airstrike"], "hp_mult": 1.0, "cost_mult": 1.0, "power_mult": 1.0},
+	{"name": "الفيلق الحديدي", "desc": "قوة ثقيلة بطيئة: دبابات ضخمة، مدفعية بعيدة المدى وراجمات صواريخ.",
+		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "rocket"], "factory": ["heavy_tank", "flak_tank", "artillery", "mlrs"]},
+		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
+		"powers": ["supply", "artillery", "carpet"], "hp_mult": 1.25, "cost_mult": 1.0, "power_mult": 1.0},
+	{"name": "كتائب الصحراء", "desc": "مقاتلون سريعون رخيصون: سيارات مسلحة، عربات صواريخ، وكمائن. مبانيها تستهلك طاقة أقل.",
+		"produces": {"hq": ["dozer", "harvester"], "barracks": ["militia", "rpg_militia"], "factory": ["quad", "technical", "buggy", "old_tank"]},
+		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
+		"powers": ["supply", "ambush", "artillery"], "hp_mult": 0.9, "cost_mult": 0.85, "power_mult": 0.5},
+]
+
+## مبانٍ محايدة على الخريطة: يحتلها المشاة للتحصن، وآبار نفط تعطي دخلاً لمن يسيطر عليها
+const STRUCTURES := {
+	"house": {"name": "بيت", "hp": 1400.0, "size": Vector2i(3, 3), "slots": 4, "height": 3.5},
+	"apartment": {"name": "عمارة سكنية", "hp": 2400.0, "size": Vector2i(4, 4), "slots": 8, "height": 7.0},
+	"oil": {"name": "بئر نفط", "hp": 99999.0, "size": Vector2i(2, 2), "slots": 0, "height": 4.0, "income": 9.0},
 }
 
 const BUILDINGS := {
@@ -69,7 +128,7 @@ const BUILDINGS := {
 	"aa": {"name": "برج دفاع جوي", "cost": 650, "time": 8.0, "hp": 700.0, "size": Vector2i(2, 2),
 		"power": -25, "sight": 20.0, "requires": ["barracks"], "height": 2.8, "weapon": "flak"},
 	"silo": {"name": "منصة الصواريخ", "cost": 4500, "time": 30.0, "hp": 2200.0, "size": Vector2i(4, 4),
-		"power": -100, "sight": 10.0, "requires": ["factory", "airfield"], "height": 3.0, "charge": 240.0},
+		"power": -100, "sight": 10.0, "requires": ["factory", "refinery"], "height": 3.0, "charge": 240.0},
 }
 
 const BUILD_MENU := ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"]
@@ -85,15 +144,23 @@ const POWERS := {
 	"supply": {"name": "إنزال إمدادات", "rank": 1, "cooldown": 150.0, "target": false},
 	"artillery": {"name": "قصف مدفعي", "rank": 2, "cooldown": 150.0, "target": true},
 	"airstrike": {"name": "ضربة جوية", "rank": 3, "cooldown": 200.0, "target": true},
+	"carpet": {"name": "قصف سجادي", "rank": 3, "cooldown": 220.0, "target": true},
+	"ambush": {"name": "كمين", "rank": 2, "cooldown": 130.0, "target": true},
 }
-const POWER_ORDER := ["supply", "artillery", "airstrike"]
 const COMMANDER_RANK_PTS := [0.0, 0.0, 4000.0, 11000.0]
 
 const DIFFICULTY_NAMES := ["سهل", "متوسط", "صعب"]
 
 
 static func info(kind: String) -> Dictionary:
-	return UNITS[kind] if UNITS.has(kind) else BUILDINGS[kind]
+	if UNITS.has(kind):
+		return UNITS[kind]
+	return BUILDINGS[kind] if BUILDINGS.has(kind) else STRUCTURES[kind]
+
+
+## تكلفة وحدة لفريق حسب جيشه
+static func unit_cost(kind: String, faction: int) -> int:
+	return int(round(UNITS[kind].cost * FACTIONS[faction].cost_mult / 5.0) * 5.0)
 
 
 static func req_names(reqs: Array) -> String:

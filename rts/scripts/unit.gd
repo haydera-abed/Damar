@@ -2,7 +2,7 @@ class_name Unit
 extends Entity
 ## وحدة متحركة: مشاة، مركبات، مروحيات، جرافات، شاحنات إمداد. آلة حالات بسيطة.
 
-enum { IDLE, MOVE, ATTACK, GATHER_GO, GATHER, RETURN, BUILD }
+enum { IDLE, MOVE, ATTACK, GATHER_GO, GATHER, RETURN, BUILD, ENTER }
 
 var state := IDLE
 var speed := 4.0
@@ -37,6 +37,9 @@ var gather_t := 0.0
 var dock = null
 # الجرافة
 var site = null
+# الدخول إلى مبنى مدني أو السيطرة على بئر نفط
+var enter_target = null
+var garrison = null
 
 
 func setup(m: Node, t: int, k: String) -> void:
@@ -75,6 +78,10 @@ func is_harvester() -> bool:
 
 func is_dozer() -> bool:
 	return kind == "dozer"
+
+
+func is_infantry() -> bool:
+	return armor == Data.ARMOR_LIGHT and not air
 
 
 func can_attack() -> bool:
@@ -128,6 +135,16 @@ func cmd_build(b) -> void:
 	_set_path(b.approach_point(position))
 
 
+## دخول مبنى مدني أو السيطرة على بئر نفط
+func cmd_enter(s) -> void:
+	if not is_infantry():
+		return
+	enter_target = s
+	target = null
+	state = ENTER
+	_set_path(s.approach_point(position))
+
+
 func cmd_stop() -> void:
 	state = IDLE
 	path = PackedVector3Array()
@@ -179,6 +196,8 @@ func tick(delta: float) -> void:
 			_return(delta)
 		BUILD:
 			_build(delta)
+		ENTER:
+			_enter(delta)
 	_place_on_ground(delta)
 	_animate(delta)
 
@@ -232,6 +251,15 @@ func _attack(delta: float) -> void:
 		return
 	var d: float = target.edge_distance(position)
 	var rng: float = weapon.range
+	var min_r: float = weapon.get("min_range", 0.0)
+	if d < min_r:
+		# قريب جداً للمدفعية: نتراجع قليلاً
+		var away: Vector3 = (position - target.position)
+		away.y = 0.0
+		if path_i >= path.size():
+			_set_path(position + away.normalized() * (min_r + 3.0))
+		_follow(delta)
+		return
 	if d > rng:
 		if not forced_target and d > sight + 8.0:
 			_drop_target()
@@ -269,7 +297,13 @@ func _fire() -> void:
 	if model.get("tip"):
 		muzzle = (model.tip as Node3D).global_position
 	var dmg: float = weapon.damage * weapon.mult[target.armor] * damage_mult()
-	main.fx.shot(muzzle, target.aim_point(), weapon.fx, target, dmg, self)
+	if weapon.has("splash"):
+		main.fx.heavy_shot(muzzle, target.aim_point(), weapon, target, dmg, self)
+	else:
+		main.fx.shot(muzzle, target.aim_point(), weapon.fx, target, dmg, self)
+		if weapon.get("shots", 1) > 1:
+			var side: Vector3 = (target.position - position).cross(Vector3.UP).normalized() * 0.35
+			main.fx.shot(muzzle + side, target.aim_point(), weapon.fx, target, dmg, self)
 	if kind == "tank":
 		recoil = 0.25
 	if air:
@@ -483,9 +517,35 @@ func _animate_soldier(delta: float, skel: Skeleton3D, ap: AnimationPlayer) -> vo
 	SoldierRig.apply(model.rig, skel, body, kind)
 	var ids: Dictionary = model.rig.ids
 	var w: Node3D = model.weapon_node
-	if kind == "rocket":
+	if kind in Models.LAUNCHERS:
 		w.position = SoldierRig.bone_pos(skel, body, ids.RightShoulder) + Vector3(0, 0.12, 0.05)
 		w.rotation = Vector3.ZERO
 	else:
 		w.position = SoldierRig.bone_pos(skel, body, ids.RightHand)
 		w.rotation = Vector3(0.08, 0, 0)
+
+
+
+func _enter(delta: float) -> void:
+	var s = enter_target
+	if s == null or not is_instance_valid(s) or not s.alive:
+		state = IDLE
+		return
+	if s.is_oil():
+		if s.edge_distance(position) < 2.5:
+			s.capture(self)
+			state = IDLE
+			path = PackedVector3Array()
+			return
+	else:
+		if s.team >= 0 and main.hostile(s.team, team):
+			state = IDLE
+			return
+		if not s.has_room():
+			state = IDLE
+			return
+		if s.edge_distance(position) < 2.2:
+			s.enter(self)
+			return
+	if _follow(delta):
+		_set_path(s.approach_point(position))

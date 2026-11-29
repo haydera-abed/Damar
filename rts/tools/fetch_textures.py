@@ -22,6 +22,9 @@ TEXTURES = [
     "metal_plate",        # المركبات والمعدن
     "corrugated_iron",    # أسقف المباني
     "concrete_wall_008",  # جدران المباني
+    "snow_field_aerial",  # خريطة الجبال المثلجة
+    "aerial_grass_rock",  # عشب الواحة
+    "asphalt_02",         # شوارع المدينة
 ]
 MAPS = {"diff": "Diffuse", "nor": "nor_gl", "arm": "arm"}
 # الأرض لا تحتاج خريطة الخشونة؛ المواد (معدن، خرسانة، صفيح) تحتاج الثلاث

@@ -6,10 +6,18 @@ extends Node3D
 static var saved_difficulty := 1
 static var skip_menu := false
 static var high_quality := true
+static var saved_map := 0
+static var saved_faction := 0
+static var saved_teams := false       # في خرائط الأربعة: أنت وحليف ضد اثنين
 
 const C := Data.CELL
 
 var difficulty := 1
+var map_index := 0
+var map_def: Dictionary
+var player_faction := 0
+var team_mode := false
+var structures: Array = []
 var grid: MapGrid
 var terrain: Terrain
 var teams: Array[Team] = []
@@ -57,6 +65,7 @@ var shot_base := false
 var shot_dist := 40.0
 var shot_showcase := false
 var shot_fx := false
+var shot_at := Vector2(-1, -1)
 var shot_frames := 40
 
 
@@ -66,6 +75,15 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest-time="):
 			autotest_limit = float(a.split("=")[1])
+		elif a.begins_with("--map="):
+			saved_map = int(a.split("=")[1])
+		elif a.begins_with("--faction="):
+			saved_faction = int(a.split("=")[1])
+		elif a == "--teams":
+			saved_teams = true
+		elif a.begins_with("--shot-at="):
+			var xy := a.split("=")[1].split(",")
+			shot_at = Vector2(float(xy[0]), float(xy[1]))
 		elif a.begins_with("--shot="):
 			shot_path = a.split("=")[1]
 		elif a.begins_with("--shot-time="):
@@ -83,6 +101,11 @@ func _ready() -> void:
 			shot_frames = int(a.split("=")[1])
 		elif a.begins_with("--shot-dist="):
 			shot_dist = float(a.split("=")[1])
+	map_index = clampi(saved_map, 0, Maps.LIST.size() - 1)
+	map_def = Maps.LIST[map_index]
+	player_faction = saved_faction
+	team_mode = saved_teams and map_def.players == 4
+	base_cells = map_def.bases.duplicate()
 	_build_environment()
 	grid = MapGrid.new(Data.MAP_W, Data.MAP_H, C)
 	fog = Fog.new(Data.MAP_W, Data.MAP_H)
@@ -92,10 +115,16 @@ func _ready() -> void:
 	fx.main = self
 	add_child(fx)
 	_generate_map()
-	for i in 2:
-		teams.append(Team.new(i))
-	_spawn_start(0)
-	_spawn_start(1)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for i in base_cells.size():
+		var t := Team.new(i)
+		t.faction = player_faction if i == 0 else rng.randi() % Data.FACTIONS.size()
+		# خرائط الأربعة بالفرق: أنت (0) مع الحليف (2) ضد (1) و(3)
+		t.alliance = (i % 2) if team_mode else i
+		teams.append(t)
+	for i in teams.size():
+		_spawn_start(i)
 	ghost_ok_mat = Models.mat(Color(0.3, 1.0, 0.4, 0.4), 1.0, 0.0, 0.0, true)
 	ghost_bad_mat = Models.mat(Color(1.0, 0.25, 0.2, 0.4), 1.0, 0.0, 0.0, true)
 	ghost = MeshInstance3D.new()
@@ -152,8 +181,9 @@ func _build_environment() -> void:
 	var e := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.36, 0.52, 0.74)
-	sm.sky_horizon_color = Color(0.82, 0.76, 0.66)
+	var th: Dictionary = Maps.THEMES[map_def.theme]
+	sm.sky_top_color = th.sky_top
+	sm.sky_horizon_color = th.horizon
 	sm.ground_horizon_color = Color(0.7, 0.62, 0.5)
 	sm.ground_bottom_color = Color(0.35, 0.3, 0.24)
 	sm.sun_angle_max = 20.0
@@ -168,7 +198,7 @@ func _build_environment() -> void:
 	e.glow_intensity = 0.5
 	e.glow_bloom = 0.03
 	e.fog_enabled = true
-	e.fog_light_color = Color(0.78, 0.72, 0.62)
+	e.fog_light_color = th.fog
 	e.fog_density = 0.0028
 	e.fog_sky_affect = 0.3
 	e.adjustment_enabled = true
@@ -180,7 +210,7 @@ func _build_environment() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, 32, 0)
 	sun.light_energy = 1.25
-	sun.light_color = Color(1.0, 0.92, 0.8)
+	sun.light_color = th.sun
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.directional_shadow_max_distance = 110.0
@@ -231,25 +261,29 @@ func _generate_map() -> void:
 	rng.seed = 20261129
 	var size := Vector2(Data.MAP_W, Data.MAP_H) * C
 	terrain = Terrain.new(size)
-	# الطرق (بالمتر) والمناطق المسطحة
-	var pb := Vector2(base_cells[0]) * C
-	var eb := Vector2(base_cells[1]) * C
-	terrain.roads = [
-		[pb, Vector2(70, 128)], [Vector2(70, 128), Vector2(96, 96)], [Vector2(96, 96), Vector2(122, 64)],
-		[Vector2(122, 64), eb], [Vector2(70, 128), Vector2(40, 64)], [Vector2(40, 64), Vector2(56, 32)],
-		[Vector2(122, 64), Vector2(152, 128)], [Vector2(152, 128), Vector2(136, 160)],
-		[Vector2(96, 96), Vector2(40, 64)], [Vector2(96, 96), Vector2(152, 128)],
-	]
-	var fields := [[Vector2i(27, 68), 4.5, 650.0], [Vector2i(69, 26), 4.5, 650.0],
-		[Vector2i(48, 48), 6.0, 900.0], [Vector2i(20, 30), 5.0, 800.0], [Vector2i(76, 66), 5.0, 800.0],
-		[Vector2i(28, 12), 4.0, 700.0], [Vector2i(68, 84), 4.0, 700.0]]
-	terrain.keep_zones = [[pb + Vector2(4, -4), 36.0], [eb + Vector2(-4, 4), 36.0]]
+	rng.seed = int(map_def.seed)
+	# الطرق والمناطق المسطحة (القواعد، حقول الإمداد، المباني المدنية) والنهر من تعريف الخريطة
+	terrain.roads = map_def.roads.duplicate()
+	terrain.mountains = map_def.mountains
+	terrain.theme = Maps.THEMES[map_def.theme]
+	terrain.river = map_def.get("river", [])
+	terrain.bridges = map_def.get("bridges", [])
+	var center := size * 0.5
+	for bc in base_cells:
+		var bp := Vector2(bc) * C
+		terrain.keep_zones.append([bp + (center - bp).normalized() * 5.0, 36.0])
+	var fields: Array = map_def.fields
 	for f in fields:
 		terrain.keep_zones.append([Vector2(f[0]) * C, (f[1] as float) * C + 4.0])
-	terrain.generate(1129)
+	for st in map_def.get("structures", []) + map_def.get("oil", []).map(func(c) -> Array: return ["oil", c]):
+		var sz: Vector2i = Data.STRUCTURES[st[0]].size
+		terrain.keep_zones.append([(Vector2(st[1]) + Vector2(sz) * 0.5) * C, maxf(sz.x, sz.y) * C * 0.6 + 2.0])
+	terrain.generate(int(map_def.seed))
 	terrain.mark_blocked(grid)
 	terrain.build_mask()
 	world.add_child(terrain.build_mesh(fog.tex))
+	if not terrain.river.is_empty():
+		_build_river()
 	# حقول الموارد
 	for f in fields:
 		var c: Vector2i = f[0]
@@ -263,8 +297,17 @@ func _generate_map() -> void:
 					var amt: float = f[2] * (1.0 - d / r * 0.5)
 					grid.ore[grid.idx(p)] = amt
 					grid.ore_init[grid.idx(p)] = amt
-	if not grid.connected(base_cells[0] + Vector2i(2, -4), base_cells[1] + Vector2i(-2, 4)):
-		push_warning("map not connected")
+	# المباني المدنية وآبار النفط
+	for st in map_def.get("structures", []):
+		_place_structure(st[0], st[1])
+	for c in map_def.get("oil", []):
+		_place_structure("oil", c)
+	if map_def.get("palms", false):
+		_place_palms(rng)
+	for i in range(1, base_cells.size()):
+		if not grid.connected(base_cells[0] + Vector2i(0, 0), base_cells[i]):
+			push_warning("map %s: base %d not connected" % [map_def.name, i])
+
 	# صخور الزينة على أطراف الجبال وبعض الحصى في السهل
 	var rock_xf: Array = []
 	var rock_col: Array = []
@@ -327,6 +370,95 @@ func _generate_map() -> void:
 	_place_props(rng)
 
 
+func _place_structure(kind: String, o: Vector2i) -> void:
+	var sz: Vector2i = Data.STRUCTURES[kind].size
+	for y in sz.y:
+		for x in sz.x:
+			var c := o + Vector2i(x, y)
+			if not grid.is_free(c) or grid.ore_at(c) > 0.0:
+				push_warning("structure %s at %s blocked" % [kind, o])
+				return
+	var s := Structure.new()
+	var y := -INF
+	for p: Vector2 in [Vector2(o.x, o.y), Vector2(o.x + sz.x, o.y), Vector2(o.x, o.y + sz.y), Vector2(o.x + sz.x, o.y + sz.y)]:
+		y = maxf(y, terrain.height(p.x * C, p.y * C))
+	s.setup(self, kind, o, y)
+	world.add_child(s)
+	structures.append(s)
+	for yy in sz.y:
+		for xx in sz.x:
+			grid.set_block(o + Vector2i(xx, yy), MapGrid.BUILDING)
+
+
+## سطح الماء والجسور
+func _build_river() -> void:
+	var size := Vector2(Data.MAP_W, Data.MAP_H) * C
+	var water := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = size
+	pm.subdivide_width = 24
+	pm.subdivide_depth = 24
+	water.mesh = pm
+	water.position = Vector3(size.x * 0.5, -0.9, size.y * 0.5)
+	var wm := ShaderMaterial.new()
+	wm.shader = load("res://shaders/water.gdshader")
+	wm.set_shader_parameter("fog_tex", fog.tex)
+	wm.set_shader_parameter("map_size", size)
+	water.material_override = wm
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(water)
+	var deck := Models.concrete(Models.CONCRETE.darkened(0.1))
+	var rail := Models.tmat("metal_plate", Models.METAL, 0.8, 0.6)
+	for b: Vector2 in terrain.bridges:
+		var n := Node3D.new()
+		n.position = Vector3(b.x, 0.0, b.y)
+		var span := (Terrain.RIVER_W + 6.0) * 2.0
+		Models.bx(n, Vector3(span, 0.5, 7.0), Vector3(0, 0.1, 0), deck)
+		for z in [-3.4, 3.4]:
+			Models.bx(n, Vector3(span, 0.6, 0.15), Vector3(0, 0.65, z), rail)
+		for x in [-span * 0.25, span * 0.25]:
+			Models.bx(n, Vector3(1.2, 3.0, 1.2), Vector3(x, -1.4, 0), deck)
+		world.add_child(n)
+
+
+## نخيل للواحة
+func _place_palms(rng: RandomNumberGenerator) -> void:
+	var trunks: Array = []
+	var leaves: Array = []
+	var white: Array = []
+	var leaf_col: Array = []
+	var tries := 0
+	while trunks.size() < 70 and tries < 3000:
+		tries += 1
+		var p := Vector2(rng.randf_range(6, 186), rng.randf_range(6, 186))
+		var rd := terrain.river_dist(p)
+		if rd < Terrain.RIVER_W + 2.0 or rd > 26.0 or terrain.on_bridge(p):
+			continue
+		var c := grid.to_cell(Vector3(p.x, 0, p.y))
+		if not grid.is_free(c) or grid.ore_at(c) > 0.0:
+			continue
+		var h := rng.randf_range(4.0, 6.5)
+		var lean := Basis(Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized(), rng.randf_range(0.05, 0.2))
+		var base := Vector3(p.x, terrain.height(p.x, p.y), p.y)
+		trunks.append(Transform3D(lean.scaled(Vector3(1, h / 4.0, 1)), base + lean * Vector3(0, h * 0.5, 0)))
+		white.append(Color(1, 1, 1))
+		var top: Vector3 = base + lean * Vector3(0, h, 0)
+		for k in 6:
+			var yaw := k * TAU / 6.0 + rng.randf() * 0.4
+			var fb := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.5)
+			leaves.append(Transform3D(fb, top + fb * Vector3(0, 0, 1.3)))
+			leaf_col.append(Color(0.13, 0.22, 0.07).lerp(Color(0.2, 0.26, 0.08), rng.randf()))
+	if trunks.is_empty():
+		return
+	var tm := Models.tmat("metal_plate", Color(0.45, 0.33, 0.2), 1.5, 0.0)
+	_multimesh(Models.cyl_mesh(0.16, 0.24, 4.0, 7), tm, trunks, white)
+	var lm := StandardMaterial3D.new()
+	lm.vertex_color_use_as_albedo = true
+	lm.roughness = 0.8
+	lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_multimesh(Models.box_mesh(Vector3(0.7, 0.05, 2.8)), lm, leaves, leaf_col)
+
+
 func _near_base(c: Vector2i, r: float) -> bool:
 	for b in base_cells:
 		if Vector2(c - b).length() < r:
@@ -377,9 +509,11 @@ func _spawn_start(t: int) -> void:
 	d.position += Vector3(-3, 0, 0)
 	var h := spawn_unit(t, "harvester", hq)
 	h.auto_gather()
+	var inf: String = teams[t].produces("barracks")[0]
+	var out := (hq.dock_point() - hq.position).normalized()
 	for i in 4:
-		var u := spawn_unit(t, "rifle", hq)
-		u.cmd_move(hq.dock_point() + Vector3(-4.5 + i * 3, 0, 5 if t == 0 else -12))
+		var u := spawn_unit(t, inf, hq)
+		u.cmd_move(hq.dock_point() + out * 5.0 + Vector3(-4.5 + i * 3, 0, 0))
 
 
 # ------------------------------------------------------------------ بدء/إيقاف
@@ -389,11 +523,33 @@ func start_game() -> void:
 	running = true
 	hud.show_menu(false)
 	ais.clear()
-	ais.append(AI.new(self, 1, difficulty))
+	for i in range(1, teams.size()):
+		# الحليف الآلي بصعوبة متوسطة؛ الخصوم بالصعوبة المختارة
+		ais.append(AI.new(self, i, 1 if allied(0, i) else difficulty))
 	if autotest:
 		ais.append(AI.new(self, 0, 1))
+	hud.on_game_start()
 	hud.msg("اختر الجرافة وابنِ محطة طاقة، ثم مركز إمداد", Color(1.0, 0.85, 0.4))
 	hud.selection_changed()
+
+
+func hostile(a: int, b: int) -> bool:
+	return a >= 0 and b >= 0 and teams[a].alliance != teams[b].alliance
+
+
+func allied(a: int, b: int) -> bool:
+	return a >= 0 and b >= 0 and teams[a].alliance == teams[b].alliance
+
+
+## يبدأ معركة جديدة بإعدادات القائمة (خريطة، جيش، فرق) بإعادة تحميل المشهد
+func start_from_menu(map_i: int, faction: int, teams_mode: bool) -> void:
+	saved_map = map_i
+	saved_faction = faction
+	saved_teams = teams_mode
+	if map_i == map_index and faction == player_faction and (teams_mode and map_def.players == 4) == team_mode:
+		start_game()
+	else:
+		restart(true)
 
 
 func toggle_pause() -> void:
@@ -444,6 +600,8 @@ func _physics_process(delta: float) -> void:
 	for b in buildings.duplicate():
 		if b.alive:
 			b.tick(delta)
+	for st in structures:
+		st.tick(delta)
 	for t in teams:
 		if t.count("hq") > 0:
 			t.money += 4.0 * delta
@@ -547,13 +705,17 @@ func resolve_move(from: Vector3, to: Vector3) -> Vector3:
 
 func _apply_visibility() -> void:
 	for u in units:
-		if u.team != 0:
+		if not allied(u.team, 0):
 			u.visible = fog.is_visible(grid.to_cell(u.position))
 			if not u.visible and u.selected:
 				selection.erase(u)
 				u.set_selected(false)
+	for s in structures:
+		if not s.seen and fog.is_explored(s.origin):
+			s.seen = true
+		s.visible = s.seen or fog.reveal_all
 	for b in buildings:
-		if b.team != 0:
+		if not allied(b.team, 0):
 			if not b.seen:
 				for y in range(b.size.y):
 					for x in range(b.size.x):
@@ -570,7 +732,7 @@ func _apply_visibility() -> void:
 
 
 func visible_to_player(e: Entity) -> bool:
-	if e.team == 0:
+	if allied(e.team, 0):
 		return true
 	if e.is_building():
 		return e.seen or fog.reveal_all
@@ -582,6 +744,7 @@ func visible_to_player(e: Entity) -> bool:
 func find_enemy(p: Vector3, team: int, r: float, weapon: Dictionary):
 	var best = null
 	var best_score := INF
+	var min_r: float = weapon.get("min_range", 0.0)
 	var br := int(ceil(r / 8.0))
 	var bk := Vector2i(floori(p.x / 8.0), floori(p.z / 8.0))
 	for dy in range(-br, br + 1):
@@ -590,10 +753,10 @@ func find_enemy(p: Vector3, team: int, r: float, weapon: Dictionary):
 			if not buckets.has(k):
 				continue
 			for u in buckets[k]:
-				if u.team == team or not u.alive or not u.hittable_by(weapon):
+				if not hostile(u.team, team) or not u.alive or not u.hittable_by(weapon):
 					continue
 				var d: float = u.edge_distance(p)
-				if d > r:
+				if d > r or d < min_r:
 					continue
 				var score := d + (0.0 if u.can_attack() else 6.0)
 				if score < best_score:
@@ -601,15 +764,22 @@ func find_enemy(p: Vector3, team: int, r: float, weapon: Dictionary):
 					best = u
 	if weapon.mult[Data.ARMOR_BUILDING] > 0.0:
 		for b in buildings:
-			if b.team == team or not b.alive:
+			if not hostile(b.team, team) or not b.alive:
 				continue
 			var d: float = b.edge_distance(p)
-			if d > r:
+			if d > r or d < min_r:
 				continue
 			var score := d + (2.0 if b.weapon.size() > 0 else 12.0)
 			if score < best_score:
 				best_score = score
 				best = b
+		# المباني المدنية التي يحتلها العدو
+		for s in structures:
+			if s.alive and s.hittable_by(weapon) and hostile(s.team, team):
+				var d: float = s.edge_distance(p)
+				if d <= r and d >= min_r and d + 1.0 < best_score:
+					best_score = d + 1.0
+					best = s
 	return best
 
 
@@ -679,18 +849,26 @@ func apply_hit(target, dmg: float, attacker) -> void:
 
 ## ضرر منطقة (قصف، قنابل، الصاروخ الاستراتيجي) لكل ما ليس من الفريق
 func area_damage(p: Vector3, r: float, dmg: float, team: int) -> void:
-	for list: Array in [units.duplicate(), buildings.duplicate()]:
+	splash_damage(p, r, dmg, team, null, 0.6)
+
+
+## ضرر منطقة لكل ما هو معادٍ للفريق (قصف، مدفعية، راجمات، قنابل)
+func splash_damage(p: Vector3, r: float, dmg: float, team: int, attacker, falloff := 0.5) -> void:
+	for list: Array in [units.duplicate(), buildings.duplicate(), structures]:
 		for e in list:
-			if not e.alive or e.team == team:
+			if not e.alive or (team >= 0 and not hostile(e.team, team)):
+				continue
+			if e is Structure and (e.team < 0 or e.is_oil()):
 				continue
 			var d: float = e.edge_distance(p)
 			if d > r:
 				continue
-			var f := 1.0 - d / r * 0.6
+			var f := 1.0 - d / r * falloff
 			if e.is_air():
 				f *= 0.4
-			e.take_damage(dmg * f, null)
-			if not e.alive:
+			var was_alive: bool = e.alive
+			e.take_damage(dmg * f, attacker if Entity.valid(attacker) else null)
+			if was_alive and not e.alive and team >= 0 and not Entity.valid(attacker):
 				teams[team].cmd_points += e.cost()
 				teams[team].kills += 1
 
@@ -746,21 +924,43 @@ func _remove_building(b: Building) -> void:
 func _check_victory() -> void:
 	if game_over:
 		return
-	var alive := [0, 0]
+	# الفريق يُهزم إذا لم يبقَ له مبنى ولا جرافة
+	var alive := {}
 	for b in buildings:
-		alive[b.team] += 1
+		alive[b.team] = true
 	for u in units:
 		if u.is_dozer():
-			alive[u.team] += 1
-	if alive[0] > 0 and alive[1] > 0:
+			alive[u.team] = true
+	for t in teams:
+		if not t.defeated and not alive.has(t.id):
+			t.defeated = true
+			if t.id != 0:
+				hud.msg(("سقط حليفك: " if allied(t.id, 0) else "هُزم: ") + Data.TEAM_LABELS[t.id], Color(1.0, 0.8, 0.4))
+	var alliances := {}
+	for t in teams:
+		if not t.defeated:
+			alliances[t.alliance] = true
+	if alliances.size() > 1 and not teams[0].defeated:
 		return
+	if alliances.size() > 1 and teams[0].defeated and team_mode:
+		# حليفك ما زال يقاتل
+		var ally_alive := false
+		for t in teams:
+			if allied(t.id, 0) and not t.defeated:
+				ally_alive = true
+		if ally_alive:
+			return
 	game_over = true
-	var won: bool = alive[1] == 0
+	var won: bool = alliances.has(teams[0].alliance) and alliances.size() == 1
 	var p := teams[0]
 	var stats := "المدة: %d:%02d\nالموارد المحصودة: $%d\nالوحدات المنتجة: %d\nالوحدات المفقودة: %d\nالأعداء المدمَّرون: %d\nرتبة القائد: %d" % [
 		int(time) / 60, int(time) % 60, int(p.harvested), p.units_built, p.units_lost, p.kills, p.rank()]
 	if autotest:
-		print("AUTOTEST GAME OVER winner=%d time=%.0f" % [0 if won else 1, time])
+		var winner := -1
+		for t in teams:
+			if not t.defeated:
+				winner = t.alliance
+		print("AUTOTEST GAME OVER winner_alliance=%d time=%.0f map=%s" % [winner, time, map_def.name])
 		_print_report()
 		get_tree().quit(0)
 		return
@@ -853,7 +1053,11 @@ func order_build(team: int, kind: String, o: Vector2i, dozers: Array) -> Buildin
 func can_queue(team: int, kind: String) -> bool:
 	var d: Dictionary = Data.UNITS[kind]
 	var t := teams[team]
-	return t.count(d.producer) > 0 and t.has_all(d.requires)
+	return kind in t.produces(d.producer) and t.count(d.producer) > 0 and t.has_all(d.requires)
+
+
+func cost_of(team: int, kind: String) -> int:
+	return Data.unit_cost(kind, teams[team].faction)
 
 
 func _producer_for(team: int, kind: String):
@@ -871,9 +1075,10 @@ func queue_unit(team: int, kind: String, src = null) -> bool:
 	var d: Dictionary = Data.UNITS[kind]
 	if src == null:
 		src = _producer_for(team, kind)
-	if src == null or not can_queue(team, kind) or t.money < d.cost or src.queue.size() >= 9:
+	var c := cost_of(team, kind)
+	if src == null or not can_queue(team, kind) or t.money < c or src.queue.size() >= 9:
 		return false
-	t.money -= d.cost
+	t.money -= c
 	src.queue.append(kind)
 	return true
 
@@ -885,7 +1090,7 @@ func cancel_unit(team: int, kind: String, src) -> bool:
 	if i < 0:
 		return false
 	src.queue.remove_at(i)
-	teams[team].money += Data.UNITS[kind].cost
+	teams[team].money += cost_of(team, kind)
 	if i == 0:
 		src.qprog = 0.0
 	return true
@@ -936,7 +1141,21 @@ func use_power(team: int, k: String, target: Vector3) -> bool:
 			fx.artillery(team, target)
 		"airstrike":
 			fx.airstrike(team, target)
-	if team != 0 and k != "supply":
+		"carpet":
+			fx.carpet(team, target)
+		"ambush":
+			fx.ambush_dust(target)
+			var inf: Array = teams[team].produces("barracks")
+			var cells := grid.free_slots(grid.to_cell(target), 6)
+			for i in cells.size():
+				var u := Unit.new()
+				u.setup(self, team, inf[0] if i % 3 else inf[inf.size() - 1])
+				world.add_child(u)
+				u.position = grid.to_world(cells[i])
+				u.position.y = ground_y(u.position.x, u.position.z)
+				units.append(u)
+				teams[team].units_built += 1
+	if hostile(team, 0) and k != "supply":
 		hud.msg("تحذير: العدو يستخدم " + Data.POWERS[k].name + "!", Color(1.0, 0.45, 0.35))
 	return true
 
@@ -946,14 +1165,14 @@ func launch_silo(team: int, b: Building, target: Vector3) -> bool:
 		return false
 	b.fire_silo()
 	fx.strategic_missile(team, b.position + Vector3(0, 4, 0), Vector3(target.x, ground_y(target.x, target.z), target.z))
-	hud.msg("تم إطلاق الصاروخ الاستراتيجي!" if team == 0 else "تحذير: صاروخ استراتيجي معادٍ في الطريق!",
+	hud.msg("تم إطلاق الصاروخ الاستراتيجي!" if allied(team, 0) else "تحذير: صاروخ استراتيجي معادٍ في الطريق!",
 		Color(1.0, 0.4, 0.3))
 	return true
 
 
 func _silo_warnings() -> void:
 	for b in buildings:
-		if b.kind == "silo" and b.team != 0 and b.complete and not silo_warned.has(b.get_instance_id()):
+		if b.kind == "silo" and hostile(b.team, 0) and b.complete and not silo_warned.has(b.get_instance_id()):
 			silo_warned[b.get_instance_id()] = true
 			hud.msg("تحذير: العدو أكمل منصة صاروخ استراتيجي!", Color(1.0, 0.4, 0.3))
 
@@ -961,7 +1180,7 @@ func _silo_warnings() -> void:
 func enemy_silo_eta() -> float:
 	var best := INF
 	for b in buildings:
-		if b.kind == "silo" and b.team != 0 and b.complete:
+		if b.kind == "silo" and hostile(b.team, 0) and b.complete:
 			best = minf(best, b.data.charge - b.charge)
 	return best
 
@@ -992,7 +1211,7 @@ func player_queue_unit(kind: String, src) -> void:
 	if not can_queue(0, kind):
 		hud.msg("يتطلب: " + Data.req_names(d.requires), Color(1, 0.6, 0.4))
 	elif not queue_unit(0, kind, src):
-		hud.msg("لا يكفي المال" if teams[0].money < d.cost else "الطابور ممتلئ", Color(1, 0.5, 0.4))
+		hud.msg("لا يكفي المال" if teams[0].money < cost_of(0, kind) else "الطابور ممتلئ", Color(1, 0.5, 0.4))
 
 
 func player_cancel_unit(kind: String, src) -> void:
@@ -1123,6 +1342,21 @@ func on_tap(sp: Vector2, dbl: bool) -> void:
 		_use_target(p)
 		return
 	var hit = pick_entity(p)
+	if hit is Structure:
+		var inf: Array = selection.filter(func(e) -> bool: return Entity.valid(e) and e.team == 0 and not e.is_building() and e.is_infantry())
+		if not inf.is_empty() and (hit.is_oil() or not hostile(hit.team, 0)):
+			if hit.is_oil():
+				inf.sort_custom(func(a, b) -> bool: return a.position.distance_squared_to(hit.position) < b.position.distance_squared_to(hit.position))
+				inf[0].cmd_enter(hit)
+			else:
+				var room: int = hit.slots - hit.occupants.size()
+				for i in mini(room, inf.size()):
+					inf[i].cmd_enter(hit)
+			fx.marker(hit.position, Color(0.5, 1.0, 0.6))
+			return
+		if not hostile(hit.team, 0):
+			select([hit])
+			return
 	if hit and hit.team == 0:
 		var dozers_sel := selection.filter(func(e) -> bool: return Entity.valid(e) and not e.is_building() and e.is_dozer())
 		if hit.is_building() and not hit.complete and not dozers_sel.is_empty():
@@ -1175,6 +1409,8 @@ func _command(p: Vector3, hit) -> void:
 		if hit:
 			select([hit])
 		return
+	if sel[0] is Structure:
+		return
 	if sel[0].is_building():
 		var b: Building = sel[0]
 		if b.is_producer():
@@ -1183,7 +1419,7 @@ func _command(p: Vector3, hit) -> void:
 		elif hit:
 			select([hit])
 		return
-	if hit and hit.team != 0:
+	if hit and hostile(hit.team, 0):
 		var any := false
 		for u in sel:
 			if u.can_hit(hit):
@@ -1230,7 +1466,7 @@ func pick_entity(p: Vector3):
 	var best = null
 	var bd := INF
 	for u in units:
-		if not u.alive or (u.team != 0 and not u.visible):
+		if not u.alive or (not allied(u.team, 0) and not u.visible):
 			continue
 		var d: float = Vector2(u.position.x - p.x, u.position.z - p.z).length()
 		var r: float = u.radius + (2.2 if u.air else 1.0)
@@ -1242,7 +1478,17 @@ func pick_entity(p: Vector3):
 	for b in buildings:
 		if b.alive and (b.team == 0 or b.visible) and b.rect().grow(0.3).has_point(Vector2(p.x, p.z)):
 			return b
+	for st in structures:
+		if st.alive and st.visible and st.rect().grow(0.3).has_point(Vector2(p.x, p.z)):
+			return st
 	return null
+
+
+func eject_selected() -> void:
+	for e in selection:
+		if e is Structure and e.team == 0:
+			e.eject()
+	select([])
 
 
 func select(list: Array) -> void:
@@ -1345,6 +1591,11 @@ func _autotest_step(delta: float) -> void:
 
 func _frame_battle() -> void:
 	ais.clear()
+	if shot_at.x >= 0.0:
+		input_ctrl.center_on(Vector3(shot_at.x, 0, shot_at.y))
+		input_ctrl.dist = shot_dist
+		input_ctrl._apply()
+		return
 	if shot_showcase:
 		var hq = null
 		for b in buildings:
@@ -1377,6 +1628,8 @@ func _frame_battle() -> void:
 					fx.building_destroyed(b)
 					_remove_building(b)
 					break
+			# نبطئ الزمن جداً حتى تلتقط اللقطة المؤثرات في ذروتها (العرض البرمجي بطيء)
+			set_deferred("_slow_mo", true)
 		for u in units:
 			if not u in made:
 				u.cmd_stop()
@@ -1421,7 +1674,13 @@ func _frame_battle() -> void:
 	select(near)
 
 
+var _slow_mo := false
+
+
 func _take_shot() -> void:
+	if shot_fx:
+		await get_tree().process_frame
+		Engine.time_scale = 0.03
 	for i in shot_frames:
 		await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()

@@ -12,6 +12,11 @@ var heights := PackedFloat32Array()
 var ridge := PackedFloat32Array() # 0..1 كثافة الجبل عند كل رأس
 var roads: Array = []             # [[Vector2 a, Vector2 b], ...] بالمتر
 var keep_zones: Array = []        # [[Vector2 center, radius]] مناطق مسطحة (قواعد، موارد)
+var river: Array = []             # نقاط مجرى النهر (بالمتر)
+var bridges: Array = []           # مراكز الجسور (بالمتر)
+var mountains := 0.12             # كلما زاد كثرت الجبال
+var theme: Dictionary = {}
+const RIVER_W := 7.0
 var mask_img: Image
 var mask_tex: ImageTexture
 var mesh_instance: MeshInstance3D
@@ -34,6 +39,24 @@ func _road_dist(p: Vector2) -> float:
 		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 		best = minf(best, p.distance_to(a + ab * t))
 	return best
+
+
+func river_dist(p: Vector2) -> float:
+	var best := INF
+	for i in river.size() - 1:
+		var a: Vector2 = river[i]
+		var b: Vector2 = river[i + 1]
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
+func on_bridge(p: Vector2) -> bool:
+	for b in bridges:
+		if absf(p.y - (b as Vector2).y) < 4.5 and absf(p.x - (b as Vector2).x) < RIVER_W + 6.0:
+			return true
+	return false
 
 
 func _keep_factor(p: Vector2) -> float:
@@ -70,10 +93,22 @@ func generate(seed_value: int) -> void:
 			# حافة الخريطة: جبال تحيط بالساحة
 			var edge := minf(minf(x, size.x - x), minf(z, size.y - z))
 			var border := 1.0 - smoothstep(4.0, 16.0, edge)
-			var m := smoothstep(0.12, 0.42, mount.get_noise_2d(x, z)) * keep
+			var lo := 0.24 - mountains
+			var m := smoothstep(lo, lo + 0.3, mount.get_noise_2d(x, z)) * keep
 			m = maxf(m, border)
 			var h := hills.get_noise_2d(x, z) * 1.6 * (0.35 + 0.65 * keep)
 			h += m * (RIDGE_HEIGHT + detail.get_noise_2d(x, z) * 3.5)
+			if not river.is_empty():
+				var rd := river_dist(p)
+				if rd < RIVER_W + 5.0 and not on_bridge(p):
+					var k := 1.0 - smoothstep(RIVER_W * 0.6, RIVER_W + 5.0, rd)
+					h = lerpf(h, -2.2, k)
+					m *= 1.0 - k
+				elif on_bridge(p) and rd < RIVER_W + 5.0:
+					h = 0.35
+					m = 0.0
+				else:
+					h = maxf(h, -0.5)
 			heights[j * n + i] = h
 			ridge[j * n + i] = m
 
@@ -115,7 +150,8 @@ func mark_blocked(grid: MapGrid) -> void:
 			for o: Vector2 in [Vector2(-0.8, -0.8), Vector2(0.8, -0.8), Vector2(-0.8, 0.8), Vector2(0.8, 0.8), Vector2.ZERO]:
 				r = maxf(r, ridge_at(w.x + o.x, w.z + o.y))
 			var slope := 1.0 - normal(w.x, w.z).y
-			if r > 0.3 or slope > 0.28:
+			var wet := not river.is_empty() and river_dist(Vector2(w.x, w.z)) < RIVER_W + 1.5 and not on_bridge(Vector2(w.x, w.z))
+			if r > 0.3 or slope > 0.28 or wet:
 				grid.set_block(c, MapGrid.TERRAIN)
 
 
@@ -191,13 +227,15 @@ func build_mesh(fog_tex: Texture2D) -> MeshInstance3D:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
 	var T := "res://assets/textures/"
-	material.set_shader_parameter("sand_d", load(T + "gravelly_sand/diff.jpg"))
-	material.set_shader_parameter("sand_n", load(T + "gravelly_sand/nor.jpg"))
-	material.set_shader_parameter("dry_d", load(T + "dry_ground_01/diff.jpg"))
-	material.set_shader_parameter("road_d", load(T + "rocky_trail/diff.jpg"))
-	material.set_shader_parameter("road_n", load(T + "rocky_trail/nor.jpg"))
-	material.set_shader_parameter("rock_d", load(T + "rock_boulder_dry/diff.jpg"))
-	material.set_shader_parameter("rock_n", load(T + "rock_boulder_dry/nor.jpg"))
+	var th: Dictionary = theme if not theme.is_empty() else Maps.THEMES.desert
+	material.set_shader_parameter("sand_d", load(T + th.sand + "/diff.jpg"))
+	material.set_shader_parameter("sand_n", load(T + th.sand + "/nor.jpg"))
+	material.set_shader_parameter("dry_d", load(T + th.dry + "/diff.jpg"))
+	material.set_shader_parameter("road_d", load(T + th.road + "/diff.jpg"))
+	material.set_shader_parameter("road_n", load(T + th.road + "/nor.jpg"))
+	material.set_shader_parameter("rock_d", load(T + th.rock + "/diff.jpg"))
+	material.set_shader_parameter("rock_n", load(T + th.rock + "/nor.jpg"))
+	material.set_shader_parameter("rock_tint", th.get("rock_tint", 0.7))
 	material.set_shader_parameter("burn_d", load(T + "burned_ground_01/diff.jpg"))
 	var nt := NoiseTexture2D.new()
 	var noise := FastNoiseLite.new()

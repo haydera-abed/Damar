@@ -296,6 +296,41 @@ func shot(from: Vector3, to: Vector3, kind: String, target, dmg: float, attacker
 				"attacker": attacker, "boom": 0.7, "kind": "rocket", "wob": randf() * TAU})
 
 
+## مدفعية (قوس عالٍ بطيء) وراجمات (رشقة صواريخ متتالية) — ضرر منطقة عند الارتطام
+func heavy_shot(from: Vector3, to: Vector3, weapon: Dictionary, target, dmg: float, attacker) -> void:
+	var team: int = attacker.team if Entity.valid(attacker) else -1
+	var splash: float = weapon.get("splash", 3.0)
+	if weapon.fx == "artillery":
+		var dir := (to - from).normalized()
+		_muzzle_blast(from, dir, 1.6)
+		sfx.play("cannon", from, 4.0, 0.8)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _tracer_mesh
+		mi.material_override = Models.mat(Color(1.0, 0.7, 0.3), 1.0, 0.0, 6.0, true)
+		mi.scale = Vector3(3, 3, 1.4)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		mi.position = from
+		var land := to + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+		land.y = main.ground_y(land.x, land.z)
+		projectiles.append({"node": mi, "from": from, "to": land, "t": 0.0,
+			"dur": 1.2 + from.distance_to(land) / 40.0, "arc": from.distance_to(land) * 0.4, "target": null, "dmg": dmg,
+			"attacker": attacker, "boom": 1.0, "kind": "shell", "splash": splash, "team": team})
+	else:
+		var n: int = weapon.get("salvo", 4)
+		sfx.play("rocket", from, 2.0, 0.9)
+		for i in n:
+			var land := to + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+			land.y = main.ground_y(land.x, land.z)
+			var r := _rocket_node()
+			r.position = from
+			r.visible = false
+			projectiles.append({"node": r, "from": from + Vector3(randf_range(-0.4, 0.4), randf_range(0, 0.4), 0), "to": land,
+				"t": -i * 0.18, "dur": from.distance_to(land) / 30.0, "arc": from.distance_to(land) * 0.25,
+				"target": null, "dmg": dmg, "attacker": attacker, "boom": 0.7, "kind": "rocket", "wob": randf() * TAU,
+				"splash": splash, "team": team})
+
+
 func _tracer(from: Vector3, to: Vector3, c: Color) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tracer_mesh
@@ -598,6 +633,28 @@ func artillery(team: int, target: Vector3) -> void:
 			"kind": "shell", "team": team, "dmg": 150.0, "radius": 4.5})
 
 
+## قصف سجادي: خط طويل من القذائف الثقيلة
+func carpet(team: int, target: Vector3) -> void:
+	var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+	for i in 18:
+		var p := target + dir * (-18.0 + i * 2.1) + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+		p.y = main.ground_y(p.x, p.z)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _tracer_mesh
+		mi.material_override = Models.mat(Color(1.0, 0.7, 0.3), 1.0, 0.0, 6.0, true)
+		mi.scale = Vector3(3, 3, 3)
+		mi.visible = false
+		add_child(mi)
+		movers.append({"node": mi, "from": p + Vector3(-12, 75, -12), "to": p, "t": -i * 0.16 - 0.8, "dur": 1.1,
+			"kind": "shell", "team": team, "dmg": 170.0, "radius": 4.5})
+
+
+## كمين: مقاتلون يخرجون من الغبار عند الهدف
+func ambush_dust(p: Vector3) -> void:
+	_ps(Vector3(p.x, main.ground_y(p.x, p.z) + 0.3, p.z), _dust_mat, _dust_grad, 24, 2.5, Vector2(2.0, 5.0),
+		Vector2(2.0, 3.5), Vector3(0, 0.2, 0), 88.0)
+
+
 func strategic_missile(team: int, from: Vector3, target: Vector3) -> void:
 	var m := Node3D.new()
 	var body := Models.missile_model(Data.TEAM_COLORS[team])
@@ -718,6 +775,9 @@ func _process(delta: float) -> void:
 	for i in range(projectiles.size() - 1, -1, -1):
 		var pr: Dictionary = projectiles[i]
 		pr.t += delta
+		if pr.t < 0.0:
+			continue
+		(pr.node as Node3D).visible = true
 		var target = pr.target
 		if Entity.valid(target):
 			pr.to = target.aim_point()
@@ -734,7 +794,10 @@ func _process(delta: float) -> void:
 			node.look_at_from_position(node.position, pos, Vector3.UP, true)
 		node.position = pos
 		if k >= 1.0:
-			main.apply_hit(target, pr.dmg, pr.attacker)
+			if pr.has("splash"):
+				main.splash_damage(to, pr.splash, pr.dmg, pr.team, pr.attacker)
+			else:
+				main.apply_hit(target, pr.dmg, pr.attacker)
 			var air_hit: bool = Entity.valid(target) and target.is_air()
 			explosion(to, pr.boom, not air_hit)
 			_impact(to, target, 1.0)

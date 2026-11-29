@@ -29,7 +29,7 @@ func setup(m: Node, t: int, k: String, o: Vector2i, base_y: float) -> void:
 	data = Data.BUILDINGS[k]
 	origin = o
 	size = data.size
-	max_hp = data.hp
+	max_hp = data.hp * Data.FACTIONS[m.teams[t].faction].hp_mult
 	hp = max_hp * 0.1
 	armor = Data.ARMOR_BUILDING
 	sight = data.sight
@@ -84,8 +84,10 @@ func aim_point() -> Vector3:
 	return position + Vector3(0, minf(2.0, data.height * 0.5), 0)
 
 
+## نقطة الخروج والتفريغ: في الجهة المواجهة لوسط الخريطة
 func dock_point() -> Vector3:
-	return position + Vector3(0, 0, size.y * Data.CELL * 0.5 + 1.8)
+	var dz := 1.0 if position.z < Data.MAP_H * Data.CELL * 0.5 else -1.0
+	return position + Vector3(0, 0, dz * (size.y * Data.CELL * 0.5 + 1.8))
 
 
 # ------------------------------------------------------------------ التشييد
@@ -118,7 +120,7 @@ func _complete() -> void:
 # ------------------------------------------------------------------ الإنتاج
 
 func can_produce(k: String) -> bool:
-	return complete and is_producer() and k in Data.PRODUCES[kind]
+	return complete and is_producer() and k in main.teams[team].produces(kind)
 
 
 func tick(delta: float) -> void:

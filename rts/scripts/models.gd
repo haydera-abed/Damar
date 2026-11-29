@@ -208,10 +208,22 @@ static func rect_ring(w: float, d: float) -> Node3D:
 # ------------------------------------------------------------------ الوحدات
 
 ## يعيد {root, turret, muzzle, height, legs, load, rotor, tail_rotor}
+const FALLBACK := {"heavy_tank": "tank", "artillery": "tank", "flak_tank": "tank", "old_tank": "tank",
+	"mlrs": "harvester", "technical": "jeep", "buggy": "jeep", "quad": "jeep",
+	"conscript": "rifle", "militia": "rifle", "rpg_militia": "rocket"}
+
+
 static func unit_model(kind: String, tc: Color) -> Dictionary:
 	var gen := _generated_unit(kind, tc)
 	if not gen.is_empty():
 		return gen
+	if FALLBACK.has(kind):
+		var d := unit_model(FALLBACK[kind], tc)
+		if kind in ["heavy_tank", "artillery"]:
+			(d.root as Node3D).scale = Vector3.ONE * 1.15
+		elif kind in ["quad"]:
+			(d.root as Node3D).scale = Vector3.ONE * 0.7
+		return d
 	var root := Node3D.new()
 	var d := {"root": root, "turret": null, "muzzle": Vector3(0, 1.2, 0.8), "height": 2.0, "legs": [],
 		"load": null, "rotor": null, "tail_rotor": null, "blade": null, "anim": null}
@@ -638,6 +650,10 @@ static func missile_model(tc: Color) -> Node3D:
 
 # ------------------------------------------------------------------ النماذج الواقعية المولَّدة
 
+const SOLDIERS := ["rifle", "rocket", "conscript", "militia", "rpg_militia"]
+const LAUNCHERS := ["rocket", "rpg_militia"]
+
+
 static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 	var g := ModelLib.instance(kind, tc)
 	if g.is_empty():
@@ -649,12 +665,12 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 	if g.has("turret"):
 		d.turret = g.turret
 		d.muzzle = g.muzzle
-	if kind == "rifle" or kind == "rocket":
+	if kind in SOLDIERS:
 		d.muzzle = Vector3(0.15, size.y * 0.7, 0.6)
 		var skel := SoldierRig.find_skeleton(root)
 		var rig := SoldierRig.setup(skel) if skel else {}
 		if not rig.is_empty():
-			var w := SoldierRig.rifle_model() if kind == "rifle" else SoldierRig.launcher_model()
+			var w := SoldierRig.launcher_model() if kind in LAUNCHERS else SoldierRig.rifle_model()
 			root.add_child(w.node)
 			d.skel = skel
 			d.rig = rig
@@ -678,7 +694,7 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 		d.muzzle = Vector3(size.x * 0.3, size.y * 0.3, size.z * 0.3)
 	# علامة الفريق: حلقة ملونة رفيعة على الأرض تحت الوحدة
 	var r := maxf(size.x, size.z) * 0.5 + 0.15
-	if kind == "rifle" or kind == "rocket":
+	if kind in SOLDIERS:
 		r = 0.55
 	var tag := ring(r)
 	tag.material_override = mat(Color(tc.r, tc.g, tc.b, 0.55), 1.0, 0.0, 0.0, true)
@@ -719,3 +735,31 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 		cy(root, 0.05, 4.5, Vector3(w * 0.45, 2.25, dd * 0.45), steel, Vector3.ZERO, -1.0, 6)
 		d.glow = bx(root, Vector3(0.04, 0.7, 1.1), Vector3(w * 0.45, 4.1, dd * 0.45 - 0.55), mat(tc, 0.6, 0.1, 0.8))
 	return d
+
+
+
+## مبنى مدني أو بئر نفط: نموذج مولَّد إن وُجد، وإلا مبنى بسيط بخامات حقيقية. مع علم يظهر عند الاحتلال.
+static func structure_model(kind: String, size: Vector2i) -> Dictionary:
+	var w := size.x * Data.CELL
+	var dd := size.y * Data.CELL
+	var root := Node3D.new()
+	bx(root, Vector3(w - 0.1, 1.4, dd - 0.1), Vector3(0, -0.5, 0), concrete(CONCRETE.darkened(0.3)))
+	var g := ModelLib.instance(kind, Color(0.7, 0.7, 0.7), Vector2(w, dd) * 0.95)
+	var h: float = Data.STRUCTURES[kind].height
+	if not g.is_empty():
+		(g.root as Node3D).position.y = 0.2
+		root.add_child(g.root)
+		h = (g.size as Vector3).y
+	elif kind == "oil":
+		cy(root, 0.8, 2.4, Vector3(-0.8, 1.2, -0.6), tmat("metal_plate", Color(0.6, 0.6, 0.55), 0.8, 0.5))
+		bx(root, Vector3(0.3, 3.2, 0.3), Vector3(0.9, 1.6, 0.4), tmat("metal_plate", METAL, 0.8, 0.6))
+		bx(root, Vector3(0.25, 0.3, 2.6), Vector3(0.9, 3.3, 0.4), tmat("metal_plate", Color(0.15, 0.15, 0.15), 0.8, 0.6), Vector3(0.25, 0, 0))
+	else:
+		bx(root, Vector3(w * 0.85, h, dd * 0.85), Vector3(0, h * 0.5, 0), concrete(Color(0.78, 0.72, 0.62)))
+		for i in 3:
+			bx(root, Vector3(0.8, 0.6, 0.08), Vector3(-w * 0.28 + i * w * 0.28, h * 0.6, dd * 0.43), mat(Color(0.08, 0.08, 0.08)))
+	var steel := tmat("metal_plate", METAL, 0.8, 0.6)
+	cy(root, 0.05, 3.0, Vector3(w * 0.42, h + 1.5, dd * 0.42), steel, Vector3.ZERO, -1.0, 6)
+	var flag := bx(root, Vector3(0.04, 0.6, 1.0), Vector3(w * 0.42, h + 2.7, dd * 0.42 - 0.5), mat(Color.WHITE))
+	flag.visible = false
+	return {"root": root, "flag": flag, "height": h}

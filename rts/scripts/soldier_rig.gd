@@ -45,7 +45,7 @@ static func apply(rig: Dictionary, skel: Skeleton3D, body: Node3D, kind: String)
 		var hp := skel.get_bone_global_rest(ids.Hips).origin
 		rig.side = 1.0 if (rh - hp).dot(xs) > 0.0 else -1.0
 	var right: Vector3 = xs * rig.side
-	var targets: Array = POSES.get(kind, POSES.rifle)
+	var targets: Array = POSES.rocket if kind in Models.LAUNCHERS else POSES.rifle
 	for i in ARM_CHAINS.size():
 		var b: int = ids[ARM_CHAINS[i][0]]
 		var c: int = ids[ARM_CHAINS[i][1]]

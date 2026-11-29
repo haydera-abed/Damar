@@ -1,0 +1,82 @@
+class_name Maps
+extends RefCounted
+## الخرائط: البيئة، القواعد (خلايا)، الطرق (بالمتر)، حقول الإمداد، النهر والجسور، المباني المدنية وآبار النفط.
+## الخريطة 96×96 خلية (192×192 متراً).
+
+const THEMES := {
+	"desert": {"sand": "gravelly_sand", "dry": "dry_ground_01", "road": "rocky_trail", "rock": "rock_boulder_dry",
+		"sun": Color(1.0, 0.92, 0.8), "fog": Color(0.78, 0.72, 0.62), "sky_top": Color(0.36, 0.52, 0.74),
+		"horizon": Color(0.82, 0.76, 0.66), "rock_tint": 0.62},
+	"oasis": {"sand": "gravelly_sand", "dry": "aerial_grass_rock", "road": "rocky_trail", "rock": "rock_boulder_dry",
+		"sun": Color(1.0, 0.95, 0.85), "fog": Color(0.75, 0.75, 0.68), "sky_top": Color(0.32, 0.52, 0.8),
+		"horizon": Color(0.8, 0.8, 0.72), "rock_tint": 0.6},
+	"snow": {"sand": "snow_field_aerial", "dry": "snow_field_aerial", "road": "rocky_trail", "rock": "rock_boulder_dry",
+		"sun": Color(0.9, 0.93, 1.0), "fog": Color(0.82, 0.85, 0.9), "sky_top": Color(0.45, 0.55, 0.7),
+		"horizon": Color(0.85, 0.87, 0.9), "rock_tint": 0.45},
+	"city": {"sand": "gravelly_sand", "dry": "dry_ground_01", "road": "asphalt_02", "rock": "rock_boulder_dry",
+		"sun": Color(1.0, 0.9, 0.78), "fog": Color(0.76, 0.7, 0.62), "sky_top": Color(0.4, 0.52, 0.7),
+		"horizon": Color(0.8, 0.74, 0.65), "rock_tint": 0.6},
+}
+
+const LIST := [
+	{
+		"name": "عاصفة الصحراء", "desc": "صحراء مفتوحة بسلاسل صخرية وطرق ترابية. لاعبان.", "players": 2, "theme": "desert",
+		"seed": 1129, "mountains": 0.12, "bases": [Vector2i(14, 80), Vector2i(80, 14)],
+		"roads": [[Vector2(28, 160), Vector2(70, 128)], [Vector2(70, 128), Vector2(96, 96)], [Vector2(96, 96), Vector2(122, 64)],
+			[Vector2(122, 64), Vector2(160, 28)], [Vector2(70, 128), Vector2(40, 64)], [Vector2(40, 64), Vector2(56, 32)],
+			[Vector2(122, 64), Vector2(152, 128)], [Vector2(152, 128), Vector2(136, 160)],
+			[Vector2(96, 96), Vector2(40, 64)], [Vector2(96, 96), Vector2(152, 128)]],
+		"fields": [[Vector2i(27, 68), 4.5, 650.0], [Vector2i(69, 26), 4.5, 650.0], [Vector2i(48, 48), 6.0, 900.0],
+			[Vector2i(20, 30), 5.0, 800.0], [Vector2i(76, 66), 5.0, 800.0], [Vector2i(28, 12), 4.0, 700.0], [Vector2i(68, 84), 4.0, 700.0]],
+		"structures": [["house", Vector2i(40, 56)], ["house", Vector2i(54, 38)], ["apartment", Vector2i(36, 40)]],
+		"oil": [Vector2i(34, 46), Vector2i(60, 48)],
+	},
+	{
+		"name": "واحة النهر", "desc": "نهر يشق الوادي وثلاثة جسور هي الطريق الوحيد للعبور. لاعبان.", "players": 2, "theme": "oasis",
+		"seed": 4471, "mountains": 0.05, "bases": [Vector2i(12, 48), Vector2i(84, 48)],
+		"roads": [[Vector2(24, 96), Vector2(70, 40)], [Vector2(24, 96), Vector2(70, 96)], [Vector2(24, 96), Vector2(70, 152)],
+			[Vector2(70, 40), Vector2(122, 40)], [Vector2(70, 96), Vector2(122, 96)], [Vector2(70, 152), Vector2(122, 152)],
+			[Vector2(122, 40), Vector2(168, 96)], [Vector2(122, 96), Vector2(168, 96)], [Vector2(122, 152), Vector2(168, 96)]],
+		"river": [Vector2(100, -4), Vector2(90, 40), Vector2(102, 70), Vector2(92, 110), Vector2(100, 150), Vector2(94, 200)],
+		"bridges": [Vector2(96, 40), Vector2(96, 96), Vector2(96, 152)],
+		"fields": [[Vector2i(26, 30), 4.5, 700.0], [Vector2i(70, 66), 4.5, 700.0], [Vector2i(26, 66), 4.5, 700.0],
+			[Vector2i(70, 30), 4.5, 700.0], [Vector2i(36, 86), 4.0, 800.0], [Vector2i(60, 10), 4.0, 800.0]],
+		"structures": [["house", Vector2i(38, 18)], ["house", Vector2i(58, 78)], ["apartment", Vector2i(36, 60)], ["apartment", Vector2i(60, 36)]],
+		"oil": [Vector2i(40, 80), Vector2i(56, 14)],
+		"palms": true,
+	},
+	{
+		"name": "المدينة المدمرة", "desc": "مدينة مهجورة في الوسط: مبانٍ يتحصن فيها المشاة وشوارع ضيقة. لاعبان.", "players": 2, "theme": "city",
+		"seed": 707, "mountains": 0.0, "bases": [Vector2i(14, 80), Vector2i(80, 14)],
+		"roads": [[Vector2(28, 160), Vector2(64, 132)], [Vector2(160, 28), Vector2(128, 60)],
+			[Vector2(60, 64), Vector2(132, 64)], [Vector2(60, 96), Vector2(132, 96)], [Vector2(60, 128), Vector2(132, 128)],
+			[Vector2(64, 60), Vector2(64, 132)], [Vector2(96, 60), Vector2(96, 132)], [Vector2(128, 60), Vector2(128, 132)]],
+		"fields": [[Vector2i(26, 64), 4.5, 700.0], [Vector2i(70, 30), 4.5, 700.0], [Vector2i(16, 40), 4.0, 800.0], [Vector2i(80, 56), 4.0, 800.0]],
+		"structures": [["apartment", Vector2i(39, 39)], ["apartment", Vector2i(55, 39)], ["house", Vector2i(39, 55)],
+			["apartment", Vector2i(55, 55)], ["house", Vector2i(39, 23)], ["house", Vector2i(72, 39)], ["house", Vector2i(23, 55)],
+			["apartment", Vector2i(57, 23)], ["house", Vector2i(41, 70)], ["house", Vector2i(72, 56)]],
+		"oil": [Vector2i(52, 44), Vector2i(20, 20), Vector2i(76, 76)],
+		"city": true,
+	},
+	{
+		"name": "قمم الشمال", "desc": "جبال مثلجة وممرات ضيقة. أربعة لاعبين.", "players": 4, "theme": "snow",
+		"seed": 9093, "mountains": 0.2, "bases": [Vector2i(14, 82), Vector2i(82, 14), Vector2i(14, 14), Vector2i(82, 82)],
+		"roads": [[Vector2(28, 164), Vector2(96, 96)], [Vector2(164, 28), Vector2(96, 96)], [Vector2(28, 28), Vector2(96, 96)],
+			[Vector2(164, 164), Vector2(96, 96)], [Vector2(28, 164), Vector2(28, 28)], [Vector2(164, 28), Vector2(164, 164)]],
+		"fields": [[Vector2i(26, 70), 4.0, 700.0], [Vector2i(70, 26), 4.0, 700.0], [Vector2i(26, 26), 4.0, 700.0],
+			[Vector2i(70, 70), 4.0, 700.0], [Vector2i(48, 48), 6.0, 1000.0]],
+		"structures": [["house", Vector2i(36, 44)], ["house", Vector2i(57, 49)]],
+		"oil": [Vector2i(48, 30), Vector2i(48, 66), Vector2i(30, 48), Vector2i(66, 48)],
+	},
+	{
+		"name": "مفترق الطرق", "desc": "صحراء مفتوحة بطريقين يتقاطعان عند بلدة صغيرة. أربعة لاعبين.", "players": 4, "theme": "desert",
+		"seed": 5150, "mountains": 0.06, "bases": [Vector2i(14, 82), Vector2i(82, 14), Vector2i(14, 14), Vector2i(82, 82)],
+		"roads": [[Vector2(96, 10), Vector2(96, 182)], [Vector2(10, 96), Vector2(182, 96)], [Vector2(28, 164), Vector2(96, 96)],
+			[Vector2(164, 28), Vector2(96, 96)], [Vector2(28, 28), Vector2(96, 96)], [Vector2(164, 164), Vector2(96, 96)]],
+		"fields": [[Vector2i(28, 68), 4.0, 700.0], [Vector2i(68, 28), 4.0, 700.0], [Vector2i(28, 28), 4.0, 700.0],
+			[Vector2i(68, 68), 4.0, 700.0], [Vector2i(48, 20), 4.0, 800.0], [Vector2i(48, 76), 4.0, 800.0],
+			[Vector2i(20, 48), 4.0, 800.0], [Vector2i(76, 48), 4.0, 800.0]],
+		"structures": [["apartment", Vector2i(42, 42)], ["house", Vector2i(54, 42)], ["house", Vector2i(42, 54)], ["apartment", Vector2i(54, 54)]],
+		"oil": [Vector2i(36, 36), Vector2i(60, 60), Vector2i(36, 60), Vector2i(60, 36)],
+	},
+]

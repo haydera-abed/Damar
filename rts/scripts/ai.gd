@@ -48,6 +48,8 @@ func tick(delta: float) -> void:
 	_produce()
 	_army()
 	_powers()
+	if randf() < 0.25:
+		_structures()
 
 
 func _hq() -> Building:
@@ -62,10 +64,10 @@ func _hq() -> Building:
 
 func _enemy_base() -> Vector3:
 	for b in main.buildings:
-		if b.team != team and b.alive and b.kind == "hq":
+		if main.hostile(b.team, team) and b.alive and b.kind == "hq":
 			return b.position
 	for b in main.buildings:
-		if b.team != team and b.alive:
+		if main.hostile(b.team, team) and b.alive:
 			return b.position
 	return Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL * 0.5
 
@@ -76,7 +78,10 @@ func _next_building() -> String:
 	if t.power_made - t.power_used < 10 and t.count("power") < 9 and t.building_count() > 1:
 		return "power"
 	var tally := {}
+	var menu: Array = t.build_menu()
 	for k in build_list:
+		if not k in menu:
+			continue
 		tally[k] = tally.get(k, 0) + 1
 		if _count_incl_sites(k) < tally[k]:
 			return k
@@ -162,6 +167,8 @@ func _produce() -> void:
 		if u.team == team:
 			if u.kind == "harvester":
 				harvesters += 1
+		elif not main.hostile(u.team, team):
+			continue
 		elif u.air:
 			enemy_air += 1
 		elif u.is_vehicle:
@@ -174,33 +181,90 @@ func _produce() -> void:
 		if b.team == team and b.kind == "hq":
 			hq_q += b.queue.size()
 	var want_dozers := 1 if difficulty == 0 else 2
-	if dozers < want_dozers and hq_q == 0 and t.money >= Data.UNITS.dozer.cost:
+	if dozers < want_dozers and hq_q == 0 and t.money >= main.cost_of(team, "dozer"):
 		main.queue_unit(team, "dozer")
 		return
 	var want_h := mini(1 + t.count("refinery") * 2, 5)
 	if harvesters < want_h and hq_q == 0 and main.can_queue(team, "harvester"):
-		if t.money >= Data.UNITS.harvester.cost:
+		if t.money >= main.cost_of(team, "harvester"):
 			main.queue_unit(team, "harvester")
 		return
 	var reserve := 0.0
 	var nb := _next_building()
 	if nb != "" and main.can_build(team, nb):
 		reserve = minf(Data.BUILDINGS[nb].cost * 0.4, 700.0)
+	var has_factory := t.count("factory") > 0
 	for b in main.buildings:
 		if b.team != team or not b.complete or b.queue.size() >= 2:
 			continue
+		# مع وجود مصنع: المشاة أقل حتى يبقى مال للمركبات
+		if has_factory and b.kind == "barracks" and (b.queue.size() >= 1 or t.money < 700.0):
+			continue
 		var k := ""
+		var opts: Array = t.produces(b.kind)
+		opts = opts.filter(func(x) -> bool: return main.can_queue(team, x))
+		if opts.is_empty():
+			continue
 		match b.kind:
 			"barracks":
-				k = "rocket" if (enemy_vehicles + enemy_air > 0 and (randf() < 0.5 or enemy_vehicles + enemy_air > enemy_inf)) else "rifle"
+				# الأول مشاة عادي، والأخير مضاد للدروع
+				var anti: bool = enemy_vehicles + enemy_air > 0 and (randf() < 0.5 or enemy_vehicles + enemy_air > enemy_inf)
+				k = opts[opts.size() - 1] if anti else opts[0]
 			"factory":
-				k = "tank" if randf() < 0.72 else "jeep"
-				if enemy_air > 2 and randf() < 0.5:
-					k = "jeep"
+				k = _pick_vehicle(opts, enemy_air)
 			"airfield":
-				k = "heli"
-		if k != "" and t.money - reserve >= Data.UNITS[k].cost:
+				k = opts[0]
+		if k != "" and t.money - reserve >= main.cost_of(team, k):
 			main.queue_unit(team, k, b)
+
+
+## اختيار مركبة حسب الجيش: الأقوى غالباً، والمضاد للطائرات إذا كثرت طائرات العدو
+func _pick_vehicle(opts: Array, enemy_air: int) -> String:
+	if enemy_air > 2:
+		for aa in ["flak_tank", "jeep", "technical", "quad"]:
+			if aa in opts and randf() < 0.5:
+				return aa
+	var weights := {"tank": 6, "jeep": 2, "heavy_tank": 5, "flak_tank": 1, "artillery": 2, "mlrs": 2,
+		"quad": 2, "technical": 4, "buggy": 3, "old_tank": 3}
+	var total := 0
+	for o in opts:
+		total += weights.get(o, 1)
+	var r := randi() % maxi(total, 1)
+	for o in opts:
+		r -= weights.get(o, 1)
+		if r < 0:
+			return o
+	return opts[0]
+
+
+# ------------------------------------------------------------------ النفط والمباني المدنية
+
+func _structures() -> void:
+	var hq := _hq()
+	if hq == null:
+		return
+	var inf: Array = []
+	for u in main.units:
+		if u.team == team and u.is_infantry() and u.state == Unit.IDLE and u.can_attack():
+			inf.append(u)
+	if inf.is_empty():
+		return
+	for s in main.structures:
+		if not s.alive:
+			continue
+		var d: float = s.position.distance_to(hq.position)
+		if s.is_oil() and s.team != team and d < 90.0:
+			var busy := false
+			for u in main.units:
+				if u.team == team and u.state == Unit.ENTER and u.enter_target == s:
+					busy = true
+			if not busy:
+				inf[0].cmd_enter(s)
+				return
+		elif not s.is_oil() and s.team < 0 and s.slots > 0 and d < 55.0 and inf.size() >= 4:
+			for i in mini(s.slots, 3):
+				inf[i].cmd_enter(s)
+			return
 
 
 # ------------------------------------------------------------------ الجيش
@@ -250,7 +314,7 @@ func _army() -> void:
 				u.cmd_move(target.position + off, true)
 			waves_sent += 1
 			wave_size = mini(wave_size + 2, wave_max)
-			if team == 1:
+			if main.hostile(team, 0):
 				main.notify_enemy_wave()
 
 
@@ -258,7 +322,7 @@ func _nearest_enemy_building(p: Vector3):
 	var best = null
 	var bd := INF
 	for b in main.buildings:
-		if b.team != team and b.alive:
+		if main.hostile(b.team, team) and b.alive:
 			var d: float = b.position.distance_squared_to(p)
 			if d < bd:
 				bd = d
@@ -275,7 +339,7 @@ func _best_cluster():
 	var cand: Array = []
 	for list: Array in [main.units, main.buildings]:
 		for e in list:
-			if e.team != team and e.alive:
+			if main.hostile(e.team, team) and e.alive:
 				cand.append(e)
 	for e in cand:
 		var v := 0.0
@@ -291,7 +355,9 @@ func _best_cluster():
 func _powers() -> void:
 	if t.power_available("supply", main.time) and t.money < 2000.0:
 		main.use_power(team, "supply", Vector3.ZERO)
-	for k in ["airstrike", "artillery"]:
+	for k in t.powers():
+		if k == "supply":
+			continue
 		if t.power_available(k, main.time) and randf() < 0.15:
 			var tgt = _best_cluster()
 			if tgt:
@@ -301,7 +367,7 @@ func _powers() -> void:
 		if b.team == team and b.kind == "silo" and b.silo_ready():
 			var tgt = null
 			for e in main.buildings:
-				if e.team != team and e.alive and (e.kind == "hq" or e.kind == "factory"):
+				if main.hostile(e.team, team) and e.alive and (e.kind == "hq" or e.kind == "factory"):
 					tgt = e
 					break
 			if tgt == null:

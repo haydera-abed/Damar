@@ -64,8 +64,9 @@ func build() -> void:
 			var um: Dictionary = j[3]
 			SoldierRig.apply(um.rig, um.skel, node, j[0])
 			var ids: Dictionary = um.rig.ids
-			var bone: int = ids.RightShoulder if j[0] == "rocket" else ids.RightHand
-			(um.weapon_node as Node3D).position = SoldierRig.bone_pos(um.skel, node, bone) + (Vector3(0, 0.12, 0.05) if j[0] == "rocket" else Vector3.ZERO)
+			var launcher: bool = j[0] in Models.LAUNCHERS
+			var bone: int = ids.RightShoulder if launcher else ids.RightHand
+			(um.weapon_node as Node3D).position = SoldierRig.bone_pos(um.skel, node, bone) + (Vector3(0, 0.12, 0.05) if launcher else Vector3.ZERO)
 		var h := span * 0.35
 		cam.position = Vector3(span * 1.25, span * 1.05 + h * 0.3, span * 1.55)
 		cam.look_at(Vector3(0, h * 0.45, 0), Vector3.UP)

@@ -13,7 +13,19 @@ const UNITS := {
 	"heli": {"len": 8.0, "yaw": PI / 2},
 	"rifle": {"height": 2.0, "yaw": 0.0},
 	"rocket": {"height": 2.0, "yaw": 0.0},
+	"heavy_tank": {"len": 5.0, "yaw": PI / 2},
+	"artillery": {"len": 5.2, "yaw": PI / 2},
+	"mlrs": {"len": 4.8, "yaw": PI / 2},
+	"flak_tank": {"len": 4.2, "yaw": PI / 2},
+	"conscript": {"height": 2.0, "yaw": 0.0},
+	"technical": {"len": 3.8, "yaw": PI / 2},
+	"buggy": {"len": 3.0, "yaw": PI / 2},
+	"quad": {"len": 2.0, "yaw": PI / 2},
+	"old_tank": {"len": 3.8, "yaw": PI / 2},
+	"militia": {"height": 1.95, "yaw": 0.0},
+	"rpg_militia": {"height": 1.95, "yaw": 0.0},
 }
+const MAP_OBJECTS := ["house", "apartment", "oil"]
 ## تقسيم النموذج إلى هيكل وبرج دوّار (بإحداثيات النموذج الأصلية، قبل التدوير والتحجيم)
 const TURRET_SPLIT := {
 	"tank": {"y": -0.115, "x0": -0.2, "x1": 0.7, "z": 0.3, "barrel_z": 0.09, "barrel_y": -0.06,
@@ -29,7 +41,7 @@ static var _yaw := {}
 
 
 static func path_for(kind: String) -> String:
-	var dir := "units" if UNITS.has(kind) else "buildings"
+	var dir := "units" if UNITS.has(kind) else ("map" if kind in MAP_OBJECTS else "buildings")
 	return "res://assets/%s/%s.glb" % [dir, kind]
 
 

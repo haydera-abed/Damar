@@ -74,14 +74,26 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size).grow(2), Color(0, 0, 0, 0.8))
 	draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
 	for b in main.buildings:
-		if b.team != 0 and not (b.seen or main.fog.reveal_all):
+		if not main.allied(b.team, 0) and not (b.seen or main.fog.reveal_all):
 			continue
 		var r: Rect2 = b.rect()
 		var a := _to_map(Vector3(r.position.x, 0, r.position.y))
 		var e := _to_map(Vector3(r.end.x, 0, r.end.y))
 		draw_rect(Rect2(a, e - a), Data.TEAM_COLORS[b.team].lightened(0.2))
+	for st in main.structures:
+		if not (st.seen or main.fog.reveal_all):
+			continue
+		var sr: Rect2 = st.rect()
+		var sa := _to_map(Vector3(sr.position.x, 0, sr.position.y))
+		var se := _to_map(Vector3(sr.end.x, 0, sr.end.y))
+		var sc: Color = Color(0.75, 0.72, 0.6) if st.team < 0 else Data.TEAM_COLORS[st.team]
+		if st.is_oil():
+			draw_circle((sa + se) * 0.5, 3.0, Color(0.1, 0.1, 0.1))
+			draw_circle((sa + se) * 0.5, 2.0, sc)
+		else:
+			draw_rect(Rect2(sa, se - sa), sc.darkened(0.2))
 	for u in main.units:
-		if u.team != 0 and not u.visible:
+		if not main.allied(u.team, 0) and not u.visible:
 			continue
 		var p := _to_map(u.position)
 		var s := 3.0 if u.is_vehicle else 2.0

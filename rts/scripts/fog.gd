@@ -39,9 +39,9 @@ func _stamp_offsets(r: int) -> Array[Vector2i]:
 func update(main: Node, team: int) -> void:
 	vis.fill(0)
 	var g: MapGrid = main.grid
-	for list: Array in [main.units, main.buildings]:
+	for list: Array in [main.units, main.buildings, main.structures]:
 		for e in list:
-			if e.team != team or not e.alive:
+			if not e.alive or not main.allied(e.team, team):
 				continue
 			var c := g.to_cell(e.position)
 			var r := int(ceil(e.sight / Data.CELL))

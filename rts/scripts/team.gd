@@ -3,6 +3,9 @@ extends RefCounted
 ## حالة كل فريق: المال، الطاقة، رتبة القائد وقدراته، والإحصاءات.
 
 var id := 0
+var faction := 0
+var alliance := 0
+var defeated := false
 var money := Data.START_MONEY
 var power_made := 0
 var power_used := 0
@@ -21,7 +24,7 @@ var buildings_lost := 0
 
 func _init(team_id: int) -> void:
 	id = team_id
-	for k in Data.POWER_ORDER:
+	for k in Data.POWERS:
 		power_ready[k] = 0.0
 
 
@@ -40,14 +43,31 @@ func has_all(reqs: Array) -> bool:
 	return true
 
 
+func powers() -> Array:
+	return Data.FACTIONS[faction].powers
+
+
+func produces(producer: String) -> Array:
+	return Data.FACTIONS[faction].produces.get(producer, [])
+
+
+func build_menu() -> Array:
+	return Data.FACTIONS[faction].build
+
+
+func _bpower(kind: String) -> int:
+	var p: int = Data.BUILDINGS[kind].power
+	return p if p >= 0 else int(round(p * Data.FACTIONS[faction].power_mult))
+
+
 func add_building(kind: String) -> void:
 	counts[kind] = count(kind) + 1
-	_power(Data.BUILDINGS[kind].power, 1)
+	_power(_bpower(kind), 1)
 
 
 func remove_building(kind: String) -> void:
 	counts[kind] = maxi(0, count(kind) - 1)
-	_power(Data.BUILDINGS[kind].power, -1)
+	_power(_bpower(kind), -1)
 
 
 ## dir = 1 عند الإضافة و -1 عند الإزالة
