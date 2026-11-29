@@ -1,25 +1,29 @@
 class_name Hud
 extends CanvasLayer
-## واجهة اللعب: الشريط العلوي، لوحة البناء الجانبية، أزرار الأوامر، القوائم.
+## الواجهة: شريط علوي (مال، طاقة، رتبة القائد)، قدرات القائد على اليسار،
+## وشريط أوامر سفلي (خريطة مصغرة، لوحة التحديد، شبكة أوامر حسب السياق).
+
+const GRID_COLS := 6
+const GRID_SLOTS := 12
 
 var main: Node
 var root: Control
 var theme_res: Theme
 var top_bar: PanelContainer
-var side: PanelContainer
-var actions: PanelContainer
+var bottom: PanelContainer
+var powers_box: VBoxContainer
 var place_bar: PanelContainer
 var money_lbl: Label
-var power_lbl: Label
+var power_bar: Control
+var rank_lbl: Label
 var msg_lbl: Label
-var sel_lbl: Label
-var grid_box: GridContainer
-var tab_btns: Array[Button] = []
-var buttons: Array[ProdButton] = []
-var tab := 0
+var alert_lbl: Label
 var btn_box: Button
-var btn_sell: Button
-var btn_stop: Button
+var grid_box: GridContainer
+var slots: Array[CmdButton] = []
+var power_btns := {}
+var launch_btn: CmdButton
+var sel_panel: SelPanel
 var overlay: Overlay
 var minimap: Minimap
 var menu_panel: Control
@@ -30,6 +34,7 @@ var end_stats: Label
 var diff_btns: Array[Button] = []
 var msg_t := 0.0
 var shown_money := 0.0
+var ctx_src = null           # المبنى المحدد الذي تُعرض وحداته
 
 
 func _ready() -> void:
@@ -44,23 +49,39 @@ func _ready() -> void:
 	overlay.main = main
 	root.add_child(overlay)
 	_build_top()
-	_build_side()
-	_build_actions()
+	_build_powers()
+	_build_bottom()
 	_build_place_bar()
-	msg_lbl = Label.new()
+	msg_lbl = _label(22, Color.WHITE)
 	msg_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	msg_lbl.position = Vector2(-300, 58)
-	msg_lbl.size = Vector2(600, 40)
+	msg_lbl.position = Vector2(-320, 70)
+	msg_lbl.size = Vector2(640, 40)
 	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	msg_lbl.add_theme_font_size_override("font_size", 22)
 	msg_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	msg_lbl.add_theme_constant_override("outline_size", 6)
-	msg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(msg_lbl)
+	alert_lbl = _label(20, Color(1.0, 0.4, 0.3))
+	alert_lbl.anchor_left = 1.0
+	alert_lbl.anchor_right = 1.0
+	alert_lbl.offset_left = -420
+	alert_lbl.offset_right = -14
+	alert_lbl.offset_top = 12
+	alert_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	alert_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	alert_lbl.add_theme_constant_override("outline_size", 6)
+	root.add_child(alert_lbl)
 	_build_menu()
 	_build_pause()
 	_build_end()
-	_set_tab(0)
+	refresh_commands()
+
+
+func _label(sz: int, col: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
 
 
 func _make_theme() -> Theme:
@@ -68,19 +89,20 @@ func _make_theme() -> Theme:
 	t.default_font = load("res://assets/fonts/Cairo.ttf")
 	t.default_font_size = 18
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.13, 0.15, 0.17, 0.95)
-	sb.border_color = Color(0.35, 0.4, 0.42)
+	sb.bg_color = Color(0.16, 0.17, 0.17, 0.95)
+	sb.border_color = Color(0.42, 0.4, 0.34)
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(6)
+	sb.border_width_top = 2
+	sb.set_corner_radius_all(4)
 	sb.content_margin_left = 6
 	sb.content_margin_right = 6
 	sb.content_margin_top = 4
 	sb.content_margin_bottom = 4
 	var hv := sb.duplicate() as StyleBoxFlat
-	hv.bg_color = Color(0.2, 0.24, 0.27, 0.95)
+	hv.bg_color = Color(0.22, 0.23, 0.22, 0.95)
 	var pr := sb.duplicate() as StyleBoxFlat
-	pr.bg_color = Color(0.16, 0.36, 0.22, 0.95)
-	pr.border_color = Color(0.4, 0.9, 0.5)
+	pr.bg_color = Color(0.3, 0.26, 0.12, 0.95)
+	pr.border_color = Color(1.0, 0.78, 0.3)
 	var ds := sb.duplicate() as StyleBoxFlat
 	ds.bg_color = Color(0.1, 0.1, 0.1, 0.8)
 	t.set_stylebox("normal", "Button", sb)
@@ -91,16 +113,17 @@ func _make_theme() -> Theme:
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	t.set_color("font_disabled_color", "Button", Color(0.5, 0.5, 0.5))
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.06, 0.07, 0.08, 0.82)
-	panel.border_color = Color(0.3, 0.34, 0.36, 0.9)
+	panel.bg_color = Color(0.07, 0.075, 0.07, 0.9)
+	panel.border_color = Color(0.5, 0.45, 0.32, 0.9)
 	panel.set_border_width_all(1)
-	panel.set_corner_radius_all(8)
-	panel.set_content_margin_all(8)
+	panel.border_width_top = 2
+	panel.set_corner_radius_all(6)
+	panel.set_content_margin_all(6)
 	t.set_stylebox("panel", "PanelContainer", panel)
 	return t
 
 
-func _btn(text: String, cb: Callable, min_size := Vector2(92, 52)) -> Button:
+func _btn(text: String, cb: Callable, min_size := Vector2(92, 48)) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = min_size
@@ -109,114 +132,97 @@ func _btn(text: String, cb: Callable, min_size := Vector2(92, 52)) -> Button:
 	return b
 
 
+# ------------------------------------------------------------------ البناء
+
 func _build_top() -> void:
 	top_bar = PanelContainer.new()
-	top_bar.position = Vector2(8, 6)
+	top_bar.position = Vector2(6, 4)
 	root.add_child(top_bar)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 18)
+	hb.add_theme_constant_override("separation", 14)
 	top_bar.add_child(hb)
-	hb.add_child(_btn("إيقاف ⏸", func() -> void: main.toggle_pause(), Vector2(84, 40)))
-	money_lbl = Label.new()
-	money_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
-	money_lbl.add_theme_font_size_override("font_size", 22)
-	money_lbl.custom_minimum_size.x = 130
+	hb.add_child(_btn("⏸", func() -> void: main.toggle_pause(), Vector2(48, 40)))
+	money_lbl = _label(23, Color(1.0, 0.85, 0.35))
+	money_lbl.custom_minimum_size.x = 120
 	hb.add_child(money_lbl)
-	power_lbl = Label.new()
-	power_lbl.add_theme_font_size_override("font_size", 18)
-	power_lbl.custom_minimum_size.x = 150
-	hb.add_child(power_lbl)
-
-
-func _build_side() -> void:
-	side = PanelContainer.new()
-	side.anchor_left = 1.0
-	side.anchor_right = 1.0
-	side.anchor_bottom = 1.0
-	side.offset_left = -238
-	side.offset_right = -4
-	side.offset_top = 4
-	side.offset_bottom = -4
-	root.add_child(side)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
-	side.add_child(vb)
-	minimap = Minimap.new()
-	minimap.setup(main)
-	vb.add_child(minimap)
-	var tabs := HBoxContainer.new()
-	tabs.layout_direction = Control.LAYOUT_DIRECTION_RTL
-	vb.add_child(tabs)
-	for i in 2:
-		var b := _btn(["المباني", "الوحدات"][i], _set_tab.bind(i), Vector2(106, 40))
-		b.toggle_mode = true
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tabs.add_child(b)
-		tab_btns.append(b)
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(sc)
-	grid_box = GridContainer.new()
-	grid_box.columns = 2
-	grid_box.layout_direction = Control.LAYOUT_DIRECTION_RTL
-	grid_box.add_theme_constant_override("h_separation", 6)
-	grid_box.add_theme_constant_override("v_separation", 6)
-	grid_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(grid_box)
-	for k in Data.BUILD_MENU:
-		_add_prod(k, false)
-	for k in Data.UNIT_MENU:
-		_add_prod(k, true)
-
-
-func _add_prod(k: String, unit: bool) -> void:
-	var b := ProdButton.new(k, unit)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.tapped.connect(_on_prod.bind(unit))
-	b.long_pressed.connect(_on_prod_cancel.bind(unit))
-	grid_box.add_child(b)
-	buttons.append(b)
-
-
-func _set_tab(i: int) -> void:
-	tab = i
-	for j in tab_btns.size():
-		tab_btns[j].button_pressed = j == i
-	for b in buttons:
-		b.visible = b.is_unit == (i == 1)
-
-
-func _build_actions() -> void:
-	actions = PanelContainer.new()
-	actions.anchor_top = 1.0
-	actions.anchor_bottom = 1.0
-	actions.offset_left = 8
-	actions.offset_top = -112
-	actions.offset_bottom = -8
-	root.add_child(actions)
-	var vb := VBoxContainer.new()
-	actions.add_child(vb)
-	sel_lbl = Label.new()
-	sel_lbl.add_theme_font_size_override("font_size", 15)
-	sel_lbl.text = "لم تحدد شيئاً"
-	vb.add_child(sel_lbl)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
-	vb.add_child(hb)
-	btn_box = _btn("تحديد بالسحب", _toggle_box)
+	power_bar = Control.new()
+	power_bar.custom_minimum_size = Vector2(150, 34)
+	power_bar.draw.connect(_draw_power)
+	hb.add_child(power_bar)
+	rank_lbl = _label(16, Color(1.0, 0.85, 0.4))
+	rank_lbl.custom_minimum_size.x = 120
+	hb.add_child(rank_lbl)
+	btn_box = _btn("تحديد بالسحب", func() -> void: main.input_ctrl.box_mode = btn_box.button_pressed, Vector2(120, 40))
 	btn_box.toggle_mode = true
+	btn_box.add_theme_font_size_override("font_size", 15)
 	hb.add_child(btn_box)
-	hb.add_child(_btn("كل الجيش", func() -> void: main.select_army()))
-	btn_stop = _btn("توقف", func() -> void: main.stop_selected())
-	hb.add_child(btn_stop)
-	btn_sell = _btn("بيع", func() -> void: main.sell_selected())
-	hb.add_child(btn_sell)
-	hb.add_child(_btn("إلغاء التحديد", func() -> void: main.select([]), Vector2(110, 52)))
+	var army := _btn("كل الجيش", func() -> void: main.select_army(), Vector2(96, 40))
+	army.add_theme_font_size_override("font_size", 15)
+	hb.add_child(army)
 
 
-func _toggle_box() -> void:
-	main.input_ctrl.box_mode = btn_box.button_pressed
+func _draw_power() -> void:
+	var t: Team = main.teams[0]
+	var font := theme_res.default_font
+	var r := Rect2(0, 20, power_bar.size.x, 10)
+	power_bar.draw_rect(r, Color(0, 0, 0, 0.6))
+	var mx := maxf(float(maxi(t.power_made, t.power_used)), 1.0)
+	power_bar.draw_rect(Rect2(r.position, Vector2(r.size.x * t.power_made / mx, r.size.y)), Color(0.3, 0.75, 1.0))
+	var ux := r.size.x * t.power_used / mx
+	power_bar.draw_rect(Rect2(r.position.x + ux - 2, r.position.y - 3, 4, r.size.y + 6), Color(1, 0.35, 0.3) if t.low_power() else Color.WHITE)
+	power_bar.draw_string(font, Vector2(0, 15), "الطاقة %d / %d" % [t.power_used, t.power_made],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.4, 0.35) if t.low_power() else Color(0.6, 0.9, 1.0))
+
+
+func _build_powers() -> void:
+	powers_box = VBoxContainer.new()
+	powers_box.position = Vector2(8, 62)
+	powers_box.add_theme_constant_override("separation", 6)
+	root.add_child(powers_box)
+	for k in Data.POWER_ORDER:
+		var b := CmdButton.new(Vector2(76, 76))
+		b.configure(k, null, Data.POWERS[k].name)
+		b.tapped.connect(func(_id: String) -> void: main.player_power(k))
+		powers_box.add_child(b)
+		power_btns[k] = b
+	launch_btn = CmdButton.new(Vector2(76, 76))
+	launch_btn.configure("launch", null, "إطلاق الصاروخ")
+	launch_btn.tapped.connect(func(_id: String) -> void: main.player_launch())
+	launch_btn.visible = false
+	powers_box.add_child(launch_btn)
+
+
+func _build_bottom() -> void:
+	bottom = PanelContainer.new()
+	bottom.anchor_top = 1.0
+	bottom.anchor_bottom = 1.0
+	bottom.anchor_right = 1.0
+	bottom.offset_top = -180
+	bottom.offset_left = 4
+	bottom.offset_right = -4
+	bottom.offset_bottom = -2
+	root.add_child(bottom)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	bottom.add_child(hb)
+	minimap = Minimap.new()
+	minimap.setup(main, 166)
+	hb.add_child(minimap)
+	sel_panel = SelPanel.new()
+	sel_panel.main = main
+	sel_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(sel_panel)
+	grid_box = GridContainer.new()
+	grid_box.columns = GRID_COLS
+	grid_box.add_theme_constant_override("h_separation", 5)
+	grid_box.add_theme_constant_override("v_separation", 5)
+	hb.add_child(grid_box)
+	for i in GRID_SLOTS:
+		var b := CmdButton.new(Vector2(84, 80))
+		b.tapped.connect(_on_cmd)
+		b.long_pressed.connect(_on_cmd_long)
+		grid_box.add_child(b)
+		slots.append(b)
 
 
 func _build_place_bar() -> void:
@@ -225,18 +231,19 @@ func _build_place_bar() -> void:
 	place_bar.anchor_right = 0.5
 	place_bar.anchor_top = 1.0
 	place_bar.anchor_bottom = 1.0
-	place_bar.offset_left = -120
-	place_bar.offset_right = 70
-	place_bar.offset_top = -190
-	place_bar.offset_bottom = -124
+	place_bar.offset_left = -130
+	place_bar.offset_right = 100
+	place_bar.offset_top = -252
+	place_bar.offset_bottom = -188
 	place_bar.visible = false
 	root.add_child(place_bar)
 	var hb := HBoxContainer.new()
 	place_bar.add_child(hb)
-	var ok := _btn("✔ ضع المبنى", func() -> void: main.confirm_place(), Vector2(130, 52))
+	var ok := _btn("✔ ضع المبنى", func() -> void: main.confirm_place(), Vector2(150, 52))
 	ok.add_theme_color_override("font_color", Color(0.5, 1, 0.6))
+	ok.name = "ok"
 	hb.add_child(ok)
-	hb.add_child(_btn("✖", func() -> void: main.cancel_place(), Vector2(56, 52)))
+	hb.add_child(_btn("✖ إلغاء", func() -> void: main.cancel_modes(), Vector2(80, 52)))
 
 
 func _center_panel(w: float, h: float) -> PanelContainer:
@@ -260,28 +267,26 @@ func _modal() -> Control:
 
 
 func _title(text: String, sz: int, col: Color) -> Label:
-	var l := Label.new()
+	var l := _label(sz, col)
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", sz)
-	l.add_theme_color_override("font_color", col)
 	return l
 
 
 func _build_menu() -> void:
 	menu_panel = _modal()
-	var p := _center_panel(560, 470)
+	var p := _center_panel(600, 500)
 	menu_panel.add_child(p)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	p.add_child(vb)
-	vb.add_child(_title("دمار: جبهة النار", 40, Color(1.0, 0.75, 0.3)))
-	vb.add_child(_title("استراتيجية في الوقت الحقيقي — ابنِ قاعدتك، احصد الموارد، ودمّر قاعدة العدو", 16, Color(0.85, 0.85, 0.85)))
-	var help := Label.new()
-	help.text = "• اسحب بإصبع لتحريك الكاميرا، وبإصبعين للتكبير\n• انقر وحدة لتحديدها، ثم انقر الأرض للتحرك أو العدو للهجوم\n• «تحديد بالسحب» ثم اسحب لتحديد مجموعة\n• ابنِ من القائمة الجانبية؛ ضغطة مطولة تلغي"
-	help.add_theme_font_size_override("font_size", 15)
+	vb.add_child(_title("دمار: جبهة النار", 42, Color(1.0, 0.75, 0.3)))
+	vb.add_child(_title("استراتيجية حربية في الوقت الحقيقي", 17, Color(0.85, 0.85, 0.85)))
+	var help := _label(15, Color(0.92, 0.92, 0.92))
+	help.text = "• اسحب بإصبع لتحريك الكاميرا، وبإصبعين للتكبير\n• حدّد الجرافة ثم اختر مبنىً من شبكة الأوامر لتبنيه\n• حدّد مبنىً منتجاً لتدريب الوحدات (ضغطة مطولة تلغي)\n• دمّر قوات العدو لترتفع رتبتك وتفتح قدرات القائد\n• المروحيات لا تصيبها الدبابات — ابنِ برج دفاع جوي"
 	help.text_direction = Control.TEXT_DIRECTION_RTL
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vb.add_child(help)
 	vb.add_child(_title("مستوى الصعوبة", 18, Color.WHITE))
 	var hb := HBoxContainer.new()
@@ -310,28 +315,33 @@ func _pick_diff(i: int) -> void:
 
 func _build_pause() -> void:
 	pause_panel = _modal()
-	var p := _center_panel(340, 260)
+	var p := _center_panel(340, 330)
 	pause_panel.add_child(p)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	p.add_child(vb)
 	vb.add_child(_title("متوقفة مؤقتاً", 30, Color.WHITE))
 	vb.add_child(_btn("متابعة", func() -> void: main.toggle_pause(), Vector2(300, 54)))
+	var q := _btn("", func() -> void: pass, Vector2(300, 54))
+	q.text = "جودة الرسوم: " + ("عالية" if Game.high_quality else "منخفضة")
+	q.pressed.connect(func() -> void:
+		main.toggle_quality()
+		q.text = "جودة الرسوم: " + ("عالية" if Game.high_quality else "منخفضة"))
+	vb.add_child(q)
 	vb.add_child(_btn("إعادة المعركة", func() -> void: main.restart(true), Vector2(300, 54)))
 	vb.add_child(_btn("القائمة الرئيسية", func() -> void: main.restart(false), Vector2(300, 54)))
 
 
 func _build_end() -> void:
 	end_panel = _modal()
-	var p := _center_panel(460, 380)
+	var p := _center_panel(460, 400)
 	end_panel.add_child(p)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	p.add_child(vb)
 	end_title = _title("", 44, Color.WHITE)
 	vb.add_child(end_title)
-	end_stats = Label.new()
-	end_stats.add_theme_font_size_override("font_size", 17)
+	end_stats = _label(17, Color.WHITE)
 	vb.add_child(end_stats)
 	vb.add_child(_btn("معركة جديدة", func() -> void: main.restart(true), Vector2(300, 54)))
 	vb.add_child(_btn("القائمة الرئيسية", func() -> void: main.restart(false), Vector2(300, 54)))
@@ -339,11 +349,18 @@ func _build_end() -> void:
 
 # ------------------------------------------------------------------ العرض
 
+func on_icons_ready() -> void:
+	for k in power_btns:
+		power_btns[k].icon_tex = main.icons.get_icon("p_" + k)
+	launch_btn.icon_tex = main.icons.get_icon("launch")
+	refresh_commands()
+
+
 func show_menu(v: bool) -> void:
 	menu_panel.visible = v
 	top_bar.visible = not v
-	side.visible = not v
-	actions.visible = not v
+	bottom.visible = not v
+	powers_box.visible = not v
 
 
 func show_pause(v: bool) -> void:
@@ -363,35 +380,109 @@ func msg(text: String, col := Color.WHITE) -> void:
 	msg_t = 3.5
 
 
-## هل نقطة الشاشة فوق عنصر من الواجهة (حتى لا يمر اللمس للعالم)
 func blocks(p: Vector2) -> bool:
-	for c: Control in [top_bar, side, actions, place_bar, menu_panel, pause_panel, end_panel]:
+	for c: Control in [top_bar, bottom, powers_box, place_bar, menu_panel, pause_panel, end_panel]:
 		if c.visible and c.get_global_rect().has_point(p):
 			return true
 	return false
 
 
 func selection_changed() -> void:
-	var sel: Array = main.selection
-	btn_sell.disabled = not (sel.size() == 1 and sel[0].is_building() and sel[0].team == 0 and sel[0].kind != "hq")
-	btn_stop.disabled = sel.is_empty() or sel[0].is_building()
+	refresh_commands()
+
+
+## يملأ شبكة الأوامر حسب ما هو محدد (مثل ألعاب الاستراتيجية)
+func refresh_commands() -> void:
+	if main == null or slots.is_empty():
+		return
+	var entries: Array = []   # [id, icon_key, title, sub]
+	var sel: Array = main.selection.filter(func(e) -> bool: return Entity.valid(e) and e.team == 0)
+	ctx_src = null
 	if sel.is_empty():
-		sel_lbl.text = "لم تحدد شيئاً"
-		return
-	if sel[0].is_building():
+		for k in ["hq", "barracks", "factory", "airfield"]:
+			if main.teams[0].count(k) > 0:
+				entries.append(["s:" + k, k, Data.BUILDINGS[k].name, ""])
+		if _has_unit("dozer"):
+			entries.append(["s:dozer", "dozer", "الجرافات", ""])
+		if _has_unit("harvester"):
+			entries.append(["s:harvester", "harvester", "الشاحنات", ""])
+		entries.append(["c:army", "", "كل الجيش", ""])
+	elif sel[0].is_building():
 		var b: Building = sel[0]
-		var extra := ""
-		if b.is_producer() and b.team == 0:
-			extra = " — انقر الأرض لتحديد نقطة التجمع"
-		sel_lbl.text = "%s (%d/%d)%s" % [b.data.name, int(b.hp), int(b.max_hp), extra]
+		if b.complete and b.is_producer():
+			ctx_src = b
+			for k in Data.PRODUCES[b.kind]:
+				entries.append(["u:" + k, k, Data.UNITS[k].name, "$%d" % Data.UNITS[k].cost])
+		if b.kind == "silo" and b.complete:
+			entries.append(["c:launch", "launch", "إطلاق", ""])
+		if b.kind != "hq":
+			entries.append(["c:sell", "", "بيع" if b.complete else "إلغاء البناء", ""])
+	else:
+		var has_dozer := false
+		var has_army := false
+		for e in sel:
+			if e.is_dozer():
+				has_dozer = true
+			if e.can_attack():
+				has_army = true
+		if has_dozer:
+			for k in Data.BUILD_MENU:
+				entries.append(["b:" + k, k, Data.BUILDINGS[k].name, "$%d" % Data.BUILDINGS[k].cost])
+		if has_army:
+			entries.append(["c:amove", "", "هجوم وتقدّم", ""])
+		entries.append(["c:stop", "", "توقف", ""])
+		if not has_dozer:
+			entries.append(["c:army", "", "كل الجيش", ""])
+	for i in slots.size():
+		var b := slots[i]
+		if i < entries.size():
+			var e: Array = entries[i]
+			b.configure(e[0], main.icons.get_icon(e[1]) if e[1] != "" else null, e[2], e[3])
+			b.visible = true
+			b.modulate.a = 1.0
+		else:
+			b.configure("", null, "")
+			b.modulate.a = 0.25
+			b.visible = true
+
+
+func _has_unit(k: String) -> bool:
+	for u in main.units:
+		if u.team == 0 and u.kind == k:
+			return true
+	return false
+
+
+func _on_cmd(id: String) -> void:
+	if id == "":
 		return
-	var counts := {}
-	for u in sel:
-		counts[u.data.name] = counts.get(u.data.name, 0) + 1
-	var parts: PackedStringArray = []
-	for k in counts:
-		parts.append("%d %s" % [counts[k], k])
-	sel_lbl.text = "محدد: " + "، ".join(parts)
+	var parts := id.split(":")
+	var k := parts[1]
+	match parts[0]:
+		"b":
+			main.player_choose_building(k)
+		"u":
+			main.player_queue_unit(k, ctx_src)
+		"s":
+			main.select_kind(k)
+		"c":
+			match k:
+				"army":
+					main.select_army()
+				"stop":
+					main.stop_selected()
+				"sell":
+					main.sell_selected()
+				"launch":
+					main.player_launch()
+				"amove":
+					main.player_attack_move()
+
+
+func _on_cmd_long(id: String) -> void:
+	var parts := id.split(":")
+	if parts.size() == 2 and parts[0] == "u":
+		main.player_cancel_unit(parts[1], ctx_src)
 
 
 func _process(delta: float) -> void:
@@ -403,37 +494,50 @@ func _process(delta: float) -> void:
 	var t: Team = main.teams[0]
 	shown_money = move_toward(shown_money, t.money, maxf(absf(t.money - shown_money) * delta * 6.0, 30.0 * delta))
 	money_lbl.text = "$ %d" % int(round(shown_money))
-	power_lbl.text = "الطاقة %d / %d" % [t.power_used, t.power_made]
-	power_lbl.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if t.low_power() else Color(0.5, 0.9, 1.0))
+	power_bar.queue_redraw()
+	var rk := t.rank()
+	var nxt := "" if rk >= 3 else " (%d%%)" % int(clampf(t.cmd_points / Data.COMMANDER_RANK_PTS[rk + 1], 0.0, 1.0) * 100)
+	rank_lbl.text = "رتبة القائد " + "★".repeat(rk) + nxt
 	place_bar.visible = main.placing != ""
-	for b in buttons:
-		if not b.visible:
+	# تحذير صاروخ العدو
+	var eta: float = main.enemy_silo_eta()
+	if eta < INF:
+		alert_lbl.text = "صاروخ العدو الاستراتيجي: %d:%02d" % [int(eta) / 60, int(eta) % 60] if eta > 0.5 else "صاروخ العدو جاهز للإطلاق!"
+	else:
+		alert_lbl.text = ""
+	# قدرات القائد
+	for k in power_btns:
+		var b: CmdButton = power_btns[k]
+		var need: int = Data.POWERS[k].rank
+		b.locked = rk < need
+		b.sub = ("رتبة %d" % need) if rk < need else ""
+		var left: float = t.power_ready[k] - main.time
+		b.cooldown = clampf(left / Data.POWERS[k].cooldown, 0.0, 1.0) if not b.locked else 0.0
+		b.flash = main.targeting == k
+	var silo = main.own_silo()
+	launch_btn.visible = silo != null
+	if silo:
+		launch_btn.progress = clampf(silo.charge / silo.data.charge, 0.0, 1.0)
+		launch_btn.flash = silo.silo_ready()
+	# حالة أزرار الشبكة
+	for b in slots:
+		if b.id == "":
 			continue
-		if b.is_unit:
-			var d: Dictionary = Data.UNITS[b.kind]
-			var prod: String = d.producer
-			var q: Array = t.queues[prod]
-			b.locked = not main.can_queue(0, b.kind)
-			b.count = q.count(b.kind)
-			b.progress = t.progress[prod] if (q.size() > 0 and q[0] == b.kind) else 0.0
-			b.ready_flag = false
-		else:
-			b.locked = not main.can_build(0, b.kind) or (t.build_kind != "" and t.build_kind != b.kind)
-			b.count = 0
-			b.progress = t.build_progress if t.build_kind == b.kind else 0.0
-			b.ready_flag = t.build_kind == b.kind and t.build_ready
-		b.disabled = false
-
-
-func _on_prod(kind: String, unit: bool) -> void:
-	if unit:
-		main.player_queue_unit(kind)
-	else:
-		main.player_build(kind)
-
-
-func _on_prod_cancel(kind: String, unit: bool) -> void:
-	if unit:
-		main.player_cancel_unit(kind)
-	else:
-		main.player_cancel_build(kind)
+		var parts := b.id.split(":")
+		var k := parts[1]
+		match parts[0]:
+			"b":
+				b.locked = not main.can_build(0, k) or t.money < Data.BUILDINGS[k].cost
+				b.flash = main.placing == k
+			"u":
+				b.locked = not main.can_queue(0, k) or t.money < Data.UNITS[k].cost
+				if Entity.valid(ctx_src):
+					b.count = ctx_src.queue.count(k)
+					b.progress = ctx_src.qprog if (ctx_src.queue.size() > 0 and ctx_src.queue[0] == k) else 0.0
+			"c":
+				if k == "launch":
+					var s = main.own_silo()
+					b.progress = clampf(s.charge / s.data.charge, 0.0, 1.0) if s else 0.0
+					b.flash = s != null and s.silo_ready()
+				elif k == "amove":
+					b.flash = main.targeting == "amove"

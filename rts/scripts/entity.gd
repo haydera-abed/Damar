@@ -1,6 +1,6 @@
 class_name Entity
 extends Node3D
-## الأساس المشترك للوحدات والمباني: الفريق، الصحة، الدرع، مدى الرؤية.
+## الأساس المشترك للوحدات والمباني: الفريق، الصحة، الدرع، الرؤية، والخبرة.
 
 var main: Node
 var team := 0
@@ -17,6 +17,8 @@ var ring: Node3D
 var last_damaged := -100.0
 var last_attacker = null
 var bar_height := 2.0
+var xp := 0.0
+var rank := 0
 
 
 static func valid(e) -> bool:
@@ -27,12 +29,29 @@ func is_building() -> bool:
 	return false
 
 
+func is_air() -> bool:
+	return armor == Data.ARMOR_AIR
+
+
+func cost() -> float:
+	return float(data.cost)
+
+
+## هل يستطيع هذا السلاح إصابتي؟
+func hittable_by(weapon: Dictionary) -> bool:
+	return weapon.mult[armor] > 0.0
+
+
 func edge_distance(p: Vector3) -> float:
 	return maxf(0.0, Vector2(p.x - position.x, p.z - position.z).length() - radius)
 
 
 func approach_point(_from: Vector3) -> Vector3:
 	return position
+
+
+func aim_point() -> Vector3:
+	return position + Vector3(0, 1.0, 0)
 
 
 func take_damage(amount: float, attacker) -> void:
@@ -51,6 +70,23 @@ func take_damage(amount: float, attacker) -> void:
 
 func _on_damaged(_attacker) -> void:
 	pass
+
+
+func gain_xp(v: float) -> void:
+	xp += v
+	var r := 0
+	for i in Data.RANK_XP.size():
+		if xp >= Data.RANK_XP[i] * maxf(cost(), 200.0):
+			r = i
+	if r > rank:
+		rank = r
+		max_hp *= 1.1
+		hp = minf(max_hp, hp + max_hp * 0.3)
+		main.on_rank_up(self)
+
+
+func damage_mult() -> float:
+	return Data.RANK_DAMAGE[rank]
 
 
 func set_selected(v: bool) -> void:

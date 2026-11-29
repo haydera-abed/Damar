@@ -11,9 +11,9 @@ var refresh_t := 0.0
 var dragging := false
 
 
-func setup(m: Node) -> void:
+func setup(m: Node, px := 212) -> void:
 	main = m
-	custom_minimum_size = Vector2(212, 212)
+	custom_minimum_size = Vector2(px, px)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var g: MapGrid = main.grid
 	base.resize(g.w * g.h * 3)

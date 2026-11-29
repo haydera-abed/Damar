@@ -1,14 +1,17 @@
 class_name Game
 extends Node3D
-## قلب اللعبة: يولّد الخريطة، يدير الفرق والوحدات والمباني والإنتاج والتحديد والأوامر.
+## قلب اللعبة: يولّد الأرض، يدير الفرق والوحدات والمباني والتشييد والإنتاج،
+## قدرات القائد والصاروخ الاستراتيجي، التحديد والأوامر.
 
 static var saved_difficulty := 1
 static var skip_menu := false
+static var high_quality := true
 
 const C := Data.CELL
 
 var difficulty := 1
 var grid: MapGrid
+var terrain: Terrain
 var teams: Array[Team] = []
 var units: Array = []
 var buildings: Array = []
@@ -20,30 +23,37 @@ var fx: Fx
 var fog: Fog
 var ais: Array[AI] = []
 var hud: Hud
+var icons: Icons
 var input_ctrl: InputCtrl
 var camera: Camera3D
+var sun: DirectionalLight3D
+var env_res: Environment
 var world: Node3D
 var ore_mm: MultiMesh
-var ore_inst := {}          # فهرس الخلية -> [فهارس البلورات]
-var ore_xf := {}            # فهرس البلورة -> التحويل الأصلي
+var ore_inst := {}
+var ore_xf := {}
 var ore_dirty := {}
 var buckets := {}
+var props: Array = []          # [node, cell]
 var placing := ""
+var place_dozers: Array = []
+var targeting := ""            # artillery / airstrike / supply / silo / amove
 var ghost: MeshInstance3D
 var ghost_cell := Vector2i(-1, -1)
 var ghost_ok_mat: StandardMaterial3D
 var ghost_bad_mat: StandardMaterial3D
 var fog_t := 0.0
-var fog_mats: Array[ShaderMaterial] = []
 var autotest := false
 var autotest_limit := 1500.0
 var report_t := 0.0
 var attack_msg_t := -100.0
-var base_cells := [Vector2i(12, 82), Vector2i(84, 14)]
+var silo_warned := {}
+var base_cells := [Vector2i(14, 80), Vector2i(80, 14)]
 var shot_path := ""
 var shot_time := 0.0
 var shot_menu := false
 var shot_done := false
+var shot_base := false
 
 
 func _ready() -> void:
@@ -58,6 +68,8 @@ func _ready() -> void:
 			shot_time = float(a.split("=")[1])
 		elif a == "--shot-menu":
 			shot_menu = true
+		elif a == "--shot-base":
+			shot_base = true
 	_build_environment()
 	grid = MapGrid.new(Data.MAP_W, Data.MAP_H, C)
 	fog = Fog.new(Data.MAP_W, Data.MAP_H)
@@ -71,8 +83,8 @@ func _ready() -> void:
 		teams.append(Team.new(i))
 	_spawn_start(0)
 	_spawn_start(1)
-	ghost_ok_mat = Models.mat(Color(0.3, 1.0, 0.4, 0.45), 1.0, 0.0, 0.0, true)
-	ghost_bad_mat = Models.mat(Color(1.0, 0.25, 0.2, 0.45), 1.0, 0.0, 0.0, true)
+	ghost_ok_mat = Models.mat(Color(0.3, 1.0, 0.4, 0.4), 1.0, 0.0, 0.0, true)
+	ghost_bad_mat = Models.mat(Color(1.0, 0.25, 0.2, 0.4), 1.0, 0.0, 0.0, true)
 	ghost = MeshInstance3D.new()
 	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ghost.visible = false
@@ -80,10 +92,14 @@ func _ready() -> void:
 	input_ctrl = InputCtrl.new()
 	add_child(input_ctrl)
 	input_ctrl.setup(self, camera)
-	input_ctrl.center_on(grid.to_world(base_cells[0]) + Vector3(6, 0, -6))
+	input_ctrl.center_on(grid.to_world(base_cells[0]) + Vector3(8, 0, -6))
+	icons = Icons.new()
+	add_child(icons)
 	hud = Hud.new()
 	hud.main = self
 	add_child(hud)
+	icons.finished.connect(hud.on_icons_ready)
+	icons.build()
 	fog.update(self, 0)
 	_apply_visibility()
 	if shot_path != "":
@@ -110,7 +126,10 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and running and not game_over:
-		toggle_pause()
+		if placing != "" or targeting != "":
+			cancel_modes()
+		else:
+			toggle_pause()
 
 
 # ------------------------------------------------------------------ البيئة والخريطة
@@ -120,48 +139,58 @@ func _build_environment() -> void:
 	var e := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.32, 0.5, 0.78)
-	sm.sky_horizon_color = Color(0.78, 0.74, 0.66)
-	sm.ground_horizon_color = Color(0.6, 0.55, 0.45)
-	sm.ground_bottom_color = Color(0.3, 0.27, 0.22)
+	sm.sky_top_color = Color(0.36, 0.52, 0.74)
+	sm.sky_horizon_color = Color(0.82, 0.76, 0.66)
+	sm.ground_horizon_color = Color(0.7, 0.62, 0.5)
+	sm.ground_bottom_color = Color(0.35, 0.3, 0.24)
+	sm.sun_angle_max = 20.0
 	sky.sky_material = sm
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.45
+	e.ambient_light_energy = 0.55
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	e.tonemap_exposure = 0.9
+	e.tonemap_exposure = 1.0
 	e.glow_enabled = true
-	e.glow_intensity = 0.6
-	e.glow_bloom = 0.05
-	e.fog_enabled = false
+	e.glow_intensity = 0.5
+	e.glow_bloom = 0.03
+	e.fog_enabled = true
+	e.fog_light_color = Color(0.78, 0.72, 0.62)
+	e.fog_density = 0.0028
+	e.fog_sky_affect = 0.3
+	e.adjustment_enabled = true
+	e.adjustment_contrast = 1.06
+	e.adjustment_saturation = 1.05
 	env.environment = e
+	env_res = e
 	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, 38, 0)
-	sun.light_energy = 1.05
-	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48, 32, 0)
+	sun.light_energy = 1.25
+	sun.light_color = Color(1.0, 0.92, 0.8)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 140.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_bias = 0.04
+	sun.directional_shadow_max_distance = 110.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
+	apply_quality()
 	camera = Camera3D.new()
-	camera.fov = 42.0
-	camera.far = 400.0
+	camera.fov = 38.0
+	camera.far = 500.0
 	add_child(camera)
 
 
-func _fog_mat(c: Color, emit := 0.0, rough := 0.85, metal := 0.0) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/fog_obj.gdshader")
-	m.set_shader_parameter("fog_tex", fog.tex)
-	m.set_shader_parameter("map_size", Vector2(Data.MAP_W, Data.MAP_H) * C)
-	m.set_shader_parameter("base_color", c)
-	m.set_shader_parameter("emission_strength", emit)
-	m.set_shader_parameter("roughness", rough)
-	m.set_shader_parameter("metallic", metal)
-	fog_mats.append(m)
-	return m
+## جودة الرسوم: المنخفضة تطفئ الظلال والضباب الجوي لهواتف أضعف
+func apply_quality() -> void:
+	sun.shadow_enabled = high_quality
+	env_res.fog_enabled = high_quality
+	env_res.glow_enabled = high_quality
+	get_viewport().msaa_3d = Viewport.MSAA_2X if high_quality else Viewport.MSAA_DISABLED
+
+
+func toggle_quality() -> void:
+	high_quality = not high_quality
+	apply_quality()
 
 
 func _multimesh(mesh: Mesh, m: Material, xfs: Array, cols: Array) -> MultiMesh:
@@ -180,38 +209,35 @@ func _multimesh(mesh: Mesh, m: Material, xfs: Array, cols: Array) -> MultiMesh:
 	return mm
 
 
+func ground_y(x: float, z: float) -> float:
+	return terrain.height(x, z)
+
+
 func _generate_map() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261129
 	var size := Vector2(Data.MAP_W, Data.MAP_H) * C
-	# الأرض
-	var ground := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = size
-	ground.mesh = pm
-	ground.position = Vector3(size.x * 0.5, 0, size.y * 0.5)
-	var gm := ShaderMaterial.new()
-	gm.shader = load("res://shaders/ground.gdshader")
-	var nt := NoiseTexture2D.new()
-	var noise := FastNoiseLite.new()
-	noise.seed = 7
-	noise.frequency = 0.012
-	noise.fractal_octaves = 4
-	nt.noise = noise
-	nt.seamless = true
-	nt.width = 512
-	nt.height = 512
-	nt.generate_mipmaps = true
-	gm.set_shader_parameter("noise_tex", nt)
-	gm.set_shader_parameter("fog_tex", fog.tex)
-	gm.set_shader_parameter("map_size", size)
-	ground.material_override = gm
-	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(ground)
-	# الموارد: [المركز، نصف القطر، الكمية]
-	var fields := [[Vector2i(24, 70), 4.5, 650.0], [Vector2i(72, 26), 4.5, 650.0],
-		[Vector2i(48, 48), 6.5, 900.0], [Vector2i(20, 28), 5.0, 800.0], [Vector2i(76, 68), 5.0, 800.0],
-		[Vector2i(10, 56), 3.5, 600.0], [Vector2i(86, 40), 3.5, 600.0]]
+	terrain = Terrain.new(size)
+	# الطرق (بالمتر) والمناطق المسطحة
+	var pb := Vector2(base_cells[0]) * C
+	var eb := Vector2(base_cells[1]) * C
+	terrain.roads = [
+		[pb, Vector2(70, 128)], [Vector2(70, 128), Vector2(96, 96)], [Vector2(96, 96), Vector2(122, 64)],
+		[Vector2(122, 64), eb], [Vector2(70, 128), Vector2(40, 64)], [Vector2(40, 64), Vector2(56, 32)],
+		[Vector2(122, 64), Vector2(152, 128)], [Vector2(152, 128), Vector2(136, 160)],
+		[Vector2(96, 96), Vector2(40, 64)], [Vector2(96, 96), Vector2(152, 128)],
+	]
+	var fields := [[Vector2i(27, 68), 4.5, 650.0], [Vector2i(69, 26), 4.5, 650.0],
+		[Vector2i(48, 48), 6.0, 900.0], [Vector2i(20, 30), 5.0, 800.0], [Vector2i(76, 66), 5.0, 800.0],
+		[Vector2i(28, 12), 4.0, 700.0], [Vector2i(68, 84), 4.0, 700.0]]
+	terrain.keep_zones = [[pb + Vector2(4, -4), 36.0], [eb + Vector2(-4, 4), 36.0]]
+	for f in fields:
+		terrain.keep_zones.append([Vector2(f[0]) * C, (f[1] as float) * C + 4.0])
+	terrain.generate(1129)
+	terrain.mark_blocked(grid)
+	terrain.build_mask()
+	world.add_child(terrain.build_mesh(fog.tex))
+	# حقول الموارد
 	for f in fields:
 		var c: Vector2i = f[0]
 		var r: float = f[1]
@@ -220,111 +246,127 @@ func _generate_map() -> void:
 			for x in range(-ri, ri + 1):
 				var p := c + Vector2i(x, y)
 				var d := Vector2(x, y).length()
-				if grid.in_bounds(p) and d <= r * rng.randf_range(0.7, 1.05):
+				if grid.is_free(p) and d <= r * rng.randf_range(0.7, 1.05):
 					var amt: float = f[2] * (1.0 - d / r * 0.5)
 					grid.ore[grid.idx(p)] = amt
 					grid.ore_init[grid.idx(p)] = amt
-	# الصخور والأشجار (عوائق)
+	if not grid.connected(base_cells[0] + Vector2i(2, -4), base_cells[1] + Vector2i(-2, 4)):
+		push_warning("map not connected")
+	# صخور الزينة على أطراف الجبال وبعض الحصى في السهل
 	var rock_xf: Array = []
 	var rock_col: Array = []
-	var trunk_xf: Array = []
-	var leaf_xf: Array = []
-	var leaf_col: Array = []
-	var white: Array = []
-	var placed := 0
 	var tries := 0
-	while placed < 46 and tries < 800:
+	while rock_xf.size() < 420 and tries < 6000:
 		tries += 1
-		var c := Vector2i(rng.randi_range(3, Data.MAP_W - 4), rng.randi_range(3, Data.MAP_H - 4))
-		if not _clear_of_reserved(c, fields, 3):
+		var x := rng.randf_range(4, size.x - 4)
+		var z := rng.randf_range(4, size.y - 4)
+		var rd := terrain.ridge_at(x, z)
+		var big := rd > 0.12 and rd < 0.75
+		if not big and rng.randf() > 0.12:
 			continue
-		var is_tree := placed % 3 == 0
-		var r := rng.randi_range(1, 3)
-		for y in range(-r, r + 1):
-			for x in range(-r, r + 1):
-				var p := c + Vector2i(x, y)
-				if not grid.in_bounds(p) or Vector2(x, y).length() > r * rng.randf_range(0.6, 1.1):
-					continue
-				if grid.ore[grid.idx(p)] > 0.0 or not _clear_of_reserved(p, fields, 1):
-					continue
-				grid.set_block(p, MapGrid.TERRAIN)
-				var wp := grid.to_world(p)
-				if is_tree:
-					for k in 2:
-						var tp := wp + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6))
-						var s := rng.randf_range(0.8, 1.35)
-						trunk_xf.append(Transform3D(Basis().scaled(Vector3(s, s, s)), tp + Vector3(0, 0.6 * s, 0)))
-						white.append(Color(1, 1, 1))
-						leaf_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.3), s)), tp + Vector3(0, 2.4 * s, 0)))
-						leaf_col.append(Color(0.22, 0.36, 0.16).lerp(Color(0.35, 0.42, 0.18), rng.randf()))
-				else:
-					var s := Vector3(rng.randf_range(1.0, 1.7), rng.randf_range(0.6, 1.5), rng.randf_range(1.0, 1.7))
-					var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.2, 0.2))
-					rock_xf.append(Transform3D(b.scaled(s), wp + Vector3(0, s.y * 0.35, 0)))
-					rock_col.append(Color(0.5, 0.47, 0.42).lerp(Color(0.38, 0.36, 0.34), rng.randf()))
-		placed += 1
-	# تأكد أن القاعدتين متصلتان
-	if not grid.connected(base_cells[0] + Vector2i(2, -3), base_cells[1] + Vector2i(2, 6)):
-		push_warning("map not connected, clearing lane")
-		var a := Vector2(base_cells[0])
-		var b := Vector2(base_cells[1])
-		for i in 200:
-			var p := Vector2i(a.lerp(b, i / 199.0))
-			for y in range(-2, 3):
-				for x in range(-2, 3):
-					var q := p + Vector2i(x, y)
-					if grid.in_bounds(q) and grid.blocked[grid.idx(q)] == MapGrid.TERRAIN:
-						grid.set_block(q, MapGrid.FREE)
-	var rock_mesh := SphereMesh.new()
-	rock_mesh.radius = 0.9
-	rock_mesh.height = 1.4
-	rock_mesh.radial_segments = 7
-	rock_mesh.rings = 4
-	_multimesh(rock_mesh, _fog_mat(Color.WHITE), rock_xf, rock_col)
-	_multimesh(Models.cyl_mesh(0.14, 0.22, 1.2, 6), _fog_mat(Color(0.36, 0.25, 0.16)), trunk_xf, white)
-	_multimesh(Models.cyl_mesh(0.0, 1.1, 3.2, 7), _fog_mat(Color.WHITE), leaf_xf, leaf_col)
-	# بلورات الموارد
+		var c := grid.to_cell(Vector3(x, 0, z))
+		if not big and (not grid.is_free(c) or grid.ore_at(c) > 0.0 or _near_base(c, 18)):
+			continue
+		var s := rng.randf_range(1.2, 3.2) if big else rng.randf_range(0.3, 0.7)
+		var sc := Vector3(s * rng.randf_range(0.8, 1.3), s * rng.randf_range(0.5, 1.0), s * rng.randf_range(0.8, 1.3))
+		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25))
+		rock_xf.append(Transform3D(b.scaled(sc), Vector3(x, terrain.height(x, z) - s * 0.15, z)))
+		rock_col.append(Color(1, 1, 1).darkened(rng.randf_range(0.0, 0.25)))
+	var rm := ShaderMaterial.new()
+	rm.shader = load("res://shaders/rock.gdshader")
+	rm.set_shader_parameter("rock_d", Models.tex("rock_boulder_dry", "diff"))
+	rm.set_shader_parameter("rock_n", Models.tex("rock_boulder_dry", "nor"))
+	rm.set_shader_parameter("fog_tex", fog.tex)
+	rm.set_shader_parameter("map_size", size)
+	var half := rock_xf.size() / 2
+	_multimesh(Models.rock_mesh(3), rm, rock_xf.slice(0, half), rock_col.slice(0, half))
+	_multimesh(Models.rock_mesh(8), rm, rock_xf.slice(half), rock_col.slice(half))
+	# صناديق الإمداد: كومة صناديق عسكرية في كل خلية موارد تتناقص مع الجمع
 	var ore_xfs: Array = []
 	var ore_cols: Array = []
+	var crate_cols := [Color(0.42, 0.44, 0.3), Color(0.5, 0.45, 0.32), Color(0.36, 0.4, 0.33), Color(0.55, 0.5, 0.38)]
 	for i in grid.w * grid.h:
 		if grid.ore[i] <= 0.0:
 			continue
 		var cp := grid.to_world(Vector2i(i % grid.w, i / grid.w))
 		var list: Array = []
-		for k in 3:
-			var off := Vector3(rng.randf_range(-0.75, 0.75), 0, rng.randf_range(-0.75, 0.75))
-			var s := rng.randf_range(0.5, 1.0)
-			var bs := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.35, 0.35))
-			var xf := Transform3D(bs.scaled(Vector3(s, s * rng.randf_range(1.0, 1.8), s)), cp + off)
+		var n := 2 + int(grid.ore[i] / 400.0)
+		for k in n:
+			var big := rng.randf() < 0.5
+			var s := Vector3(1.1, 0.75, 0.8) if big else Vector3(0.7, 0.55, 0.7)
+			var off := Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
+			var pos := cp + off
+			var stack := k / 2
+			pos.y = terrain.height(pos.x, pos.z) + s.y * 0.5 + stack * 0.62
+			var xf := Transform3D(Basis(Vector3.UP, rng.randf_range(-0.4, 0.4) + (PI / 2 if k % 2 else 0.0)).scaled(s), pos)
 			list.append(ore_xfs.size())
 			ore_xf[ore_xfs.size()] = xf
 			ore_xfs.append(xf)
-			ore_cols.append(Color(1.0, 0.78, 0.25).lerp(Color(0.95, 0.55, 0.15), rng.randf()))
+			ore_cols.append(crate_cols[rng.randi() % crate_cols.size()])
 		ore_inst[i] = list
-	var crystal := Models.cyl_mesh(0.0, 0.45, 1.3, 5)
-	ore_mm = _multimesh(crystal, _fog_mat(Color.WHITE, 0.35, 0.35, 0.2), ore_xfs, ore_cols)
+	var om := ShaderMaterial.new()
+	om.shader = load("res://shaders/tri_fog.gdshader")
+	om.set_shader_parameter("albedo_tex", Models.tex("metal_plate", "diff"))
+	om.set_shader_parameter("normal_tex", Models.tex("metal_plate", "nor"))
+	om.set_shader_parameter("fog_tex", fog.tex)
+	om.set_shader_parameter("map_size", size)
+	ore_mm = _multimesh(Models.box_mesh(Vector3.ONE), om, ore_xfs, ore_cols)
+	_place_props(rng)
 
 
-func _clear_of_reserved(c: Vector2i, fields: Array, margin: int) -> bool:
+func _near_base(c: Vector2i, r: float) -> bool:
 	for b in base_cells:
-		if Vector2(c - b).length() < 15:
-			return false
-	for f in fields:
-		if Vector2(c - (f[0] as Vector2i)).length() < f[1] + margin:
-			return false
-	return true
+		if Vector2(c - b).length() < r:
+			return true
+	return false
+
+
+## براميل وصناديق عسكرية وإطارات (Poly Haven CC0) حول الساحة
+func _place_props(rng: RandomNumberGenerator) -> void:
+	var scenes := {}
+	for n in ["Barrel_01", "old_military_crate", "wooden_military_crate", "old_tyre"]:
+		var path := "res://assets/models/%s/%s_1k.gltf" % [n, n]
+		if ResourceLoader.exists(path):
+			scenes[n] = load(path)
+	if scenes.is_empty():
+		return
+	var names: Array = scenes.keys()
+	var placed := 0
+	var tries := 0
+	while placed < 26 and tries < 2000:
+		tries += 1
+		var c := Vector2i(rng.randi_range(6, Data.MAP_W - 7), rng.randi_range(6, Data.MAP_H - 7))
+		if not grid.is_free(c) or grid.ore_at(c) > 0.0 or _near_base(c, 16):
+			continue
+		var cluster := rng.randi_range(2, 4)
+		var base := grid.to_world(c)
+		for k in cluster:
+			var nm: String = names[rng.randi() % names.size()]
+			var node: Node3D = scenes[nm].instantiate()
+			var p := base + Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6))
+			p.y = terrain.height(p.x, p.z)
+			node.position = p
+			node.rotation.y = rng.randf() * TAU
+			if nm == "old_tyre" and rng.randf() < 0.6:
+				node.rotation.x = PI / 2
+				node.position.y += 0.1
+			node.visible = false
+			world.add_child(node)
+			props.append([node, grid.to_cell(p)])
+		placed += 1
 
 
 func _spawn_start(t: int) -> void:
 	var b: Vector2i = base_cells[t]
-	var hq := _create_building(t, "hq", b - Vector2i(2, 2))
-	hq.rise = 1.0
-	hq.model.root.scale.y = 1.0
+	var hq := place_site(t, "hq", b - Vector2i(2, 2))
+	hq.finish_instantly()
+	var d := spawn_unit(t, "dozer", hq)
+	d.position += Vector3(-3, 0, 0)
 	var h := spawn_unit(t, "harvester", hq)
 	h.auto_gather()
-	for i in 3:
+	for i in 4:
 		var u := spawn_unit(t, "rifle", hq)
-		u.cmd_move(hq.dock_point() + Vector3(-3 + i * 3, 0, 4 if t == 0 else -10))
+		u.cmd_move(hq.dock_point() + Vector3(-4.5 + i * 3, 0, 5 if t == 0 else -12))
 
 
 # ------------------------------------------------------------------ بدء/إيقاف
@@ -337,7 +379,7 @@ func start_game() -> void:
 	ais.append(AI.new(self, 1, difficulty))
 	if autotest:
 		ais.append(AI.new(self, 0, 1))
-	hud.msg("ابنِ محطة طاقة ثم مصفاة — ودمّر قاعدة العدو!", Color(1.0, 0.85, 0.4))
+	hud.msg("اختر الجرافة وابنِ محطة طاقة، ثم مركز إمداد", Color(1.0, 0.85, 0.4))
 	hud.selection_changed()
 
 
@@ -358,7 +400,12 @@ func restart(skip: bool) -> void:
 
 func on_key(k: Key) -> void:
 	match k:
-		KEY_ESCAPE, KEY_P:
+		KEY_ESCAPE:
+			if placing != "" or targeting != "":
+				cancel_modes()
+			else:
+				toggle_pause()
+		KEY_P:
 			toggle_pause()
 		KEY_Q:
 			select_army()
@@ -385,9 +432,11 @@ func _physics_process(delta: float) -> void:
 		if b.alive:
 			b.tick(delta)
 	for t in teams:
-		_update_production(t, delta)
+		if t.count("hq") > 0:
+			t.money += 4.0 * delta
 	for ai in ais:
 		ai.tick(delta)
+	_silo_warnings()
 	fog_t -= delta
 	if fog_t <= 0.0:
 		fog_t = 0.25
@@ -404,6 +453,11 @@ func _physics_process(delta: float) -> void:
 			_take_shot.call_deferred()
 	elif autotest:
 		_autotest_step(delta)
+
+
+func build_speed(team: int) -> float:
+	var t := teams[team]
+	return (0.5 if t.low_power() else 1.0) * t.prod_mult
 
 
 func _rebuild_buckets() -> void:
@@ -429,7 +483,7 @@ func _separate() -> void:
 					if not buckets.has(nk):
 						continue
 					for v in buckets[nk]:
-						if v.get_instance_id() <= uid or not v.alive:
+						if v.get_instance_id() <= uid or not v.alive or v.air != u.air:
 							continue
 						var dvec := Vector2(v.position.x - u.position.x, v.position.z - u.position.z)
 						var md: float = u.radius + v.radius
@@ -441,26 +495,36 @@ func _separate() -> void:
 						var overlap := (md - d) * 0.5
 						var wu: float = v.radius / md
 						var wv: float = u.radius / md
-						# الوحدة الواقفة تُزاح أكثر من المتحركة
 						if u.moving and not v.moving:
 							wu *= 0.4
 						elif v.moving and not u.moving:
 							wv *= 0.4
-						u.position = resolve_move(u.position, u.position - Vector3(n.x, 0, n.y) * overlap * wu)
-						v.position = resolve_move(v.position, v.position + Vector3(n.x, 0, n.y) * overlap * wv)
+						var pu: Vector3 = u.position - Vector3(n.x, 0, n.y) * overlap * wu
+						var pv: Vector3 = v.position + Vector3(n.x, 0, n.y) * overlap * wv
+						if u.air:
+							u.position = clamp_to_map(pu)
+							v.position = clamp_to_map(pv)
+						else:
+							u.position = resolve_move(u.position, pu)
+							v.position = resolve_move(v.position, pv)
+
+
+func clamp_to_map(p: Vector3) -> Vector3:
+	var lim := Vector2(Data.MAP_W, Data.MAP_H) * C
+	return Vector3(clampf(p.x, 2.0, lim.x - 2.0), p.y, clampf(p.z, 2.0, lim.y - 2.0))
 
 
 func resolve_move(from: Vector3, to: Vector3) -> Vector3:
 	var lim := Vector2(Data.MAP_W, Data.MAP_H) * C
 	to.x = clampf(to.x, 0.5, lim.x - 0.5)
 	to.z = clampf(to.z, 0.5, lim.y - 0.5)
-	to.y = 0.0
+	to.y = from.y
 	if grid.is_free(grid.to_cell(to)) or not grid.is_free(grid.to_cell(from)):
 		return to
-	var tx := Vector3(to.x, 0, from.z)
+	var tx := Vector3(to.x, from.y, from.z)
 	if grid.is_free(grid.to_cell(tx)):
 		return tx
-	var tz := Vector3(from.x, 0, to.z)
+	var tz := Vector3(from.x, from.y, to.z)
 	if grid.is_free(grid.to_cell(tz)):
 		return tz
 	return from
@@ -481,6 +545,13 @@ func _apply_visibility() -> void:
 						if fog.is_visible(b.origin + Vector2i(x, y)):
 							b.seen = true
 			b.visible = b.seen or fog.reveal_all
+	for i in range(props.size() - 1, -1, -1):
+		var p: Array = props[i]
+		if not is_instance_valid(p[0]):
+			props.remove_at(i)
+		elif fog.is_explored(p[1]):
+			(p[0] as Node3D).visible = true
+			props.remove_at(i)
 
 
 func visible_to_player(e: Entity) -> bool:
@@ -493,7 +564,7 @@ func visible_to_player(e: Entity) -> bool:
 
 # ------------------------------------------------------------------ الاستعلامات
 
-func find_enemy(p: Vector3, team: int, r: float):
+func find_enemy(p: Vector3, team: int, r: float, weapon: Dictionary):
 	var best = null
 	var best_score := INF
 	var br := int(ceil(r / 8.0))
@@ -504,7 +575,7 @@ func find_enemy(p: Vector3, team: int, r: float):
 			if not buckets.has(k):
 				continue
 			for u in buckets[k]:
-				if u.team == team or not u.alive:
+				if u.team == team or not u.alive or not u.hittable_by(weapon):
 					continue
 				var d: float = u.edge_distance(p)
 				if d > r:
@@ -513,16 +584,17 @@ func find_enemy(p: Vector3, team: int, r: float):
 				if score < best_score:
 					best_score = score
 					best = u
-	for b in buildings:
-		if b.team == team or not b.alive or b.rise < 0.3:
-			continue
-		var d: float = b.edge_distance(p)
-		if d > r:
-			continue
-		var score := d + (2.0 if b.kind == "turret" else 12.0)
-		if score < best_score:
-			best_score = score
-			best = b
+	if weapon.mult[Data.ARMOR_BUILDING] > 0.0:
+		for b in buildings:
+			if b.team == team or not b.alive:
+				continue
+			var d: float = b.edge_distance(p)
+			if d > r:
+				continue
+			var score := d + (2.0 if b.weapon.size() > 0 else 12.0)
+			if score < best_score:
+				best_score = score
+				best = b
 	return best
 
 
@@ -550,7 +622,7 @@ func find_dock(team: int, p: Vector3):
 	var best = null
 	var bd := INF
 	for b in buildings:
-		if b.team == team and b.alive and (b.kind == "refinery" or b.kind == "hq"):
+		if b.team == team and b.alive and b.complete and (b.kind == "refinery" or b.kind == "hq"):
 			var d: float = b.position.distance_squared_to(p) * (1.0 if b.kind == "refinery" else 1.6)
 			if d < bd:
 				bd = d
@@ -567,9 +639,13 @@ func _flush_ore() -> void:
 		if not ore_inst.has(i):
 			continue
 		var f: float = clampf(grid.ore[i] / maxf(grid.ore_init[i], 1.0), 0.0, 1.0)
-		var s := 0.001 if f <= 0.0 else 0.35 + 0.65 * sqrt(f)
-		for k in ore_inst[i]:
+		var list: Array = ore_inst[i]
+		var keep := int(ceil(f * list.size()))
+		for j in list.size():
+			var k: int = list[j]
 			var xf: Transform3D = ore_xf[k]
+			# الصناديق العلوية تختفي أولاً
+			var s := 1.0 if j < keep else 0.001
 			ore_mm.set_instance_transform(k, Transform3D(xf.basis.scaled(Vector3(s, s, s)), xf.origin))
 	ore_dirty.clear()
 
@@ -586,25 +662,62 @@ func apply_hit(target, dmg: float, attacker) -> void:
 		target.take_damage(dmg, attacker if is_instance_valid(attacker) else null)
 
 
+## ضرر منطقة (قصف، قنابل، الصاروخ الاستراتيجي) لكل ما ليس من الفريق
+func area_damage(p: Vector3, r: float, dmg: float, team: int) -> void:
+	for list: Array in [units.duplicate(), buildings.duplicate()]:
+		for e in list:
+			if not e.alive or e.team == team:
+				continue
+			var d: float = e.edge_distance(p)
+			if d > r:
+				continue
+			var f := 1.0 - d / r * 0.6
+			if e.is_air():
+				f *= 0.4
+			e.take_damage(dmg * f, null)
+			if not e.alive:
+				teams[team].cmd_points += e.cost()
+				teams[team].kills += 1
+
+
 func on_entity_died(e: Entity, attacker) -> void:
 	var t := teams[e.team]
 	if Entity.valid(attacker) and attacker.team != e.team:
-		teams[attacker.team].kills += 1
+		var at := teams[attacker.team]
+		at.kills += 1
+		at.cmd_points += e.cost()
+		var rk := at.rank()
+		attacker.gain_xp(e.cost())
+		if attacker.team == 0 and at.rank() > rk:
+			pass
 	if e in selection:
 		selection.erase(e)
 		hud.selection_changed()
 	if e.is_building():
-		fx.explosion(e.position + Vector3(0, 1.5, 0), 2.2)
+		fx.explosion(e.position + Vector3(0, 1.5, 0), 2.4)
+		for i in 3:
+			fx.explosion(e.position + Vector3(randf_range(-3, 3), 1.0, randf_range(-3, 3)), 1.0)
 		_remove_building(e)
 		t.buildings_lost += 1
 		if e.team == 0:
 			hud.msg("فقدنا: " + e.data.name, Color(1, 0.5, 0.4))
 	else:
-		fx.explosion(e.position + Vector3(0, 0.8, 0), 0.9 if e.is_vehicle else 0.35)
+		var u: Unit = e
+		if u.is_vehicle:
+			fx.explosion(e.position + Vector3(0, 0.8, 0), 1.0)
+			fx.wreck(u)
+		else:
+			fx.explosion(e.position + Vector3(0, 0.6, 0), 0.15, false)
+			fx.corpse(u)
 		units.erase(e)
 		t.units_lost += 1
 		e.queue_free()
 	_check_victory()
+
+
+func on_rank_up(e: Entity) -> void:
+	if e.team == 0 and e.visible:
+		fx.marker(e.position, Color(1.0, 0.85, 0.3))
 
 
 func _remove_building(b: Building) -> void:
@@ -612,7 +725,8 @@ func _remove_building(b: Building) -> void:
 	for y in b.size.y:
 		for x in b.size.x:
 			grid.set_block(b.origin + Vector2i(x, y), MapGrid.FREE)
-	teams[b.team].remove_building(b.kind)
+	if b.complete:
+		teams[b.team].remove_building(b.kind)
 	b.queue_free()
 
 
@@ -622,13 +736,16 @@ func _check_victory() -> void:
 	var alive := [0, 0]
 	for b in buildings:
 		alive[b.team] += 1
+	for u in units:
+		if u.is_dozer():
+			alive[u.team] += 1
 	if alive[0] > 0 and alive[1] > 0:
 		return
 	game_over = true
 	var won: bool = alive[1] == 0
 	var p := teams[0]
-	var stats := "المدة: %d:%02d\nالموارد المحصودة: $%d\nالوحدات المنتجة: %d\nالوحدات المفقودة: %d\nالأعداء المدمَّرون: %d" % [
-		int(time) / 60, int(time) % 60, int(p.harvested), p.units_built, p.units_lost, p.kills]
+	var stats := "المدة: %d:%02d\nالموارد المحصودة: $%d\nالوحدات المنتجة: %d\nالوحدات المفقودة: %d\nالأعداء المدمَّرون: %d\nرتبة القائد: %d" % [
+		int(time) / 60, int(time) % 60, int(p.harvested), p.units_built, p.units_lost, p.kills, p.rank()]
 	if autotest:
 		print("AUTOTEST GAME OVER winner=%d time=%.0f" % [0 if won else 1, time])
 		_print_report()
@@ -640,51 +757,49 @@ func _check_victory() -> void:
 	hud.show_end(won, stats)
 
 
-# ------------------------------------------------------------------ البناء والإنتاج
+# ------------------------------------------------------------------ التشييد والإنتاج
 
-func _create_building(team: int, kind: String, o: Vector2i) -> Building:
+func _footprint_y(kind: String, o: Vector2i) -> float:
+	var s: Vector2i = Data.BUILDINGS[kind].size
+	var y := -INF
+	for p: Vector2 in [Vector2(o.x, o.y), Vector2(o.x + s.x, o.y), Vector2(o.x, o.y + s.y), Vector2(o.x + s.x, o.y + s.y),
+			Vector2(o.x + s.x * 0.5, o.y + s.y * 0.5)]:
+		y = maxf(y, terrain.height(p.x * C, p.y * C))
+	return y
+
+
+## يضع موقع بناء (المال يُخصم من المستدعي)
+func place_site(team: int, kind: String, o: Vector2i) -> Building:
 	var b := Building.new()
-	b.setup(self, team, kind, o)
+	b.setup(self, team, kind, o, _footprint_y(kind, o))
 	world.add_child(b)
 	buildings.append(b)
 	for y in b.size.y:
 		for x in b.size.x:
 			grid.set_block(o + Vector2i(x, y), MapGrid.BUILDING)
-	teams[team].add_building(kind)
+	# أزل الزينة تحت المبنى
+	var r := b.rect().grow(0.5)
+	for n in world.get_children():
+		if n is Node3D and not (n is Entity) and not (n is MultiMeshInstance3D) and not (n is MeshInstance3D):
+			if r.has_point(Vector2(n.position.x, n.position.z)):
+				n.queue_free()
 	return b
+
+
+func on_building_complete(b: Building) -> void:
+	var t := teams[b.team]
+	t.add_building(b.kind)
+	if b.kind == "refinery":
+		var h := spawn_unit(b.team, "harvester", b)
+		h.auto_gather()
+	if b.team == 0 and running:
+		hud.msg("اكتمل بناء: " + b.data.name, Color(0.5, 1.0, 0.6))
+		hud.refresh_commands()
 
 
 func can_build(team: int, kind: String) -> bool:
 	var t := teams[team]
 	return t.building_count() > 0 and t.has_all(Data.BUILDINGS[kind].requires)
-
-
-func can_queue(team: int, kind: String) -> bool:
-	var d: Dictionary = Data.UNITS[kind]
-	var t := teams[team]
-	return t.count(d.producer) > 0 and t.has_all(d.requires)
-
-
-func start_build(team: int, kind: String) -> bool:
-	var t := teams[team]
-	var cost: float = Data.BUILDINGS[kind].cost
-	if t.build_kind != "" or not can_build(team, kind) or t.money < cost:
-		return false
-	t.money -= cost
-	t.build_kind = kind
-	t.build_progress = 0.0
-	t.build_ready = false
-	return true
-
-
-func cancel_build(team: int) -> void:
-	var t := teams[team]
-	if t.build_kind == "":
-		return
-	t.money += Data.BUILDINGS[t.build_kind].cost
-	t.build_kind = ""
-	t.build_progress = 0.0
-	t.build_ready = false
 
 
 func can_place(team: int, kind: String, o: Vector2i, margin := 0) -> bool:
@@ -700,88 +815,77 @@ func can_place(team: int, kind: String, o: Vector2i, margin := 0) -> bool:
 				return false
 	var r := Rect2(o.x * C, o.y * C, s.x * C, s.y * C)
 	for u in units:
-		if r.grow(0.3).has_point(Vector2(u.position.x, u.position.z)):
+		if not u.air and r.grow(0.3).has_point(Vector2(u.position.x, u.position.z)):
 			return false
 	for b in buildings:
-		if b.team == team and b.alive and b.rect().grow(Data.BUILD_RADIUS).intersects(r):
+		if b.team == team and b.alive and b.complete and b.rect().grow(Data.BUILD_RADIUS).intersects(r):
 			return true
 	return false
 
 
-func place_building(team: int, kind: String, o: Vector2i) -> bool:
+## يبدأ مبنى جديداً: يخصم المال ويرسل الجرافات
+func order_build(team: int, kind: String, o: Vector2i, dozers: Array) -> Building:
 	var t := teams[team]
-	if t.build_kind != kind or not t.build_ready or not can_place(team, kind, o):
-		return false
-	var b := _create_building(team, kind, o)
-	t.build_kind = ""
-	t.build_ready = false
-	t.build_progress = 0.0
-	if kind == "refinery":
-		var h := spawn_unit(team, "harvester", b)
-		h.auto_gather()
-	return true
+	var cost: float = Data.BUILDINGS[kind].cost
+	if t.money < cost or not can_build(team, kind) or not can_place(team, kind, o):
+		return null
+	t.money -= cost
+	var site := place_site(team, kind, o)
+	for d in dozers:
+		if Entity.valid(d):
+			d.cmd_build(site)
+	return site
 
 
-func queue_unit(team: int, kind: String) -> bool:
+func can_queue(team: int, kind: String) -> bool:
+	var d: Dictionary = Data.UNITS[kind]
+	var t := teams[team]
+	return t.count(d.producer) > 0 and t.has_all(d.requires)
+
+
+func _producer_for(team: int, kind: String):
+	var best = null
+	var bq := 999
+	for b in buildings:
+		if b.team == team and b.alive and b.can_produce(kind) and b.queue.size() < bq:
+			bq = b.queue.size()
+			best = b
+	return best
+
+
+func queue_unit(team: int, kind: String, src = null) -> bool:
 	var t := teams[team]
 	var d: Dictionary = Data.UNITS[kind]
-	var q: Array = t.queues[d.producer]
-	if not can_queue(team, kind) or t.money < d.cost or q.size() >= 9:
+	if src == null:
+		src = _producer_for(team, kind)
+	if src == null or not can_queue(team, kind) or t.money < d.cost or src.queue.size() >= 9:
 		return false
 	t.money -= d.cost
-	q.append(kind)
+	src.queue.append(kind)
 	return true
 
 
-func cancel_unit(team: int, kind: String) -> bool:
-	var t := teams[team]
-	var d: Dictionary = Data.UNITS[kind]
-	var q: Array = t.queues[d.producer]
-	var i := q.rfind(kind)
+func cancel_unit(team: int, kind: String, src) -> bool:
+	if src == null:
+		return false
+	var i: int = src.queue.rfind(kind)
 	if i < 0:
 		return false
-	q.remove_at(i)
-	t.money += d.cost
+	src.queue.remove_at(i)
+	teams[team].money += Data.UNITS[kind].cost
 	if i == 0:
-		t.progress[d.producer] = 0.0
+		src.qprog = 0.0
 	return true
 
 
-func _update_production(t: Team, delta: float) -> void:
-	var mult := (0.5 if t.low_power() else 1.0) * t.prod_mult
-	# دخل ثابت صغير من مركز القيادة حتى لا يعلق الفريق بلا مال ولا حاصدات
-	if t.count("hq") > 0:
-		t.money += 4.0 * delta
-	if t.build_kind != "" and not t.build_ready:
-		t.build_progress += delta * mult / Data.BUILDINGS[t.build_kind].time
-		if t.build_progress >= 1.0:
-			t.build_progress = 1.0
-			t.build_ready = true
-			if t.id == 0:
-				hud.msg("جاهز: %s — اضغط زره لاختيار مكانه" % Data.BUILDINGS[t.build_kind].name, Color(0.5, 1.0, 0.6))
-	for prod in t.queues:
-		var q: Array = t.queues[prod]
-		if q.is_empty():
-			continue
-		var n := t.count(prod)
-		if n <= 0:
-			continue
-		t.progress[prod] += delta * mult * (1.0 + 0.5 * (n - 1)) / Data.UNITS[q[0]].time
-		if t.progress[prod] >= 1.0:
-			var src = null
-			for b in buildings:
-				if b.team == t.id and b.kind == prod and b.alive:
-					src = b
-					break
-			var kind: String = q.pop_front()
-			t.progress[prod] = 0.0
-			var u := spawn_unit(t.id, kind, src)
-			if kind == "harvester":
-				u.auto_gather()
-			else:
-				u.cmd_move(src.rally + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
-			if t.id == 0 and src.kind != "hq":
-				hud.msg("وحدة جاهزة: " + Data.UNITS[kind].name, Color(0.7, 0.9, 1.0))
+func on_unit_produced(b: Building, kind: String) -> void:
+	var u := spawn_unit(b.team, kind, b)
+	if kind == "harvester":
+		u.auto_gather()
+	elif kind != "dozer":
+		u.cmd_move(b.rally + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
+	if b.team == 0:
+		hud.msg("وحدة جاهزة: " + Data.UNITS[kind].name, Color(0.7, 0.9, 1.0))
 
 
 func spawn_unit(team: int, kind: String, src: Building) -> Unit:
@@ -790,60 +894,146 @@ func spawn_unit(team: int, kind: String, src: Building) -> Unit:
 	world.add_child(u)
 	var c := grid.nearest_free(grid.to_cell(src.dock_point()))
 	u.position = grid.to_world(c) + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
+	u.position.y = ground_y(u.position.x, u.position.z)
 	u.heading = 0.0
-	u.body.rotation.y = 0.0
 	units.append(u)
 	teams[team].units_built += 1
 	return u
 
 
+# ------------------------------------------------------------------ قدرات القائد والصاروخ
+
+func use_power(team: int, k: String, target: Vector3) -> bool:
+	var t := teams[team]
+	if not t.power_available(k, time):
+		return false
+	t.power_ready[k] = time + Data.POWERS[k].cooldown
+	match k:
+		"supply":
+			var hq = null
+			for b in buildings:
+				if b.team == team and b.kind == "hq":
+					hq = b
+			var p: Vector3 = (hq.dock_point() + Vector3(4, 0, 2)) if hq else target
+			fx.supply_drop(p)
+			t.money += 1500.0
+			if team == 0:
+				hud.msg("وصلت الإمدادات: +$1500", Color(1.0, 0.85, 0.4))
+		"artillery":
+			fx.artillery(team, target)
+		"airstrike":
+			fx.airstrike(team, target)
+	if team != 0 and k != "supply":
+		hud.msg("تحذير: العدو يستخدم " + Data.POWERS[k].name + "!", Color(1.0, 0.45, 0.35))
+	return true
+
+
+func launch_silo(team: int, b: Building, target: Vector3) -> bool:
+	if not Entity.valid(b) or not b.silo_ready():
+		return false
+	b.fire_silo()
+	fx.strategic_missile(team, b.position + Vector3(0, 4, 0), Vector3(target.x, ground_y(target.x, target.z), target.z))
+	hud.msg("تم إطلاق الصاروخ الاستراتيجي!" if team == 0 else "تحذير: صاروخ استراتيجي معادٍ في الطريق!",
+		Color(1.0, 0.4, 0.3))
+	return true
+
+
+func _silo_warnings() -> void:
+	for b in buildings:
+		if b.kind == "silo" and b.team != 0 and b.complete and not silo_warned.has(b.get_instance_id()):
+			silo_warned[b.get_instance_id()] = true
+			hud.msg("تحذير: العدو أكمل منصة صاروخ استراتيجي!", Color(1.0, 0.4, 0.3))
+
+
+func enemy_silo_eta() -> float:
+	var best := INF
+	for b in buildings:
+		if b.kind == "silo" and b.team != 0 and b.complete:
+			best = minf(best, b.data.charge - b.charge)
+	return best
+
+
+func own_silo():
+	for b in buildings:
+		if b.kind == "silo" and b.team == 0 and b.complete:
+			return b
+	return null
+
+
 # ------------------------------------------------------------------ أوامر اللاعب
 
-func player_build(kind: String) -> void:
+func player_choose_building(kind: String) -> void:
 	var t := teams[0]
-	if t.build_kind == kind and t.build_ready:
-		_begin_place(kind)
-	elif t.build_kind == "":
-		if not can_build(0, kind):
-			hud.msg("يتطلب: " + Data.req_names(Data.BUILDINGS[kind].requires), Color(1, 0.6, 0.4))
-		elif not start_build(0, kind):
-			hud.msg("لا يكفي المال", Color(1, 0.5, 0.4))
-	elif t.build_kind == kind:
-		hud.msg("جاري التجهيز… (ضغطة مطولة للإلغاء)")
-	else:
-		hud.msg("انتظر انتهاء: " + Data.BUILDINGS[t.build_kind].name)
+	if not can_build(0, kind):
+		hud.msg("يتطلب: " + Data.req_names(Data.BUILDINGS[kind].requires), Color(1, 0.6, 0.4))
+		return
+	if t.money < Data.BUILDINGS[kind].cost:
+		hud.msg("لا يكفي المال", Color(1, 0.5, 0.4))
+		return
+	place_dozers = selection.filter(func(e) -> bool: return Entity.valid(e) and not e.is_building() and e.is_dozer())
+	_begin_place(kind)
 
 
-func player_cancel_build(kind: String) -> void:
-	if teams[0].build_kind == kind:
-		cancel_place()
-		cancel_build(0)
-		hud.msg("أُلغي البناء واسترجعت المال")
-
-
-func player_queue_unit(kind: String) -> void:
+func player_queue_unit(kind: String, src) -> void:
 	var d: Dictionary = Data.UNITS[kind]
 	if not can_queue(0, kind):
-		var need: Array = [d.producer] + d.requires
-		hud.msg("يتطلب: " + Data.req_names(need), Color(1, 0.6, 0.4))
-	elif not queue_unit(0, kind):
+		hud.msg("يتطلب: " + Data.req_names(d.requires), Color(1, 0.6, 0.4))
+	elif not queue_unit(0, kind, src):
 		hud.msg("لا يكفي المال" if teams[0].money < d.cost else "الطابور ممتلئ", Color(1, 0.5, 0.4))
 
 
-func player_cancel_unit(kind: String) -> void:
-	if cancel_unit(0, kind):
+func player_cancel_unit(kind: String, src) -> void:
+	if cancel_unit(0, kind, src):
 		hud.msg("أُلغيت وحدة: " + Data.UNITS[kind].name)
 
 
+func player_power(k: String) -> void:
+	var t := teams[0]
+	if t.rank() < Data.POWERS[k].rank:
+		hud.msg("تحتاج رتبة القائد %d — دمّر المزيد من قوات العدو" % Data.POWERS[k].rank, Color(1, 0.7, 0.4))
+		return
+	if not t.power_available(k, time):
+		hud.msg("القدرة تُشحن: %d ث" % int(t.power_ready[k] - time))
+		return
+	if Data.POWERS[k].target:
+		cancel_modes()
+		targeting = k
+		hud.msg("اختر الهدف على الخريطة", Color(1.0, 0.8, 0.4))
+	else:
+		use_power(0, k, Vector3.ZERO)
+
+
+func player_launch() -> void:
+	var s = own_silo()
+	if s == null or not s.silo_ready():
+		hud.msg("الصاروخ لم يُشحن بعد")
+		return
+	cancel_modes()
+	targeting = "silo"
+	hud.msg("اختر هدف الصاروخ الاستراتيجي", Color(1.0, 0.45, 0.35))
+
+
+func player_attack_move() -> void:
+	cancel_modes()
+	targeting = "amove"
+	hud.msg("انقر لنقطة الهجوم: ستهاجم الوحدات كل ما تصادفه", Color(1.0, 0.7, 0.4))
+
+
+func cancel_modes() -> void:
+	placing = ""
+	targeting = ""
+	ghost.visible = false
+
+
 func _begin_place(kind: String) -> void:
+	cancel_modes()
 	placing = kind
 	var s: Vector2i = Data.BUILDINGS[kind].size
-	ghost.mesh = Models.box_mesh(Vector3(s.x * C, 1.2, s.y * C))
-	var center = input_ctrl.screen_to_ground(get_viewport().get_visible_rect().size * Vector2(0.4, 0.5))
+	ghost.mesh = Models.box_mesh(Vector3(s.x * C, 2.0, s.y * C))
+	var center = input_ctrl.screen_to_ground(get_viewport().get_visible_rect().size * Vector2(0.5, 0.42))
 	var o := grid.to_cell(center if center != null else camera.position) - s / 2
-	# ابحث عن أقرب مكان صالح حول وسط الشاشة
 	var found := false
-	for r in range(0, 10):
+	for r in range(0, 12):
 		for y in range(-r, r + 1):
 			for x in range(-r, r + 1):
 				if maxi(absi(x), absi(y)) != r:
@@ -864,7 +1054,7 @@ func _begin_place(kind: String) -> void:
 func _set_ghost(o: Vector2i) -> void:
 	ghost_cell = o
 	var s: Vector2i = Data.BUILDINGS[placing].size
-	ghost.position = Vector3((o.x + s.x * 0.5) * C, 0.6, (o.y + s.y * 0.5) * C)
+	ghost.position = Vector3((o.x + s.x * 0.5) * C, _footprint_y(placing, o) + 1.0, (o.y + s.y * 0.5) * C)
 	_update_ghost_validity()
 
 
@@ -875,15 +1065,33 @@ func _update_ghost_validity() -> void:
 func confirm_place() -> void:
 	if placing == "":
 		return
-	if place_building(0, placing, ghost_cell):
-		cancel_place()
+	var dozers := place_dozers.filter(func(d) -> bool: return Entity.valid(d))
+	if dozers.is_empty():
+		var near = _nearest_dozer(0, grid.to_world(ghost_cell))
+		if near:
+			dozers = [near]
+	if dozers.is_empty():
+		hud.msg("تحتاج جرافة بناء — أنتجها من مركز القيادة", Color(1, 0.5, 0.4))
+		return
+	if order_build(0, placing, ghost_cell, dozers):
+		hud.msg("الجرافة في طريقها للبناء")
+		cancel_modes()
+	elif teams[0].money < Data.BUILDINGS[placing].cost:
+		hud.msg("لا يكفي المال", Color(1, 0.5, 0.4))
 	else:
-		hud.msg("لا يمكن البناء هنا — قرب قاعدتك وعلى أرض فارغة", Color(1, 0.5, 0.4))
+		hud.msg("لا يمكن البناء هنا — قرب مبانيك المكتملة وعلى أرض مستوية", Color(1, 0.5, 0.4))
 
 
-func cancel_place() -> void:
-	placing = ""
-	ghost.visible = false
+func _nearest_dozer(team: int, p: Vector3):
+	var best = null
+	var bd := INF
+	for u in units:
+		if u.team == team and u.is_dozer():
+			var d: float = u.position.distance_squared_to(p) * (1.0 if u.state == Unit.IDLE else 3.0)
+			if d < bd:
+				bd = d
+				best = u
+	return best
 
 
 func on_tap(sp: Vector2, dbl: bool) -> void:
@@ -898,8 +1106,17 @@ func on_tap(sp: Vector2, dbl: bool) -> void:
 		else:
 			_set_ghost(o)
 		return
+	if targeting != "":
+		_use_target(p)
+		return
 	var hit = pick_entity(p)
 	if hit and hit.team == 0:
+		var dozers_sel := selection.filter(func(e) -> bool: return Entity.valid(e) and not e.is_building() and e.is_dozer())
+		if hit.is_building() and not hit.complete and not dozers_sel.is_empty():
+			for d in dozers_sel:
+				d.cmd_build(hit)
+			fx.marker(hit.position, Color(1.0, 0.85, 0.3))
+			return
 		if dbl and not hit.is_building():
 			var same: Array = []
 			var vs := get_viewport().get_visible_rect()
@@ -913,12 +1130,28 @@ func on_tap(sp: Vector2, dbl: bool) -> void:
 	_command(p, hit)
 
 
+func _use_target(p: Vector3) -> void:
+	var k := targeting
+	targeting = ""
+	match k:
+		"silo":
+			launch_silo(0, own_silo(), p)
+		"amove":
+			var sel := selection.filter(func(e) -> bool: return Entity.valid(e) and not e.is_building() and e.can_attack())
+			for u in sel:
+				u.cmd_move(p + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)), true)
+			fx.marker(p, Color(1, 0.4, 0.3))
+		_:
+			use_power(0, k, p)
+	hud.refresh_commands()
+
+
 func on_command(sp: Vector2) -> void:
 	var p = input_ctrl.screen_to_ground(sp)
 	if p == null:
 		return
-	if placing != "":
-		cancel_place()
+	if placing != "" or targeting != "":
+		cancel_modes()
 		return
 	_command(p, pick_entity(p))
 
@@ -940,7 +1173,7 @@ func _command(p: Vector3, hit) -> void:
 	if hit and hit.team != 0:
 		var any := false
 		for u in sel:
-			if u.can_attack():
+			if u.can_hit(hit):
 				u.cmd_attack(hit)
 				any = true
 		if any:
@@ -963,16 +1196,21 @@ func _command(p: Vector3, hit) -> void:
 
 
 func _group_move(list: Array, p: Vector3) -> void:
-	var slots := grid.free_slots(grid.to_cell(p), list.size())
+	var ground: Array = list.filter(func(u) -> bool: return not u.air)
+	var air: Array = list.filter(func(u) -> bool: return u.air)
+	for i in air.size():
+		var a := TAU * i / maxf(air.size(), 1)
+		air[i].cmd_move(p + Vector3(cos(a), 0, sin(a)) * (0.0 if i == 0 else 3.5))
+	if ground.is_empty():
+		return
+	var slots := grid.free_slots(grid.to_cell(p), ground.size())
 	if slots.is_empty():
 		return
-	# الأقرب للمركز يذهب للخانات الأقرب
-	var sorted := list.duplicate()
-	sorted.sort_custom(func(a, b) -> bool: return a.position.distance_squared_to(p) < b.position.distance_squared_to(p))
-	for i in sorted.size():
+	ground.sort_custom(func(a, b) -> bool: return a.position.distance_squared_to(p) < b.position.distance_squared_to(p))
+	for i in ground.size():
 		var slot: Vector2i = slots[mini(i, slots.size() - 1)]
 		var tp := grid.to_world(slot) if i > 0 else Vector3(p.x, 0, p.z)
-		sorted[i].cmd_move(tp)
+		ground[i].cmd_move(tp)
 
 
 func pick_entity(p: Vector3):
@@ -982,7 +1220,8 @@ func pick_entity(p: Vector3):
 		if not u.alive or (u.team != 0 and not u.visible):
 			continue
 		var d: float = Vector2(u.position.x - p.x, u.position.z - p.z).length()
-		if d < u.radius + 1.0 and d < bd:
+		var r: float = u.radius + (2.2 if u.air else 1.0)
+		if d < r and d < bd:
 			bd = d
 			best = u
 	if best:
@@ -1002,6 +1241,8 @@ func select(list: Array) -> void:
 		if Entity.valid(e):
 			selection.append(e)
 			e.set_selected(true)
+	if placing != "":
+		cancel_modes()
 	hud.selection_changed()
 
 
@@ -1024,6 +1265,28 @@ func select_army() -> void:
 	select(units.filter(func(u) -> bool: return u.team == 0 and u.can_attack()))
 
 
+func select_kind(kind: String) -> void:
+	var list: Array = []
+	for b in buildings:
+		if b.team == 0 and b.kind == kind:
+			list.append(b)
+	for u in units:
+		if u.team == 0 and u.kind == kind:
+			list.append(u)
+	if list.is_empty():
+		return
+	if list[0].is_building():
+		# انتقل بين مباني النوع نفسه في كل نقرة
+		var idx := 0
+		if selection.size() == 1 and selection[0] in list:
+			idx = (list.find(selection[0]) + 1) % list.size()
+		select([list[idx]])
+		input_ctrl.center_on(list[idx].position)
+	else:
+		select(list)
+		input_ctrl.center_on(list[0].position)
+
+
 func stop_selected() -> void:
 	for e in selection:
 		if Entity.valid(e) and not e.is_building():
@@ -1036,8 +1299,11 @@ func sell_selected() -> void:
 	var b: Building = selection[0]
 	if b.team != 0 or b.kind == "hq":
 		return
-	teams[0].money += Data.BUILDINGS[b.kind].cost * 0.5 * (b.hp / b.max_hp)
-	hud.msg("بِيع: " + b.data.name)
+	var refund: float = Data.BUILDINGS[b.kind].cost * (0.5 * (b.hp / b.max_hp) if b.complete else 0.75 * b.progress + 0.25)
+	teams[0].money += refund
+	for k in b.queue:
+		teams[0].money += Data.UNITS[k].cost
+	hud.msg("بِيع: %s (+$%d)" % [b.data.name, int(refund)])
 	select([])
 	b.alive = false
 	fx.explosion(b.position, 0.6)
@@ -1051,7 +1317,7 @@ func notify_enemy_wave() -> void:
 		hud.msg("تحذير: العدو يرسل قوة هجومية!", Color(1.0, 0.45, 0.35))
 
 
-# ------------------------------------------------------------------ الاختبار الآلي
+# ------------------------------------------------------------------ الاختبار الآلي واللقطات
 
 func _autotest_step(delta: float) -> void:
 	report_t -= delta
@@ -1064,9 +1330,19 @@ func _autotest_step(delta: float) -> void:
 		get_tree().quit(0)
 
 
-## لقطة شاشة للتوثيق: نوجّه الكاميرا لأقرب اشتباك ونحدد بعض الوحدات
 func _frame_battle() -> void:
 	ais.clear()
+	if shot_base:
+		for b in buildings:
+			if b.team == 0 and b.kind == "hq":
+				input_ctrl.center_on(b.position + Vector3(4, 0, -2))
+		input_ctrl.dist = 44.0
+		input_ctrl._apply()
+		for u in units:
+			if u.team == 0 and u.is_dozer():
+				select([u])
+				return
+		return
 	var best = null
 	var best_n := 0
 	for u in units:
@@ -1074,16 +1350,16 @@ func _frame_battle() -> void:
 			continue
 		var n := 0
 		for v in units:
-			if v.position.distance_to(u.position) < 22.0:
-				n += 1 if v.team != 0 else 0
+			if v.team != 0 and v.position.distance_to(u.position) < 22.0:
+				n += 1
 		if n > best_n:
 			best_n = n
 			best = u
 	if best:
 		input_ctrl.center_on(best.position + Vector3(0, 0, -4))
 	else:
-		input_ctrl.center_on(grid.to_world(base_cells[0]) + Vector3(8, 0, -8))
-	input_ctrl.dist = 46.0
+		input_ctrl.center_on(grid.to_world(base_cells[0]) + Vector3(10, 0, -10))
+	input_ctrl.dist = 40.0
 	input_ctrl._apply()
 	var near: Array = []
 	for u in units:
@@ -1093,7 +1369,7 @@ func _frame_battle() -> void:
 
 
 func _take_shot() -> void:
-	for i in 30:
+	for i in 40:
 		await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(shot_path)
@@ -1104,9 +1380,11 @@ func _take_shot() -> void:
 func _print_report() -> void:
 	for t in teams:
 		var n := 0
+		var kinds := {}
 		for u in units:
 			if u.team == t.id:
 				n += 1
-		print("t=%4.0f team%d money=%5d power=%d/%d buildings=%s units=%d built=%d lost=%d kills=%d harvested=%d" % [
-			time, t.id, int(t.money), t.power_used, t.power_made, t.counts, n, t.units_built,
+				kinds[u.kind] = kinds.get(u.kind, 0) + 1
+		print("t=%4.0f team%d money=%5d power=%d/%d rank=%d buildings=%s units=%d %s built=%d lost=%d kills=%d harvested=%d" % [
+			time, t.id, int(t.money), t.power_used, t.power_made, t.rank(), t.counts, n, kinds, t.units_built,
 			t.units_lost, t.kills, int(t.harvested)])

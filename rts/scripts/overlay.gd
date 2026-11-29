@@ -22,28 +22,40 @@ func _draw() -> void:
 		for e in list:
 			if not e.alive or not e.visible:
 				continue
-			if not e.selected and e.hp >= e.max_hp:
+			var building: bool = e.is_building()
+			var unfinished: bool = building and not e.complete
+			if not e.selected and e.hp >= e.max_hp and not unfinished and e.rank == 0:
 				continue
 			var wp: Vector3 = e.position + Vector3(0, e.bar_height, 0)
 			if cam.is_position_behind(wp):
 				continue
 			var sp := cam.unproject_position(wp)
-			var w := 46.0 if e.is_building() else (30.0 if e.is_vehicle else 20.0)
+			var w := 50.0 if building else (32.0 if e.is_vehicle else 22.0)
 			var r := Rect2(sp - Vector2(w * 0.5, 0), Vector2(w, 5))
-			draw_rect(r.grow(1), Color(0, 0, 0, 0.75))
-			var f: float = e.hp / e.max_hp
-			var c := Color(0.3, 0.95, 0.35) if f > 0.6 else (Color(1.0, 0.8, 0.2) if f > 0.3 else Color(1, 0.25, 0.2))
-			draw_rect(Rect2(r.position, Vector2(w * f, 5)), c)
-			if not e.is_building() and e.kind == "harvester" and e.team == 0:
+			if e.selected or e.hp < e.max_hp or unfinished:
+				draw_rect(r.grow(1), Color(0, 0, 0, 0.75))
+				var f: float = e.hp / e.max_hp
+				var c := Color(0.3, 0.95, 0.35) if f > 0.6 else (Color(1.0, 0.8, 0.2) if f > 0.3 else Color(1, 0.25, 0.2))
+				draw_rect(Rect2(r.position, Vector2(w * f, 5)), c)
+			if unfinished:
+				draw_rect(Rect2(r.position + Vector2(0, 7), Vector2(w, 4)), Color(0, 0, 0, 0.7))
+				draw_rect(Rect2(r.position + Vector2(0, 7), Vector2(w * e.progress, 4)), Color(1.0, 0.75, 0.2))
+			elif not building and e.kind == "harvester" and e.team == 0:
 				var cf: float = e.cargo / Data.HARVEST_CAP
 				draw_rect(Rect2(r.position + Vector2(0, 7), Vector2(w, 3)), Color(0, 0, 0, 0.7))
 				draw_rect(Rect2(r.position + Vector2(0, 7), Vector2(w * cf, 3)), Color(1.0, 0.75, 0.2))
+			if e.rank > 0:
+				for i in e.rank:
+					var p := r.position + Vector2(w + 3 + i * 7, 6)
+					draw_colored_polygon(PackedVector2Array([p, p + Vector2(3, -4), p + Vector2(6, 0), p + Vector2(6, 3),
+						p + Vector2(3, -1), p + Vector2(0, 3)]), Color(1.0, 0.82, 0.25))
 	# نقطة التجمع للمبنى المحدد
 	if main.selection.size() == 1 and main.selection[0].is_building() and main.selection[0].is_producer():
 		var b: Building = main.selection[0]
-		if b.team == 0 and not cam.is_position_behind(b.rally):
+		var rp := Vector3(b.rally.x, main.ground_y(b.rally.x, b.rally.z), b.rally.z)
+		if b.team == 0 and not cam.is_position_behind(rp):
 			var a := cam.unproject_position(b.position)
-			var z := cam.unproject_position(b.rally)
+			var z := cam.unproject_position(rp)
 			draw_dashed_line(a, z, Color(0.4, 1.0, 0.5, 0.8), 2.0, 8.0)
 			draw_circle(z, 5, Color(0.4, 1.0, 0.5))
 	var ic: InputCtrl = main.input_ctrl

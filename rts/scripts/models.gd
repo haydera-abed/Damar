@@ -1,17 +1,29 @@
 class_name Models
 extends RefCounted
-## نماذج ثلاثية الأبعاد مبنية بالكود (بلا ملفات خارجية) — منخفضة المضلعات ومناسبة للهاتف.
+## النماذج ثلاثية الأبعاد مبنية بالكود مع خامات حقيقية (Poly Haven CC0): معدن مطلي، خرسانة، صفيح مموج.
 
 static var _mats := {}
 static var _meshes := {}
+static var _tex := {}
 
-const DARK := Color(0.11, 0.11, 0.1)
-const METAL := Color(0.42, 0.43, 0.44)
-const CONCRETE := Color(0.55, 0.54, 0.5)
-const OLIVE := Color(0.3, 0.33, 0.22)
-const SKIN := Color(0.82, 0.64, 0.48)
-const GLASS := Color(0.35, 0.65, 0.9)
-const HAZARD := Color(0.95, 0.75, 0.1)
+const DARK := Color(0.1, 0.1, 0.09)
+const METAL := Color(0.45, 0.46, 0.47)
+const CONCRETE := Color(0.72, 0.68, 0.6)
+const OLIVE := Color(0.33, 0.35, 0.24)
+const KHAKI := Color(0.62, 0.55, 0.4)
+const SKIN := Color(0.8, 0.62, 0.46)
+const GLASS := Color(0.2, 0.3, 0.38)
+const HAZARD := Color(0.95, 0.72, 0.08)
+const SAND_BAG := Color(0.62, 0.56, 0.42)
+
+
+# ------------------------------------------------------------------ المواد
+
+static func tex(name: String, map: String) -> Texture2D:
+	var key := name + "/" + map
+	if not _tex.has(key):
+		_tex[key] = load("res://assets/textures/%s/%s.jpg" % [name, map])
+	return _tex[key]
 
 
 static func mat(c: Color, rough := 0.75, metal := 0.1, emit := 0.0, unshaded := false) -> StandardMaterial3D:
@@ -34,6 +46,41 @@ static func mat(c: Color, rough := 0.75, metal := 0.1, emit := 0.0, unshaded := 
 	return m
 
 
+## مادة بخامة حقيقية (إسقاط ثلاثي المحاور فلا تحتاج إحداثيات UV)
+static func tmat(tname: String, tint: Color, scale := 0.5, metal := 0.1) -> StandardMaterial3D:
+	var key := "T%s|%s|%.2f|%.2f" % [tname, tint.to_html(), scale, metal]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex(tname, "diff")
+	m.albedo_color = tint
+	m.normal_enabled = true
+	m.normal_texture = tex(tname, "nor")
+	m.roughness_texture = tex(tname, "arm")
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.roughness = 1.0
+	m.metallic = metal
+	m.uv1_triplanar = true
+	m.uv1_triplanar_sharpness = 4.0
+	m.uv1_scale = Vector3.ONE * scale
+	_mats[key] = m
+	return m
+
+
+static func paint(c: Color) -> StandardMaterial3D:
+	return tmat("metal_plate", c.lightened(0.25), 0.9, 0.3)
+
+
+static func concrete(c := CONCRETE) -> StandardMaterial3D:
+	return tmat("concrete_wall_008", c, 0.35, 0.0)
+
+
+static func roof(c := Color(0.75, 0.75, 0.72)) -> StandardMaterial3D:
+	return tmat("corrugated_iron", c, 0.6, 0.4)
+
+
+# ------------------------------------------------------------------ الأشكال
+
 static func box_mesh(s: Vector3) -> BoxMesh:
 	var key := "b%s" % s
 	if not _meshes.has(key):
@@ -44,7 +91,7 @@ static func box_mesh(s: Vector3) -> BoxMesh:
 
 
 static func cyl_mesh(rt: float, rb: float, h: float, seg := 12) -> CylinderMesh:
-	var key := "c%.2f_%.2f_%.2f_%d" % [rt, rb, h, seg]
+	var key := "c%.3f_%.3f_%.3f_%d" % [rt, rb, h, seg]
 	if not _meshes.has(key):
 		var m := CylinderMesh.new()
 		m.top_radius = rt
@@ -57,7 +104,7 @@ static func cyl_mesh(rt: float, rb: float, h: float, seg := 12) -> CylinderMesh:
 
 
 static func sphere_mesh(r: float, seg := 10) -> SphereMesh:
-	var key := "s%.2f_%d" % [r, seg]
+	var key := "s%.3f_%d" % [r, seg]
 	if not _meshes.has(key):
 		var m := SphereMesh.new()
 		m.radius = r
@@ -87,12 +134,20 @@ static func add(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := Ve
 	return mi
 
 
+static func bx(p: Node3D, s: Vector3, pos: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	return add(p, box_mesh(s), m, pos, rot)
+
+
 static func box(p: Node3D, s: Vector3, pos: Vector3, c: Color, rot := Vector3.ZERO, metal := 0.15, emit := 0.0) -> MeshInstance3D:
 	return add(p, box_mesh(s), mat(c, 0.7, metal, emit), pos, rot)
 
 
+static func cy(p: Node3D, r: float, h: float, pos: Vector3, m: Material, rot := Vector3.ZERO, rt := -1.0, seg := 12) -> MeshInstance3D:
+	return add(p, cyl_mesh(r if rt < 0.0 else rt, r, h, seg), m, pos, rot)
+
+
 static func cyl(p: Node3D, r: float, h: float, pos: Vector3, c: Color, rot := Vector3.ZERO, rt := -1.0, seg := 12) -> MeshInstance3D:
-	return add(p, cyl_mesh(r if rt < 0.0 else rt, r, h, seg), mat(c, 0.6, 0.25), pos, rot)
+	return cy(p, r, h, pos, mat(c, 0.6, 0.25), rot, rt, seg)
 
 
 static func ball(p: Node3D, r: float, pos: Vector3, c: Color, emit := 0.0) -> MeshInstance3D:
@@ -107,10 +162,23 @@ static func pivot(p: Node3D, pos: Vector3) -> Node3D:
 
 
 static func vehicle_color(tc: Color) -> Color:
-	return tc.lerp(Color(0.3, 0.31, 0.25), 0.5)
+	return tc.lerp(Color(0.42, 0.42, 0.34), 0.5)
 
 
-## حلقة التحديد تحت الوحدة
+static func sandbags(p: Node3D, from: Vector3, to: Vector3) -> void:
+	var d := to - from
+	var count := maxi(2, int(d.length() / 0.55))
+	var ang := atan2(d.x, d.z)
+	var m := mat(SAND_BAG, 0.95)
+	for row in 2:
+		for i in count:
+			var t := (i + 0.5 * row) / count
+			if t > 1.0:
+				continue
+			var mi := add(p, sphere_mesh(0.3, 6), m, from + d * t + Vector3(0, 0.18 + row * 0.26, 0), Vector3(0, ang, 0))
+			mi.scale = Vector3(0.95, 0.5, 1.6)
+
+
 static func ring(r: float) -> MeshInstance3D:
 	var t := TorusMesh.new()
 	t.inner_radius = r
@@ -121,18 +189,17 @@ static func ring(r: float) -> MeshInstance3D:
 	mi.mesh = t
 	mi.material_override = mat(Color(0.3, 1.0, 0.4), 1.0, 0.0, 0.0, true)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position.y = 0.08
+	mi.position.y = 0.1
 	mi.scale.y = 0.3
 	return mi
 
 
-## إطار التحديد حول المبنى
 static func rect_ring(w: float, d: float) -> Node3D:
 	var n := Node3D.new()
 	var m := mat(Color(0.3, 1.0, 0.4), 1.0, 0.0, 0.0, true)
 	var t := 0.18
-	for s: Array in [[Vector3(w, 0.1, t), Vector3(0, 0.35, -d / 2)], [Vector3(w, 0.1, t), Vector3(0, 0.35, d / 2)],
-			[Vector3(t, 0.1, d), Vector3(-w / 2, 0.35, 0)], [Vector3(t, 0.1, d), Vector3(w / 2, 0.35, 0)]]:
+	for s: Array in [[Vector3(w, 0.1, t), Vector3(0, 0.4, -d / 2)], [Vector3(w, 0.1, t), Vector3(0, 0.4, d / 2)],
+			[Vector3(t, 0.1, d), Vector3(-w / 2, 0.4, 0)], [Vector3(t, 0.1, d), Vector3(w / 2, 0.4, 0)]]:
 		var mi := add(n, box_mesh(s[0]), m, s[1])
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
@@ -140,153 +207,423 @@ static func rect_ring(w: float, d: float) -> Node3D:
 
 # ------------------------------------------------------------------ الوحدات
 
-## يعيد {root, turret, muzzle, height, legs, load}
+## يعيد {root, turret, muzzle, height, legs, load, rotor, tail_rotor}
 static func unit_model(kind: String, tc: Color) -> Dictionary:
 	var root := Node3D.new()
-	var d := {"root": root, "turret": null, "muzzle": Vector3(0, 1.2, 0.8), "height": 2.0, "legs": [], "load": null}
+	var d := {"root": root, "turret": null, "muzzle": Vector3(0, 1.2, 0.8), "height": 2.0, "legs": [],
+		"load": null, "rotor": null, "tail_rotor": null, "blade": null}
 	var vc := vehicle_color(tc)
+	var pm := paint(vc)
+	var pm_dark := paint(vc.darkened(0.25))
+	var track := tmat("metal_plate", Color(0.22, 0.22, 0.21), 1.4, 0.5)
+	var rubber := mat(Color(0.08, 0.08, 0.08), 0.9)
+	var stripe := mat(tc, 0.6, 0.1, 0.5)
 	match kind:
 		"rifle", "rocket":
 			var s := Node3D.new()
-			s.scale = Vector3.ONE * 1.3
+			s.scale = Vector3.ONE * 1.35
 			root.add_child(s)
-			for x in [-0.09, 0.09]:
+			var uni := tc.lerp(KHAKI, 0.55)
+			for x in [-0.1, 0.1]:
 				var leg := pivot(s, Vector3(x, 0.72, 0))
-				box(leg, Vector3(0.15, 0.72, 0.2), Vector3(0, -0.36, 0), OLIVE.darkened(0.2))
+				box(leg, Vector3(0.15, 0.72, 0.2), Vector3(0, -0.36, 0), KHAKI.darkened(0.3))
+				box(leg, Vector3(0.16, 0.14, 0.26), Vector3(0, -0.68, 0.03), DARK)
 				d.legs.append(leg)
-			box(s, Vector3(0.44, 0.56, 0.27), Vector3(0, 1.0, 0), tc.lerp(OLIVE, 0.45))
-			box(s, Vector3(0.46, 0.12, 0.29), Vector3(0, 0.78, 0), DARK)
-			ball(s, 0.15, Vector3(0, 1.43, 0), SKIN)
-			add(s, sphere_mesh(0.18), mat(OLIVE.darkened(0.15)), Vector3(0, 1.5, 0)).scale = Vector3(1, 0.6, 1)
-			box(s, Vector3(0.07, 0.08, 0.7), Vector3(0.17, 1.02, 0.24), DARK, Vector3.ZERO, 0.4)
+			box(s, Vector3(0.44, 0.56, 0.27), Vector3(0, 1.0, 0), uni)
+			box(s, Vector3(0.48, 0.3, 0.3), Vector3(0, 1.08, 0.0), OLIVE.darkened(0.2))   # سترة
+			box(s, Vector3(0.36, 0.4, 0.2), Vector3(0, 1.05, -0.22), OLIVE.darkened(0.35)) # حقيبة
+			box(s, Vector3(0.46, 0.08, 0.29), Vector3(0, 0.76, 0), DARK)
+			for x in [-0.28, 0.28]:
+				box(s, Vector3(0.12, 0.48, 0.14), Vector3(x, 0.98, 0.08), uni.darkened(0.1), Vector3(-0.4, 0, 0))
+			ball(s, 0.14, Vector3(0, 1.42, 0), SKIN)
+			add(s, sphere_mesh(0.18), mat(OLIVE.darkened(0.1)), Vector3(0, 1.49, 0)).scale = Vector3(1.05, 0.62, 1.1)
+			box(s, Vector3(0.06, 0.08, 0.75), Vector3(0.16, 1.05, 0.3), DARK, Vector3.ZERO, 0.4)
 			if kind == "rocket":
-				cyl(s, 0.09, 1.0, Vector3(-0.2, 1.3, 0.05), OLIVE, Vector3(PI / 2, 0, 0))
-				ball(s, 0.08, Vector3(-0.2, 1.3, 0.58), Color(0.8, 0.2, 0.1))
-				d.muzzle = Vector3(-0.26, 1.7, 0.9)
+				cyl(s, 0.1, 1.1, Vector3(-0.22, 1.32, 0.05), OLIVE.darkened(0.1), Vector3(PI / 2, 0, 0))
+				cyl(s, 0.12, 0.2, Vector3(-0.22, 1.32, 0.62), DARK, Vector3(PI / 2, 0, 0))
+				ball(s, 0.08, Vector3(-0.22, 1.32, 0.68), Color(0.7, 0.2, 0.1))
+				d.muzzle = Vector3(-0.3, 1.78, 0.95)
 			else:
-				d.muzzle = Vector3(0.22, 1.33, 0.8)
-			d.height = 2.1
-		"tank":
-			for x in [-1.15, 1.15]:
-				box(root, Vector3(0.6, 0.8, 3.6), Vector3(x, 0.42, 0), DARK)
-				for z in [-1.2, -0.4, 0.4, 1.2]:
-					cyl(root, 0.32, 0.64, Vector3(x, 0.36, z), METAL.darkened(0.3), Vector3(0, 0, PI / 2))
-			box(root, Vector3(2.0, 0.7, 3.3), Vector3(0, 0.85, 0), vc)
-			box(root, Vector3(2.0, 0.35, 0.8), Vector3(0, 0.95, 1.75), vc.darkened(0.1), Vector3(-0.45, 0, 0))
-			box(root, Vector3(2.04, 0.12, 0.4), Vector3(0, 1.22, -1.2), tc, Vector3.ZERO, 0.1, 0.6)
-			var tur := pivot(root, Vector3(0, 1.2, -0.15))
-			box(tur, Vector3(1.4, 0.55, 1.7), Vector3(0, 0.28, 0), vc.lightened(0.08))
-			box(tur, Vector3(1.0, 0.3, 0.6), Vector3(0, 0.3, 1.0), vc.lightened(0.04))
-			cyl(tur, 0.11, 2.1, Vector3(0, 0.3, 2.1), DARK, Vector3(PI / 2, 0, 0))
-			cyl(tur, 0.16, 0.4, Vector3(0, 0.3, 3.05), DARK, Vector3(PI / 2, 0, 0))
-			cyl(tur, 0.3, 0.16, Vector3(-0.3, 0.62, -0.2), vc.darkened(0.15))
-			box(tur, Vector3(1.44, 0.14, 0.5), Vector3(0, 0.38, -0.5), tc, Vector3.ZERO, 0.1, 0.6)
-			d.turret = tur
-			d.muzzle = Vector3(0, 0.3, 3.2)
+				d.muzzle = Vector3(0.22, 1.42, 0.95)
 			d.height = 2.2
-		"jeep":
-			for x in [-0.82, 0.82]:
-				for z in [-0.85, 0.9]:
-					cyl(root, 0.38, 0.3, Vector3(x, 0.38, z), DARK, Vector3(0, 0, PI / 2))
-			box(root, Vector3(1.5, 0.55, 2.7), Vector3(0, 0.75, 0), vc)
-			box(root, Vector3(1.5, 0.3, 0.8), Vector3(0, 1.1, 0.85), vc.darkened(0.1))
-			box(root, Vector3(1.4, 0.5, 0.06), Vector3(0, 1.35, 0.45), GLASS.darkened(0.3), Vector3(-0.3, 0, 0))
-			box(root, Vector3(1.54, 0.08, 0.3), Vector3(0, 1.04, -0.9), tc, Vector3.ZERO, 0.1, 0.6)
-			var tur := pivot(root, Vector3(0, 1.1, -0.5))
-			cyl(tur, 0.07, 0.5, Vector3(0, 0.25, 0), METAL)
-			box(tur, Vector3(0.18, 0.18, 1.0), Vector3(0, 0.55, 0.35), DARK, Vector3.ZERO, 0.4)
-			box(tur, Vector3(0.5, 0.35, 0.06), Vector3(0, 0.55, 0.0), METAL)
+		"tank":
+			for sx in [-1, 1]:
+				bx(root, Vector3(0.52, 0.72, 3.7), Vector3(sx * 1.17, 0.42, 0), track)
+				for i in 6:
+					cy(root, 0.29, 0.1, Vector3(sx * 1.44, 0.34, -1.45 + i * 0.58), pm_dark, Vector3(0, 0, PI / 2), -1.0, 10)
+				cy(root, 0.24, 0.12, Vector3(sx * 1.44, 0.56, 1.75), pm_dark, Vector3(0, 0, PI / 2), -1.0, 10)
+				bx(root, Vector3(0.06, 0.42, 2.9), Vector3(sx * 1.5, 0.7, -0.1), pm)          # تنورة جانبية
+				bx(root, Vector3(0.5, 0.06, 3.9), Vector3(sx * 1.22, 0.95, 0), pm_dark)       # رفرف
+			bx(root, Vector3(2.0, 0.55, 3.5), Vector3(0, 0.72, 0), pm)
+			bx(root, Vector3(2.0, 0.14, 1.1), Vector3(0, 0.92, 1.55), pm, Vector3(-0.32, 0, 0))
+			bx(root, Vector3(2.0, 0.22, 1.5), Vector3(0, 1.08, -0.95), pm_dark)
+			for x in [-0.55, 0.55]:
+				bx(root, Vector3(0.5, 0.12, 0.6), Vector3(x, 1.24, -1.2), mat(DARK.lightened(0.05), 0.5, 0.6))
+			bx(root, Vector3(0.6, 0.3, 0.4), Vector3(0.75, 1.15, -1.65), pm_dark)        # صندوق عدة
+			var tur := pivot(root, Vector3(0, 1.18, -0.25))
+			bx(tur, Vector3(1.5, 0.52, 1.7), Vector3(0, 0.27, -0.1), pm)
+			for sx in [-1, 1]:
+				bx(tur, Vector3(0.62, 0.48, 0.95), Vector3(sx * 0.42, 0.25, 0.85), pm, Vector3(0, -sx * 0.38, 0))
+				for k in 3:
+					cy(tur, 0.05, 0.22, Vector3(sx * 0.78, 0.42, 0.35 + k * 0.12), mat(DARK), Vector3(PI / 2.6, 0, sx * 0.3))
+			bx(tur, Vector3(1.3, 0.42, 0.7), Vector3(0, 0.24, -1.2), pm_dark)              # خزانة خلفية
+			bx(tur, Vector3(0.62, 0.46, 0.32), Vector3(0, 0.26, 1.18), pm_dark)             # درع المدفع
+			cy(tur, 0.1, 2.6, Vector3(0, 0.27, 2.55), mat(DARK.lightened(0.08), 0.5, 0.5), Vector3(PI / 2, 0, 0))
+			cy(tur, 0.14, 0.38, Vector3(0, 0.27, 3.7), mat(DARK, 0.5, 0.5), Vector3(PI / 2, 0, 0))
+			cy(tur, 0.27, 0.22, Vector3(0.38, 0.62, -0.35), pm_dark)                       # قبة القائد
+			box(tur, Vector3(0.06, 0.06, 0.5), Vector3(0.38, 0.82, -0.15), DARK)
+			cy(tur, 0.012, 2.0, Vector3(-0.55, 1.4, -1.25), mat(DARK), Vector3(-0.12, 0, 0), -1.0, 4)
+			bx(tur, Vector3(1.54, 0.12, 0.45), Vector3(0, 0.33, -0.55), stripe)
 			d.turret = tur
-			d.muzzle = Vector3(0, 0.55, 0.9)
-			d.height = 1.9
+			d.muzzle = Vector3(0, 0.27, 3.95)
+			d.height = 2.4
+		"jeep":
+			for sx in [-1, 1]:
+				for z in [-0.95, 1.0]:
+					cy(root, 0.44, 0.34, Vector3(sx * 0.88, 0.44, z), rubber, Vector3(0, 0, PI / 2), -1.0, 12)
+					cy(root, 0.22, 0.36, Vector3(sx * 0.88, 0.44, z), pm_dark, Vector3(0, 0, PI / 2), -1.0, 8)
+			bx(root, Vector3(1.75, 0.6, 3.0), Vector3(0, 0.88, 0), pm)
+			bx(root, Vector3(1.7, 0.25, 1.0), Vector3(0, 1.2, 1.1), pm, Vector3(-0.12, 0, 0))
+			bx(root, Vector3(1.65, 0.65, 1.2), Vector3(0, 1.48, -0.1), pm)
+			bx(root, Vector3(1.5, 0.42, 0.06), Vector3(0, 1.55, 0.52), mat(GLASS, 0.15, 0.5), Vector3(-0.25, 0, 0))
+			for sx in [-1, 1]:
+				bx(root, Vector3(0.06, 0.32, 0.8), Vector3(sx * 0.83, 1.55, -0.1), mat(GLASS, 0.15, 0.5))
+			bx(root, Vector3(1.8, 0.2, 0.2), Vector3(0, 0.75, 1.55), mat(DARK, 0.6, 0.4))
+			bx(root, Vector3(1.78, 0.1, 0.35), Vector3(0, 1.15, -1.2), stripe)
+			var tur := pivot(root, Vector3(0, 1.82, -0.2))
+			cy(tur, 0.35, 0.12, Vector3(0, 0.05, 0), pm_dark)
+			bx(tur, Vector3(0.7, 0.45, 0.06), Vector3(0, 0.35, 0.25), pm_dark)
+			box(tur, Vector3(0.14, 0.16, 1.1), Vector3(0, 0.38, 0.6), DARK, Vector3.ZERO, 0.5)
+			d.turret = tur
+			d.muzzle = Vector3(0, 0.38, 1.2)
+			d.height = 2.4
 		"harvester":
-			for x in [-1.3, 1.3]:
-				box(root, Vector3(0.55, 0.85, 3.4), Vector3(x, 0.43, 0), DARK)
-			box(root, Vector3(2.2, 1.2, 3.0), Vector3(0, 1.15, -0.2), vc)
-			box(root, Vector3(2.3, 0.18, 0.18), Vector3(0, 1.76, -1.6), HAZARD)
-			box(root, Vector3(2.3, 0.18, 0.18), Vector3(0, 1.76, 1.2), HAZARD)
-			box(root, Vector3(1.0, 0.9, 1.0), Vector3(0.6, 2.1, 1.0), vc.lightened(0.1))
-			box(root, Vector3(0.9, 0.4, 0.05), Vector3(0.6, 2.25, 1.52), GLASS, Vector3.ZERO, 0.3, 0.4)
-			box(root, Vector3(2.6, 0.5, 0.7), Vector3(0, 0.45, 1.85), METAL, Vector3(0.3, 0, 0), 0.5)
-			box(root, Vector3(0.9, 0.12, 0.5), Vector3(-0.6, 1.85, 1.2), tc, Vector3.ZERO, 0.1, 0.6)
-			var load := box(root, Vector3(1.8, 0.5, 1.9), Vector3(-0.1, 1.9, -0.7), Color(0.95, 0.72, 0.2), Vector3.ZERO, 0.4, 0.3)
+			for sx in [-1, 1]:
+				for z in [-1.4, -0.4, 1.3]:
+					cy(root, 0.46, 0.36, Vector3(sx * 1.0, 0.46, z), rubber, Vector3(0, 0, PI / 2), -1.0, 12)
+			bx(root, Vector3(1.9, 0.35, 4.2), Vector3(0, 0.85, 0), pm_dark)
+			bx(root, Vector3(2.0, 1.25, 1.3), Vector3(0, 1.55, 1.45), pm)
+			bx(root, Vector3(1.8, 0.5, 0.06), Vector3(0, 1.85, 2.11), mat(GLASS, 0.15, 0.5))
+			bx(root, Vector3(2.05, 0.2, 0.15), Vector3(0, 0.85, 2.15), mat(DARK, 0.6, 0.4))
+			bx(root, Vector3(2.1, 0.12, 2.7), Vector3(0, 1.08, -0.65), pm_dark)
+			for sx in [-1, 1]:
+				bx(root, Vector3(0.08, 0.7, 2.7), Vector3(sx * 1.02, 1.45, -0.65), pm)
+			bx(root, Vector3(2.1, 0.7, 0.08), Vector3(0, 1.45, -2.0), pm)
+			bx(root, Vector3(2.04, 0.14, 0.4), Vector3(0, 2.25, 1.2), stripe)
+			var load := Node3D.new()
+			root.add_child(load)
+			var crate := tmat("metal_plate", Color(0.55, 0.45, 0.25), 1.0, 0.1)
+			for i in 4:
+				bx(load, Vector3(0.85, 0.65, 0.95), Vector3(-0.45 + (i % 2) * 0.9, 1.5, -1.2 + (i / 2) * 1.05), crate)
 			load.visible = false
 			d.load = load
-			d.height = 2.8
+			d.height = 2.6
+		"dozer":
+			for sx in [-1, 1]:
+				bx(root, Vector3(0.55, 0.7, 3.0), Vector3(sx * 1.05, 0.4, -0.2), track)
+				for i in 4:
+					cy(root, 0.26, 0.1, Vector3(sx * 1.34, 0.33, -1.3 + i * 0.7), pm_dark, Vector3(0, 0, PI / 2), -1.0, 8)
+			var yellow := paint(HAZARD.lerp(vc, 0.25))
+			bx(root, Vector3(1.6, 0.7, 2.6), Vector3(0, 0.95, -0.4), yellow)
+			bx(root, Vector3(1.3, 1.0, 1.1), Vector3(0, 1.75, -0.75), yellow)
+			bx(root, Vector3(1.22, 0.55, 1.12), Vector3(0, 1.95, -0.75), mat(GLASS, 0.15, 0.5))
+			bx(root, Vector3(1.4, 0.08, 1.2), Vector3(0, 2.3, -0.75), yellow)
+			cy(root, 0.08, 0.9, Vector3(0.55, 1.7, 0.4), mat(DARK, 0.5, 0.5))
+			var blade := pivot(root, Vector3(0, 0.55, 1.6))
+			bx(blade, Vector3(2.8, 0.95, 0.18), Vector3(0, 0.1, 0.0), paint(METAL), Vector3(-0.15, 0, 0))
+			bx(blade, Vector3(2.8, 0.12, 0.3), Vector3(0, -0.35, 0.1), mat(DARK, 0.5, 0.6))
+			for sx in [-0.6, 0.6]:
+				bx(root, Vector3(0.14, 0.14, 1.1), Vector3(sx, 0.75, 1.0), pm_dark, Vector3(0.3, 0, 0))
+			bx(root, Vector3(1.62, 0.12, 0.3), Vector3(0, 1.32, -1.6), stripe)
+			d.blade = blade
+			d.height = 2.7
+		"heli":
+			var body := Node3D.new()
+			root.add_child(body)
+			add(body, sphere_mesh(0.95, 14), pm, Vector3(0, 0, 0.3)).scale = Vector3(1.0, 1.0, 2.0)
+			add(body, sphere_mesh(0.7, 12), mat(GLASS, 0.1, 0.6), Vector3(0, 0.25, 1.5)).scale = Vector3(0.9, 0.8, 1.2)
+			cy(body, 0.35, 4.2, Vector3(0, 0.25, -2.6), pm, Vector3(PI / 2 + 0.06, 0, 0), 0.15)
+			bx(body, Vector3(0.08, 1.2, 0.8), Vector3(0, 0.75, -4.4), pm, Vector3(-0.35, 0, 0))
+			bx(body, Vector3(1.6, 0.06, 0.5), Vector3(0, 0.35, -4.2), pm)
+			bx(body, Vector3(2.8, 0.1, 0.6), Vector3(0, -0.1, 0.1), pm_dark)   # جناحان قصيران
+			for sx in [-1, 1]:
+				cy(body, 0.2, 1.1, Vector3(sx * 1.3, -0.3, 0.2), mat(DARK.lightened(0.1), 0.5, 0.5), Vector3(PI / 2, 0, 0))
+				bx(body, Vector3(0.08, 0.08, 2.6), Vector3(sx * 0.65, -1.05, 0.2), mat(DARK, 0.5, 0.5))
+				bx(body, Vector3(0.06, 0.5, 0.06), Vector3(sx * 0.6, -0.8, 0.8), mat(DARK, 0.5, 0.5))
+				bx(body, Vector3(0.06, 0.5, 0.06), Vector3(sx * 0.6, -0.8, -0.4), mat(DARK, 0.5, 0.5))
+			bx(body, Vector3(0.6, 0.12, 0.9), Vector3(0, 0.95, 0.1), stripe)
+			cy(body, 0.18, 0.4, Vector3(0, 1.05, 0.3), mat(DARK, 0.5, 0.5))
+			var rotor := pivot(body, Vector3(0, 1.3, 0.3))
+			for i in 4:
+				bx(rotor, Vector3(0.28, 0.04, 6.4), Vector3(0, 0, 0), mat(DARK.lightened(0.05), 0.6, 0.3), Vector3(0, i * PI / 4, 0))
+			var tail := pivot(body, Vector3(0.12, 0.85, -4.5))
+			for i in 2:
+				bx(tail, Vector3(0.04, 1.3, 0.14), Vector3.ZERO, mat(DARK, 0.6, 0.3), Vector3(i * PI / 2, 0, 0))
+			d.turret = null
+			d.rotor = rotor
+			d.tail_rotor = tail
+			d.muzzle = Vector3(1.3, -0.3, 0.9)
+			d.height = 2.0
+			body.position.y = 1.2
 	return d
 
 
 # ------------------------------------------------------------------ المباني
 
-## يعيد {root, turret, spinner, muzzle, glow}
+## يعيد {root, turret, spinner, muzzle, glow, doors, missile}
 static func building_model(kind: String, size: Vector2i, tc: Color) -> Dictionary:
 	var root := Node3D.new()
 	var w := size.x * Data.CELL
 	var dd := size.y * Data.CELL
-	var d := {"root": root, "turret": null, "spinner": null, "muzzle": Vector3.ZERO, "glow": null}
-	var wall := tc.lerp(Color(0.5, 0.49, 0.45), 0.7)
-	var trim := tc
-	box(root, Vector3(w - 0.2, 0.3, dd - 0.2), Vector3(0, 0.15, 0), CONCRETE.darkened(0.15))
+	var d := {"root": root, "turret": null, "spinner": null, "muzzle": Vector3.ZERO, "glow": null,
+		"doors": [], "missile": null}
+	var wall := concrete(CONCRETE.lerp(tc, 0.12))
+	var wall_dark := concrete(CONCRETE.darkened(0.25))
+	var rf := roof()
+	var trim := mat(tc, 0.6, 0.1, 0.7)
+	var steel := tmat("metal_plate", METAL, 0.8, 0.6)
+	var window := mat(Color(1.0, 0.85, 0.55), 0.3, 0.0, 1.4)
+	# أساس خرساني يمتد تحت الأرض لتغطية الانحدار
+	bx(root, Vector3(w - 0.1, 1.6, dd - 0.1), Vector3(0, -0.5, 0), concrete(CONCRETE.darkened(0.35)))
 	match kind:
 		"hq":
-			box(root, Vector3(w * 0.82, 3.0, dd * 0.7), Vector3(0, 1.8, -0.3), wall)
-			box(root, Vector3(w * 0.84, 0.25, dd * 0.72), Vector3(0, 3.35, -0.3), wall.darkened(0.25))
-			box(root, Vector3(w * 0.45, 1.6, dd * 0.38), Vector3(-0.8, 4.2, -0.8), wall.lightened(0.05))
-			for i in 4:
-				box(root, Vector3(0.9, 0.35, 0.06), Vector3(-2.4 + i * 1.6, 2.3, dd * 0.35 - 0.27), Color(1.0, 0.85, 0.5), Vector3.ZERO, 0.0, 1.2)
-			box(root, Vector3(w * 0.84, 0.3, 0.1), Vector3(0, 1.2, dd * 0.35 - 0.25), trim, Vector3.ZERO, 0.1, 0.8)
-			box(root, Vector3(2.2, 1.6, 0.6), Vector3(0, 0.95, dd * 0.35 + 0.0), wall.darkened(0.3))
-			var sp := pivot(root, Vector3(2.0, 3.5, -1.5))
-			cyl(sp, 0.12, 1.4, Vector3(0, 0.7, 0), METAL)
-			add(sp, cyl_mesh(1.0, 0.25, 0.4, 14), mat(Color(0.85, 0.85, 0.85), 0.5, 0.3), Vector3(0, 1.6, 0.2), Vector3(-0.9, 0, 0))
-			d.spinner = sp
-			cyl(root, 0.06, 2.5, Vector3(-2.6, 6.0, -0.8), METAL)
-			d.glow = ball(root, 0.15, Vector3(-2.6, 7.3, -0.8), Color(1, 0.2, 0.1), 3.0)
-		"power":
-			box(root, Vector3(w * 0.5, 1.6, dd * 0.75), Vector3(1.2, 1.1, 0), wall)
-			for z in [-1.2, 1.2]:
-				add(root, cyl_mesh(0.8, 1.15, 3.4, 14), mat(CONCRETE), Vector3(-1.3, 2.0, z))
-				add(root, cyl_mesh(0.62, 0.62, 0.08, 14), mat(DARK), Vector3(-1.3, 3.72, z))
-			d.glow = box(root, Vector3(0.6, 1.2, 0.6), Vector3(1.2, 2.4, 0), trim, Vector3.ZERO, 0.0, 2.5)
-			box(root, Vector3(w * 0.52, 0.2, 0.1), Vector3(1.2, 1.6, dd * 0.375), trim, Vector3.ZERO, 0.1, 0.8)
-			cyl(root, 0.18, 2.4, Vector3(0.0, 1.3, 0), METAL, Vector3(0, 0, PI / 2))
-		"refinery":
-			for x in [-2.3, -0.6]:
-				cyl(root, 0.95, 3.8, Vector3(x, 2.2, -1.6), METAL.lightened(0.2), Vector3.ZERO, -1.0, 14)
-				add(root, sphere_mesh(0.95, 14), mat(METAL.lightened(0.2), 0.5, 0.4), Vector3(x, 4.1, -1.6)).scale = Vector3(1, 0.4, 1)
-			box(root, Vector3(3.0, 2.4, 2.6), Vector3(2.1, 1.5, -1.0), wall)
-			box(root, Vector3(3.04, 0.25, 0.1), Vector3(2.1, 2.2, 0.32), trim, Vector3.ZERO, 0.1, 0.8)
-			box(root, Vector3(w - 1.2, 0.12, 2.0), Vector3(0, 0.36, 1.6), Color(0.3, 0.3, 0.28))
+			bx(root, Vector3(w * 0.84, 3.0, dd * 0.62), Vector3(0, 1.8, -0.6), wall)
+			bx(root, Vector3(w * 0.86, 0.3, dd * 0.64), Vector3(0, 3.42, -0.6), wall_dark)
+			for sx in [-1, 1]:
+				bx(root, Vector3(1.0, 2.2, dd * 0.62), Vector3(sx * w * 0.44, 1.4, -0.6), wall_dark, Vector3(0, 0, sx * 0.25))
+			bx(root, Vector3(w * 0.4, 2.2, dd * 0.34), Vector3(-0.9, 4.6, -1.1), wall)
+			bx(root, Vector3(w * 0.42, 0.2, dd * 0.36), Vector3(-0.9, 5.8, -1.1), rf)
+			for i in 3:
+				bx(root, Vector3(0.7, 0.35, 0.06), Vector3(-2.0 + i * 1.0, 4.8, -1.1 + dd * 0.17 + 0.01), window)
 			for i in 5:
-				box(root, Vector3(0.5, 0.14, 0.2), Vector3(-2.6 + i * 1.3, 0.4, 2.55), HAZARD)
-			cyl(root, 0.15, 3.6, Vector3(0.6, 1.8, -1.6), METAL, Vector3(0, 0, PI / 2))
-			d.glow = ball(root, 0.14, Vector3(2.1, 2.9, -1.0), Color(1, 0.6, 0.1), 3.0)
+				bx(root, Vector3(0.75, 0.3, 0.06), Vector3(-2.8 + i * 1.4, 2.4, dd * 0.31 - 0.58), window)
+			bx(root, Vector3(w * 0.86, 0.28, 0.1), Vector3(0, 1.3, dd * 0.31 - 0.55), trim)
+			bx(root, Vector3(2.4, 1.9, 1.0), Vector3(0, 1.0, dd * 0.31 + 0.1), wall_dark)
+			bx(root, Vector3(1.6, 1.4, 0.08), Vector3(0, 0.75, dd * 0.31 + 0.62), mat(DARK.lightened(0.1), 0.5, 0.6))
+			var sp := pivot(root, Vector3(2.2, 3.6, -1.8))
+			cy(sp, 0.12, 1.4, Vector3(0, 0.7, 0), steel)
+			add(sp, cyl_mesh(1.1, 0.25, 0.4, 16), mat(Color(0.88, 0.88, 0.86), 0.4, 0.3), Vector3(0, 1.7, 0.2), Vector3(-0.9, 0, 0))
+			d.spinner = sp
+			for x in [-2.8, -2.2]:
+				cy(root, 0.04, 3.0, Vector3(x, 7.0, -1.4), steel, Vector3.ZERO, -1.0, 4)
+			d.glow = ball(root, 0.14, Vector3(-2.8, 8.55, -1.4), Color(1, 0.2, 0.1), 3.0)
+			cy(root, 0.05, 4.0, Vector3(3.4, 2.0, 3.4), steel, Vector3.ZERO, -1.0, 6)
+			bx(root, Vector3(0.04, 0.7, 1.1), Vector3(3.4, 3.6, 2.85), trim)
+			sandbags(root, Vector3(-3.6, 0, 3.6), Vector3(-1.5, 0, 3.6))
+			sandbags(root, Vector3(1.5, 0, 3.6), Vector3(2.9, 0, 3.6))
+		"power":
+			bx(root, Vector3(w * 0.45, 2.2, dd * 0.8), Vector3(1.4, 1.1, 0), wall)
+			bx(root, Vector3(w * 0.47, 0.15, dd * 0.82), Vector3(1.4, 2.28, 0), rf, Vector3(0, 0, 0.08))
+			for z in [-1.2, 1.2]:
+				add(root, cyl_mesh(0.85, 1.2, 3.8, 16), concrete(CONCRETE.lightened(0.05)), Vector3(-1.3, 1.9, z))
+				add(root, cyl_mesh(0.7, 0.7, 0.08, 16), mat(DARK), Vector3(-1.3, 3.82, z))
+			d.glow = bx(root, Vector3(0.5, 1.0, 0.5), Vector3(1.4, 2.9, 0.8), mat(tc.lightened(0.3), 0.3, 0.0, 3.0))
+			bx(root, Vector3(w * 0.46, 0.22, 0.1), Vector3(1.4, 1.75, dd * 0.4), trim)
+			cy(root, 0.2, 2.4, Vector3(0.0, 1.2, 0), steel, Vector3(0, 0, PI / 2))
+			for z in [-2.3, 2.3]:
+				bx(root, Vector3(0.8, 1.0, 0.6), Vector3(2.4, 0.5, z), steel)
+		"refinery":
+			bx(root, Vector3(w * 0.55, 3.0, dd * 0.6), Vector3(1.6, 1.5, -0.9), wall)
+			add(root, prism_mesh(Vector3(dd * 0.64, 0.8, w * 0.57)), rf, Vector3(1.6, 3.4, -0.9), Vector3(0, PI / 2, 0))
+			bx(root, Vector3(2.4, 2.0, 0.1), Vector3(1.6, 1.0, 0.92), mat(DARK.lightened(0.12), 0.5, 0.6))
+			for x in [-2.6, -1.2]:
+				cy(root, 0.85, 3.4, Vector3(x, 1.7, -1.6), tmat("metal_plate", Color(0.8, 0.8, 0.78), 0.7, 0.5), Vector3.ZERO, -1.0, 14)
+				add(root, sphere_mesh(0.85, 14), steel, Vector3(x, 3.4, -1.6)).scale = Vector3(1, 0.35, 1)
+			bx(root, Vector3(w - 0.8, 0.12, 2.0), Vector3(0, 0.08, 1.9), concrete(CONCRETE.darkened(0.1)))
+			for i in 7:
+				bx(root, Vector3(0.45, 0.14, 0.18), Vector3(-3.0 + i * 1.0, 0.16, 2.8), mat(HAZARD, 0.7))
+			var crate := tmat("metal_plate", Color(0.55, 0.45, 0.28), 1.0, 0.1)
+			for i in 3:
+				bx(root, Vector3(0.9, 0.9, 0.9), Vector3(-2.8 + i * 0.95, 0.45, 0.4), crate)
+			bx(root, Vector3(0.9, 0.9, 0.9), Vector3(-2.35, 1.35, 0.4), crate)
+			bx(root, Vector3(w * 0.56, 0.25, 0.1), Vector3(1.6, 2.4, -0.9 + dd * 0.3 + 0.01), trim)
+			d.glow = ball(root, 0.14, Vector3(3.6, 3.2, 0.0), Color(1, 0.6, 0.1), 3.0)
 		"barracks":
-			box(root, Vector3(w * 0.8, 1.8, dd * 0.7), Vector3(0, 1.2, -0.2), wall.lerp(OLIVE, 0.35))
-			add(root, prism_mesh(Vector3(w * 0.86, 1.1, dd * 0.76)), mat(OLIVE.darkened(0.1)), Vector3(0, 2.65, -0.2), Vector3(0, PI / 2, 0))
-			box(root, Vector3(1.2, 1.3, 0.1), Vector3(0, 0.95, dd * 0.35 - 0.15), DARK)
-			box(root, Vector3(w * 0.82, 0.2, 0.1), Vector3(0, 2.05, dd * 0.35 - 0.15), trim, Vector3.ZERO, 0.1, 0.8)
-			cyl(root, 0.05, 3.4, Vector3(2.3, 2.0, 2.2), METAL)
-			box(root, Vector3(0.05, 0.55, 0.9), Vector3(2.3, 3.4, 1.75), trim, Vector3.ZERO, 0.0, 0.5)
-			for x in [-1.8, -1.2]:
-				box(root, Vector3(0.5, 0.5, 0.5), Vector3(x, 0.55, 2.3), OLIVE.darkened(0.3))
+			bx(root, Vector3(w * 0.8, 2.0, dd * 0.65), Vector3(0, 1.0, -0.3), concrete(CONCRETE.lerp(OLIVE, 0.4)))
+			add(root, prism_mesh(Vector3(dd * 0.7, 1.1, w * 0.86)), roof(OLIVE.lightened(0.3)), Vector3(0, 2.55, -0.3), Vector3(0, PI / 2, 0))
+			bx(root, Vector3(1.1, 1.4, 0.1), Vector3(0, 0.7, dd * 0.325 - 0.25), mat(DARK.lightened(0.1), 0.6, 0.4))
+			for x in [-1.8, 1.8]:
+				bx(root, Vector3(0.8, 0.5, 0.06), Vector3(x, 1.3, dd * 0.325 - 0.27), window)
+			bx(root, Vector3(w * 0.82, 0.2, 0.1), Vector3(0, 1.85, dd * 0.325 - 0.25), trim)
+			cy(root, 0.05, 4.0, Vector3(2.4, 2.0, 2.4), steel, Vector3.ZERO, -1.0, 6)
+			bx(root, Vector3(0.04, 0.6, 1.0), Vector3(2.4, 3.65, 1.9), trim)
+			sandbags(root, Vector3(-2.6, 0, 2.6), Vector3(-0.9, 0, 2.6))
+			sandbags(root, Vector3(0.9, 0, 2.6), Vector3(1.9, 0, 2.6))
 		"factory":
-			box(root, Vector3(w * 0.86, 3.2, dd * 0.72), Vector3(0, 1.9, -0.4), wall)
-			add(root, prism_mesh(Vector3(w * 0.9, 1.2, dd * 0.76)), mat(wall.darkened(0.3)), Vector3(0, 4.1, -0.4), Vector3(0, PI / 2, 0))
-			box(root, Vector3(3.6, 2.6, 0.12), Vector3(0, 1.6, dd * 0.36 - 0.35), DARK.lightened(0.08))
-			for i in 4:
-				box(root, Vector3(3.6, 0.06, 0.14), Vector3(0, 0.6 + i * 0.6, dd * 0.36 - 0.28), METAL.darkened(0.2))
-			box(root, Vector3(w * 0.88, 0.3, 0.1), Vector3(0, 3.1, dd * 0.36 - 0.35), trim, Vector3.ZERO, 0.1, 0.8)
-			cyl(root, 0.4, 2.5, Vector3(-2.6, 4.6, -2.2), METAL.darkened(0.2))
-			d.glow = box(root, Vector3(0.3, 0.3, 0.1), Vector3(2.2, 2.9, dd * 0.36 - 0.3), HAZARD, Vector3.ZERO, 0.0, 3.0)
+			add(root, cyl_mesh(dd * 0.38, dd * 0.38, w * 0.86, 18), roof(), Vector3(0, 1.4, -0.5), Vector3(0, 0, PI / 2))
+			bx(root, Vector3(w * 0.86, 1.4, dd * 0.76), Vector3(0, 0.7, -0.5), wall)
+			bx(root, Vector3(0.2, 3.4, dd * 0.78), Vector3(-w * 0.43, 1.7, -0.5), wall_dark)
+			bx(root, Vector3(0.2, 3.4, dd * 0.78), Vector3(w * 0.43, 1.7, -0.5), wall_dark)
+			bx(root, Vector3(w * 0.84, 3.2, 0.2), Vector3(0, 1.6, dd * 0.38 - 0.45), wall_dark)
+			bx(root, Vector3(4.0, 2.8, 0.1), Vector3(0, 1.4, dd * 0.38 - 0.33), mat(DARK.lightened(0.12), 0.5, 0.6))
+			for i in 5:
+				bx(root, Vector3(4.0, 0.05, 0.12), Vector3(0, 0.4 + i * 0.55, dd * 0.38 - 0.27), steel)
+			bx(root, Vector3(w * 0.86, 0.28, 0.1), Vector3(0, 3.3, dd * 0.38 - 0.33), trim)
+			cy(root, 0.38, 3.0, Vector3(-2.8, 4.2, -2.4), steel)
+			d.glow = bx(root, Vector3(0.3, 0.3, 0.1), Vector3(2.6, 3.0, dd * 0.38 - 0.3), mat(HAZARD, 0.3, 0.0, 3.0))
+		"airfield":
+			bx(root, Vector3(w - 0.4, 0.14, dd - 0.4), Vector3(0, 0.12, 0), concrete(CONCRETE.darkened(0.15)))
+			var white := mat(Color(0.92, 0.92, 0.88), 0.7)
+			add(root, TorusMesh.new(), white, Vector3(0.6, 0.2, 0.6)).scale = Vector3(2.3, 0.1, 2.3)
+			bx(root, Vector3(0.3, 0.04, 2.0), Vector3(0.1, 0.22, 0.6), white)
+			bx(root, Vector3(0.3, 0.04, 2.0), Vector3(1.1, 0.22, 0.6), white)
+			bx(root, Vector3(1.0, 0.04, 0.3), Vector3(0.6, 0.22, 0.6), white)
+			bx(root, Vector3(1.8, 3.4, 1.8), Vector3(-2.8, 1.7, -2.8), wall)
+			bx(root, Vector3(2.2, 1.0, 2.2), Vector3(-2.8, 3.9, -2.8), mat(GLASS, 0.1, 0.6))
+			bx(root, Vector3(2.4, 0.15, 2.4), Vector3(-2.8, 4.45, -2.8), rf)
+			var sp := pivot(root, Vector3(-2.8, 4.55, -2.8))
+			bx(sp, Vector3(1.6, 0.3, 0.1), Vector3(0, 0.35, 0), steel)
+			d.spinner = sp
+			for z in [-2.8, -1.6]:
+				cy(root, 0.55, 1.4, Vector3(3.2, 0.7, z), steel)
+			cy(root, 0.04, 2.5, Vector3(3.6, 1.25, 3.4), steel, Vector3.ZERO, -1.0, 4)
+			add(root, cyl_mesh(0.06, 0.22, 0.9, 6), mat(Color(1, 0.4, 0.1)), Vector3(3.6, 2.3, 3.0), Vector3(PI / 2, 0, 0))
+			bx(root, Vector3(1.84, 0.25, 0.1), Vector3(-2.8, 2.4, -1.9), trim)
+			d.glow = ball(root, 0.12, Vector3(-3.7, 4.7, -1.9), Color(0.3, 1.0, 0.4), 3.0)
 		"turret":
-			add(root, cyl_mesh(1.35, 1.6, 1.1, 10), mat(CONCRETE), Vector3(0, 0.75, 0))
-			add(root, cyl_mesh(1.42, 1.42, 0.16, 10), mat(trim, 0.7, 0.1, 0.6), Vector3(0, 1.2, 0))
-			var tur := pivot(root, Vector3(0, 1.3, 0))
-			box(tur, Vector3(1.3, 0.75, 1.5), Vector3(0, 0.38, 0), wall.darkened(0.2))
-			box(tur, Vector3(1.0, 0.4, 0.6), Vector3(0, 0.5, 0.9), wall.darkened(0.3))
+			add(root, cyl_mesh(1.3, 1.6, 1.1, 10), concrete(), Vector3(0, 0.55, 0))
+			add(root, cyl_mesh(1.4, 1.4, 0.16, 10), trim, Vector3(0, 1.15, 0))
+			var tur := pivot(root, Vector3(0, 1.25, 0))
+			var tp := paint(vehicle_color(tc))
+			bx(tur, Vector3(1.3, 0.75, 1.5), Vector3(0, 0.38, 0), tp)
+			bx(tur, Vector3(1.0, 0.45, 0.6), Vector3(0, 0.45, 0.9), tp)
 			for x in [-0.25, 0.25]:
-				cyl(tur, 0.1, 2.0, Vector3(x, 0.45, 1.9), DARK, Vector3(PI / 2, 0, 0))
+				cy(tur, 0.1, 2.2, Vector3(x, 0.45, 2.0), mat(DARK, 0.5, 0.5), Vector3(PI / 2, 0, 0))
 			d.turret = tur
-			d.muzzle = Vector3(0, 0.45, 2.9)
+			d.muzzle = Vector3(0, 0.45, 3.1)
+			sandbags(root, Vector3(-1.8, 0, 1.8), Vector3(1.8, 0, 1.8))
+		"aa":
+			add(root, cyl_mesh(1.1, 1.5, 0.9, 10), concrete(), Vector3(0, 0.45, 0))
+			add(root, cyl_mesh(1.2, 1.2, 0.14, 10), trim, Vector3(0, 0.95, 0))
+			var tur := pivot(root, Vector3(0, 1.05, 0))
+			var tp := paint(vehicle_color(tc))
+			bx(tur, Vector3(1.2, 0.7, 1.0), Vector3(0, 0.35, 0), tp)
+			for sx in [-1, 1]:
+				var pod := pivot(tur, Vector3(sx * 0.75, 0.55, 0.1))
+				pod.rotation.x = -0.6
+				bx(pod, Vector3(0.35, 0.35, 0.8), Vector3.ZERO, tp)
+				for k in 2:
+					cy(pod, 0.05, 1.6, Vector3(-0.07 + k * 0.14, 0.05, 1.1), mat(DARK, 0.5, 0.5), Vector3(PI / 2, 0, 0), -1.0, 6)
+			cy(tur, 0.35, 0.1, Vector3(0, 0.9, -0.3), steel, Vector3(0.6, 0, 0))
+			d.turret = tur
+			d.muzzle = Vector3(0, 1.5, 1.6)
+		"silo":
+			bx(root, Vector3(w - 0.4, 0.6, dd - 0.4), Vector3(0, 0.3, 0), concrete(CONCRETE.darkened(0.1)))
+			for i in 10:
+				bx(root, Vector3(0.5, 0.06, 0.25), Vector3(-2.6 + i * 0.58, 0.64, 3.45), mat(HAZARD, 0.7))
+			var hatch := mat(DARK.lightened(0.15), 0.5, 0.7)
+			for sx in [-1, 1]:
+				var door := pivot(root, Vector3(sx * 2.0, 0.65, 0))
+				bx(door, Vector3(2.0, 0.25, 4.0), Vector3(-sx * 1.0, 0.0, 0), hatch)
+				d.doors.append(door)
+			var missile := pivot(root, Vector3(0, -6.0, 0))
+			cy(missile, 0.55, 6.5, Vector3(0, 3.25, 0), mat(Color(0.9, 0.9, 0.88), 0.4, 0.3))
+			add(missile, cyl_mesh(0.0, 0.55, 1.4, 12), mat(tc, 0.4, 0.2, 0.3), Vector3(0, 7.2, 0))
+			missile.visible = false
+			d.missile = missile
+			bx(root, Vector3(1.6, 2.2, 1.4), Vector3(-2.8, 1.1, -2.9), wall)
+			for x in [-3.5, 3.5]:
+				cy(root, 0.05, 2.5, Vector3(x, 1.25, 3.5), steel, Vector3.ZERO, -1.0, 4)
+			d.glow = ball(root, 0.22, Vector3(3.5, 2.6, 3.5), Color(1, 0.15, 0.05), 4.0)
 	return d
+
+
+## سقالة تظهر أثناء البناء
+static func scaffold(w: float, dd: float, h: float) -> Node3D:
+	var n := Node3D.new()
+	var m := mat(Color(0.55, 0.5, 0.4), 0.8, 0.4)
+	for x in [-w / 2 + 0.2, w / 2 - 0.2]:
+		for z in [-dd / 2 + 0.2, dd / 2 - 0.2]:
+			add(n, cyl_mesh(0.06, 0.06, h, 4), m, Vector3(x, h / 2, z))
+	for y in [h * 0.33, h * 0.66, h]:
+		for z in [-dd / 2 + 0.2, dd / 2 - 0.2]:
+			add(n, box_mesh(Vector3(w - 0.4, 0.08, 0.08)), m, Vector3(0, y, z))
+		for x in [-w / 2 + 0.2, w / 2 - 0.2]:
+			add(n, box_mesh(Vector3(0.08, 0.08, dd - 0.4)), m, Vector3(x, y, 0))
+	return n
+
+
+## يحوّل نموذجاً إلى حطام محترق
+static func char_model(n: Node) -> void:
+	var m := mat(Color(0.09, 0.08, 0.07), 0.95, 0.1)
+	for c in n.get_children():
+		if c is MeshInstance3D:
+			(c as MeshInstance3D).material_override = m
+		char_model(c)
+
+
+## صخرة منخفضة المضلعات مشوهة بالضجيج
+static func rock_mesh(seed_value: int) -> ArrayMesh:
+	var key := "rock%d" % seed_value
+	if _meshes.has(key):
+		return _meshes[key]
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 9
+	sm.rings = 6
+	var arrays := sm.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 0.9
+	for i in verts.size():
+		var v := verts[i]
+		var k := 1.0 + noise.get_noise_3dv(v * 1.3) * 0.45
+		v *= k
+		if v.y < -0.2:
+			v.y = -0.2 + (v.y + 0.2) * 0.3
+		verts[i] = v
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in idx:
+		st.add_vertex(verts[i])
+	st.generate_normals()
+	var mesh := st.commit()
+	_meshes[key] = mesh
+	return mesh
+
+
+# ------------------------------------------------------------------ نماذج القدرات
+
+static func jet_model(tc: Color) -> Node3D:
+	var j := Node3D.new()
+	var pm := paint(vehicle_color(tc))
+	add(j, cyl_mesh(0.35, 0.55, 7.0, 10), pm, Vector3.ZERO, Vector3(PI / 2, 0, 0))
+	add(j, cyl_mesh(0.0, 0.35, 1.6, 10), pm, Vector3(0, 0, 4.3), Vector3(PI / 2, 0, 0))
+	bx(j, Vector3(7.5, 0.12, 2.2), Vector3(0, 0, -0.6), pm)
+	bx(j, Vector3(2.8, 0.1, 1.0), Vector3(0, 0.1, -3.2), pm)
+	bx(j, Vector3(0.1, 1.5, 1.2), Vector3(0, 0.8, -3.0), pm)
+	bx(j, Vector3(0.6, 0.08, 1.2), Vector3(0, 0.62, -0.5), mat(tc, 0.6, 0.1, 0.6))
+	add(j, sphere_mesh(0.4), mat(GLASS, 0.1, 0.6), Vector3(0, 0.35, 2.4)).scale = Vector3(0.8, 0.6, 1.8)
+	return j
+
+
+static func shells_model() -> Node3D:
+	var n := Node3D.new()
+	var brass := mat(Color(0.8, 0.62, 0.25), 0.35, 0.8)
+	for i in 3:
+		var x := -0.5 + i * 0.5
+		cy(n, 0.18, 1.0, Vector3(x, 0.5, 0), brass)
+		add(n, cyl_mesh(0.0, 0.18, 0.4, 12), mat(DARK.lightened(0.2), 0.5, 0.6), Vector3(x, 1.2, 0))
+	return n
+
+
+static func crate_model() -> Node3D:
+	var n := Node3D.new()
+	bx(n, Vector3(1.4, 1.0, 1.4), Vector3(0, 0.5, 0), tmat("metal_plate", Color(0.5, 0.48, 0.3), 1.0, 0.1))
+	add(n, sphere_mesh(1.8, 12), mat(Color(0.92, 0.92, 0.88), 0.8), Vector3(0, 3.6, 0)).scale = Vector3(1, 0.45, 1)
+	for sx in [-0.6, 0.6]:
+		for sz in [-0.6, 0.6]:
+			cy(n, 0.02, 2.6, Vector3(sx, 2.2, sz), mat(DARK), Vector3(sz * 0.5, 0, -sx * 0.5), -1.0, 4)
+	return n
+
+
+static func missile_model(tc: Color) -> Node3D:
+	var n := Node3D.new()
+	cy(n, 0.55, 6.5, Vector3(0, 3.25, 0), mat(Color(0.9, 0.9, 0.88), 0.4, 0.3))
+	add(n, cyl_mesh(0.0, 0.55, 1.4, 12), mat(tc, 0.4, 0.2, 0.3), Vector3(0, 7.2, 0))
+	for i in 4:
+		bx(n, Vector3(0.06, 1.0, 0.9), Vector3(0, 0.6, 0), mat(DARK.lightened(0.2)), Vector3(0, i * PI / 2, 0)).position = Vector3(cos(i * PI / 2) * 0.6, 0.6, sin(i * PI / 2) * 0.6)
+	return n

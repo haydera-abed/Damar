@@ -1,21 +1,17 @@
 class_name Team
 extends RefCounted
-## حالة كل فريق: المال، الطاقة، طوابير الإنتاج، والإحصاءات.
+## حالة كل فريق: المال، الطاقة، رتبة القائد وقدراته، والإحصاءات.
 
 var id := 0
 var money := Data.START_MONEY
 var power_made := 0
 var power_used := 0
-var counts := {}                 # نوع المبنى -> العدد
-var build_kind := ""             # المبنى قيد التجهيز
-var build_progress := 0.0
-var build_ready := false
-var queues := {"hq": [], "barracks": [], "factory": []}
-var progress := {"hq": 0.0, "barracks": 0.0, "factory": 0.0}
+var counts := {}                 # المباني المكتملة: النوع -> العدد
 var income_mult := 1.0
 var prod_mult := 1.0
+var cmd_points := 0.0            # قيمة ما دمّره الفريق
+var power_ready := {}            # القدرة -> الوقت الذي تصبح فيه جاهزة
 
-# إحصاءات نهاية المباراة
 var harvested := 0.0
 var units_built := 0
 var units_lost := 0
@@ -25,6 +21,8 @@ var buildings_lost := 0
 
 func _init(team_id: int) -> void:
 	id = team_id
+	for k in Data.POWER_ORDER:
+		power_ready[k] = 0.0
 
 
 func low_power() -> bool:
@@ -65,3 +63,15 @@ func building_count() -> int:
 	for k in counts:
 		n += counts[k]
 	return n
+
+
+func rank() -> int:
+	var r := 1
+	for i in range(1, Data.COMMANDER_RANK_PTS.size()):
+		if cmd_points >= Data.COMMANDER_RANK_PTS[i]:
+			r = i
+	return r
+
+
+func power_available(k: String, now: float) -> bool:
+	return rank() >= Data.POWERS[k].rank and now >= power_ready[k]

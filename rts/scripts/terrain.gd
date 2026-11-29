@@ -1,0 +1,219 @@
+class_name Terrain
+extends RefCounted
+## أرض المعركة: تلال، سلاسل صخرية لا تُعبر، طرق ترابية، وخامات حقيقية.
+## يبني الشبكة ثلاثية الأبعاد ويحدد الخلايا المحجوبة في MapGrid.
+
+const STEP := 1.5                 # المسافة بين رؤوس الشبكة (متر)
+const RIDGE_HEIGHT := 11.0
+
+var size: Vector2
+var n: int                        # عدد الرؤوس في كل ضلع
+var heights := PackedFloat32Array()
+var ridge := PackedFloat32Array() # 0..1 كثافة الجبل عند كل رأس
+var roads: Array = []             # [[Vector2 a, Vector2 b], ...] بالمتر
+var keep_zones: Array = []        # [[Vector2 center, radius]] مناطق مسطحة (قواعد، موارد)
+var mask_img: Image
+var mask_tex: ImageTexture
+var mesh_instance: MeshInstance3D
+var material: ShaderMaterial
+
+
+func _init(map_size: Vector2) -> void:
+	size = map_size
+	n = int(size.x / STEP) + 1
+
+
+# ------------------------------------------------------------------ التوليد
+
+func _road_dist(p: Vector2) -> float:
+	var best := INF
+	for r in roads:
+		var a: Vector2 = r[0]
+		var b: Vector2 = r[1]
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
+func _keep_factor(p: Vector2) -> float:
+	# 0 داخل المناطق المحفوظة والطرق (أرض مسطحة)، 1 بعيداً عنها
+	var f := smoothstep(4.0, 14.0, _road_dist(p))
+	for z in keep_zones:
+		var c: Vector2 = z[0]
+		var r: float = z[1]
+		f = minf(f, smoothstep(r, r + 12.0, p.distance_to(c)))
+	return f
+
+
+func generate(seed_value: int) -> void:
+	var hills := FastNoiseLite.new()
+	hills.seed = seed_value
+	hills.frequency = 0.018
+	hills.fractal_octaves = 3
+	var mount := FastNoiseLite.new()
+	mount.seed = seed_value + 11
+	mount.frequency = 0.022
+	mount.fractal_octaves = 4
+	mount.fractal_gain = 0.45
+	var detail := FastNoiseLite.new()
+	detail.seed = seed_value + 23
+	detail.frequency = 0.09
+	heights.resize(n * n)
+	ridge.resize(n * n)
+	for j in n:
+		for i in n:
+			var x := i * STEP
+			var z := j * STEP
+			var p := Vector2(x, z)
+			var keep := _keep_factor(p)
+			# حافة الخريطة: جبال تحيط بالساحة
+			var edge := minf(minf(x, size.x - x), minf(z, size.y - z))
+			var border := 1.0 - smoothstep(4.0, 16.0, edge)
+			var m := smoothstep(0.12, 0.42, mount.get_noise_2d(x, z)) * keep
+			m = maxf(m, border)
+			var h := hills.get_noise_2d(x, z) * 1.6 * (0.35 + 0.65 * keep)
+			h += m * (RIDGE_HEIGHT + detail.get_noise_2d(x, z) * 3.5)
+			heights[j * n + i] = h
+			ridge[j * n + i] = m
+
+
+func height(x: float, z: float) -> float:
+	var fx := clampf(x / STEP, 0.0, n - 1.001)
+	var fz := clampf(z / STEP, 0.0, n - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var tx := fx - i
+	var tz := fz - j
+	var h00 := heights[j * n + i]
+	var h10 := heights[j * n + i + 1]
+	var h01 := heights[(j + 1) * n + i]
+	var h11 := heights[(j + 1) * n + i + 1]
+	return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
+
+
+func normal(x: float, z: float) -> Vector3:
+	var e := 1.0
+	var hx := height(x + e, z) - height(x - e, z)
+	var hz := height(x, z + e) - height(x, z - e)
+	return Vector3(-hx, 2.0 * e, -hz).normalized()
+
+
+func ridge_at(x: float, z: float) -> float:
+	var i := clampi(roundi(x / STEP), 0, n - 1)
+	var j := clampi(roundi(z / STEP), 0, n - 1)
+	return ridge[j * n + i]
+
+
+## يحجب الخلايا الجبلية والشديدة الانحدار
+func mark_blocked(grid: MapGrid) -> void:
+	for cy in grid.h:
+		for cx in grid.w:
+			var c := Vector2i(cx, cy)
+			var w := grid.to_world(c)
+			var r := 0.0
+			for o: Vector2 in [Vector2(-0.8, -0.8), Vector2(0.8, -0.8), Vector2(-0.8, 0.8), Vector2(0.8, 0.8), Vector2.ZERO]:
+				r = maxf(r, ridge_at(w.x + o.x, w.z + o.y))
+			var slope := 1.0 - normal(w.x, w.z).y
+			if r > 0.3 or slope > 0.28:
+				grid.set_block(c, MapGrid.TERRAIN)
+
+
+## تقاطع شعاع الكاميرا مع الأرض
+func raycast(o: Vector3, d: Vector3):
+	if d.y >= -0.0001:
+		return null
+	# نبدأ من مستوى أعلى قمة ممكنة
+	var top := RIDGE_HEIGHT + 6.0
+	var t := maxf(0.0, (o.y - top) / -d.y)
+	var prev := o + d * t
+	for k in 600:
+		t += 1.0
+		var p := o + d * t
+		if p.y <= height(p.x, p.z):
+			var lo := t - 1.0
+			var hi := t
+			for b in 12:
+				var mid := (lo + hi) * 0.5
+				var q := o + d * mid
+				if q.y <= height(q.x, q.z):
+					hi = mid
+				else:
+					lo = mid
+			return o + d * hi
+		prev = p
+	return null
+
+
+# ------------------------------------------------------------------ الرسم
+
+func build_mask() -> void:
+	var res := 256
+	var data := PackedByteArray()
+	data.resize(res * res)
+	var px := size.x / res
+	for y in res:
+		for x in res:
+			var p := Vector2((x + 0.5) * px, (y + 0.5) * px)
+			var d := _road_dist(p)
+			data[y * res + x] = int(clampf(1.0 - smoothstep(2.2, 4.6, d), 0.0, 1.0) * 255.0)
+	mask_img = Image.create_from_data(res, res, false, Image.FORMAT_L8, data)
+	mask_img.generate_mipmaps()
+	mask_tex = ImageTexture.create_from_image(mask_img)
+
+
+func build_mesh(fog_tex: Texture2D) -> MeshInstance3D:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	verts.resize(n * n)
+	norms.resize(n * n)
+	for j in n:
+		for i in n:
+			var x := i * STEP
+			var z := j * STEP
+			verts[j * n + i] = Vector3(x, heights[j * n + i], z)
+			norms[j * n + i] = normal(x, z)
+	for j in n - 1:
+		for i in n - 1:
+			var a := j * n + i
+			var b := a + 1
+			var c := a + n
+			var d := c + 1
+			idx.append_array([a, b, c, b, d, c])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	material = ShaderMaterial.new()
+	material.shader = load("res://shaders/terrain.gdshader")
+	var T := "res://assets/textures/"
+	material.set_shader_parameter("sand_d", load(T + "gravelly_sand/diff.jpg"))
+	material.set_shader_parameter("sand_n", load(T + "gravelly_sand/nor.jpg"))
+	material.set_shader_parameter("dry_d", load(T + "dry_ground_01/diff.jpg"))
+	material.set_shader_parameter("road_d", load(T + "rocky_trail/diff.jpg"))
+	material.set_shader_parameter("road_n", load(T + "rocky_trail/nor.jpg"))
+	material.set_shader_parameter("rock_d", load(T + "rock_boulder_dry/diff.jpg"))
+	material.set_shader_parameter("rock_n", load(T + "rock_boulder_dry/nor.jpg"))
+	material.set_shader_parameter("burn_d", load(T + "burned_ground_01/diff.jpg"))
+	var nt := NoiseTexture2D.new()
+	var noise := FastNoiseLite.new()
+	noise.seed = 5
+	noise.frequency = 0.02
+	noise.fractal_octaves = 3
+	nt.noise = noise
+	nt.seamless = true
+	nt.width = 256
+	nt.height = 256
+	nt.generate_mipmaps = true
+	material.set_shader_parameter("noise_tex", nt)
+	material.set_shader_parameter("mask_tex", mask_tex)
+	material.set_shader_parameter("fog_tex", fog_tex)
+	material.set_shader_parameter("map_size", size)
+	mesh_instance = MeshInstance3D.new()
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	return mesh_instance

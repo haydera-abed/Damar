@@ -2,15 +2,18 @@ class_name InputCtrl
 extends Node
 ## الكاميرا والتحكم: لمس (سحب، قرص للتكبير، نقر، تحديد بالمربع) وفأرة ولوحة مفاتيح.
 
-const PITCH := deg_to_rad(57.0)
-const MIN_DIST := 22.0
-const MAX_DIST := 95.0
+const PITCH := deg_to_rad(50.0)
+const MIN_DIST := 16.0
+const MAX_DIST := 72.0
 const TAP_SLOP := 14.0
 
 var main: Node
 var cam: Camera3D
 var focus := Vector3(40, 0, 150)
-var dist := 52.0
+var dist := 36.0
+var vel := Vector3.ZERO       # عطالة السحب
+var shake_amt := 0.0
+var dragging := false
 
 var touches := {}
 var tap_start := Vector2.ZERO
@@ -42,35 +45,61 @@ func setup(m: Node, c: Camera3D) -> void:
 
 func _apply() -> void:
 	var size: Vector3 = Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL
-	focus.x = clampf(focus.x, 0.0, size.x)
-	focus.z = clampf(focus.z, 0.0, size.z)
+	focus.x = clampf(focus.x, 12.0, size.x - 12.0)
+	focus.z = clampf(focus.z, 14.0, size.z - 6.0)
 	dist = clampf(dist, MIN_DIST, MAX_DIST)
-	cam.position = focus + Vector3(0, sin(PITCH) * dist, cos(PITCH) * dist)
-	cam.look_at(focus, Vector3.UP)
+	if main and main.terrain:
+		focus.y = lerpf(focus.y, maxf(0.0, main.terrain.height(focus.x, focus.z)), 0.1)
+	var sh := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_amt
+	# زاوية أخفض قليلاً عند التقريب لإحساس سينمائي
+	var pitch := PITCH - (1.0 - (dist - MIN_DIST) / (MAX_DIST - MIN_DIST)) * deg_to_rad(8.0)
+	cam.position = focus + Vector3(0, sin(pitch) * dist, cos(pitch) * dist) + sh
+	cam.look_at(focus + sh, Vector3.UP)
+
+
+func shake(amount: float, at: Vector3) -> void:
+	if Vector2(at.x - focus.x, at.z - focus.z).length() < dist * 1.5:
+		shake_amt = maxf(shake_amt, amount)
 
 
 func center_on(p: Vector3) -> void:
-	focus = Vector3(p.x, 0, p.z)
+	focus = Vector3(p.x, focus.y, p.z)
+	vel = Vector3.ZERO
 	_apply()
 
 
+## نقطة الأرض تحت الشاشة (مع التلال)
 func screen_to_ground(sp: Vector2):
+	var o := cam.project_ray_origin(sp)
+	var n := cam.project_ray_normal(sp)
+	if main and main.terrain:
+		var hit = main.terrain.raycast(o, n)
+		if hit != null:
+			return hit
+	return _plane_point(sp, 0.0)
+
+
+func _plane_point(sp: Vector2, y: float):
 	var o := cam.project_ray_origin(sp)
 	var n := cam.project_ray_normal(sp)
 	if absf(n.y) < 0.0001:
 		return null
-	var t := -o.y / n.y
+	var t := (y - o.y) / n.y
 	if t < 0.0:
 		return null
 	return o + n * t
 
 
 func _pan_screen(prev: Vector2, cur: Vector2) -> void:
-	var a = screen_to_ground(prev)
-	var b = screen_to_ground(cur)
+	var a = _plane_point(prev, focus.y)
+	var b = _plane_point(cur, focus.y)
 	if a == null or b == null:
 		return
-	focus += a - b
+	var mv: Vector3 = a - b
+	mv.y = 0.0
+	focus += mv
+	var dt := maxf(get_process_delta_time(), 0.008)
+	vel = vel.lerp(mv / dt, 0.5)
 	_apply()
 
 
@@ -87,8 +116,13 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
 		v.y += 1
 	if v != Vector2.ZERO:
+		vel = Vector3.ZERO
 		focus += Vector3(v.x, 0, v.y) * dist * 1.1 * delta
-		_apply()
+	elif not dragging and vel.length() > 0.2:
+		focus += vel * delta
+		vel *= exp(-5.0 * delta)
+	shake_amt = move_toward(shake_amt, 0.0, delta * 1.5)
+	_apply()
 
 
 func _tap(pos: Vector2) -> void:
@@ -117,6 +151,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				ignored[st.index] = true
 				return
 			touches[st.index] = st.position
+			dragging = true
+			vel = Vector3.ZERO
 			if touches.size() == 1:
 				tap_start = st.position
 				tap_moved = false
@@ -143,6 +179,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			touches.erase(st.index)
 			if touches.is_empty():
 				box_active = false
+				dragging = false
+			else:
+				vel = Vector3.ZERO
 		return
 	if ev is InputEventScreenDrag:
 		var sd := ev as InputEventScreenDrag
@@ -190,6 +229,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 					main.on_command(mb.position)
 			MOUSE_BUTTON_MIDDLE:
 				mouse_mid = mb.pressed
+				dragging = mb.pressed
 			MOUSE_BUTTON_WHEEL_UP:
 				if mb.pressed:
 					dist *= 0.9

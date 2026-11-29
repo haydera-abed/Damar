@@ -1,8 +1,8 @@
 class_name Unit
 extends Entity
-## وحدة متحركة: مشاة، مركبات، حاصدات. آلة حالات بسيطة.
+## وحدة متحركة: مشاة، مركبات، مروحيات، جرافات، شاحنات إمداد. آلة حالات بسيطة.
 
-enum { IDLE, MOVE, ATTACK, GATHER_GO, GATHER, RETURN }
+enum { IDLE, MOVE, ATTACK, GATHER_GO, GATHER, RETURN, BUILD }
 
 var state := IDLE
 var speed := 4.0
@@ -23,14 +23,20 @@ var heading := 0.0
 var moving := false
 var anim_t := 0.0
 var is_vehicle := false
+var air := false
+var alt := 0.0
 var stuck_t := 0.0
 var progress_ref := Vector3.ZERO
 var progress_t := 0.0
-# الحاصدة
+var recoil := 0.0
+var dust: CPUParticles3D
+# شاحنة الإمداد
 var cargo := 0.0
 var ore_cell := Vector2i(-1, -1)
 var gather_t := 0.0
 var dock = null
+# الجرافة
+var site = null
 
 
 func setup(m: Node, t: int, k: String) -> void:
@@ -44,27 +50,43 @@ func setup(m: Node, t: int, k: String) -> void:
 	sight = data.sight
 	radius = data.radius
 	speed = data.speed
-	is_vehicle = armor == Data.ARMOR_HEAVY
+	air = data.get("air", false)
+	is_vehicle = armor == Data.ARMOR_HEAVY or air
 	if data.weapon != "":
 		weapon = Data.WEAPONS[data.weapon]
 	model = Models.unit_model(k, Data.TEAM_COLORS[t])
 	body = model.root
 	add_child(body)
 	turret = model.turret
-	bar_height = model.height + 0.5
+	bar_height = model.height + 0.6
 	ring = Models.ring(radius + 0.3)
 	ring.visible = false
 	add_child(ring)
 	heading = randf() * TAU
 	body.rotation.y = heading
+	if is_vehicle and not air:
+		dust = main.fx.make_dust()
+		add_child(dust)
 
 
 func is_harvester() -> bool:
 	return kind == "harvester"
 
 
+func is_dozer() -> bool:
+	return kind == "dozer"
+
+
 func can_attack() -> bool:
 	return not weapon.is_empty()
+
+
+func can_hit(e) -> bool:
+	return can_attack() and e.hittable_by(weapon)
+
+
+func aim_point() -> Vector3:
+	return position + Vector3(0, 1.4 if air else (1.0 if is_vehicle else 0.9), 0)
 
 
 # ------------------------------------------------------------------ الأوامر
@@ -74,12 +96,13 @@ func cmd_move(p: Vector3, amove := false) -> void:
 	attack_move = amove
 	target = null
 	forced_target = false
+	site = null
 	_set_path(p)
 	state = MOVE
 
 
 func cmd_attack(e: Entity) -> void:
-	if not can_attack():
+	if not can_hit(e):
 		return
 	target = e
 	forced_target = true
@@ -97,10 +120,19 @@ func cmd_gather(c: Vector2i) -> void:
 	_set_path(main.grid.to_world(c))
 
 
+func cmd_build(b) -> void:
+	if not is_dozer():
+		return
+	site = b
+	state = BUILD
+	_set_path(b.approach_point(position))
+
+
 func cmd_stop() -> void:
 	state = IDLE
 	path = PackedVector3Array()
 	target = null
+	site = null
 
 
 func auto_gather() -> void:
@@ -110,7 +142,10 @@ func auto_gather() -> void:
 
 
 func _set_path(p: Vector3) -> void:
-	path = main.grid.find_path(position, p)
+	if air:
+		path = PackedVector3Array([Vector3(p.x, 0, p.z)])
+	else:
+		path = main.grid.find_path(position, p)
 	path_i = 0
 	stuck_t = 0.0
 	progress_ref = position
@@ -122,6 +157,8 @@ func _set_path(p: Vector3) -> void:
 func tick(delta: float) -> void:
 	if cooldown > 0.0:
 		cooldown -= delta
+	if rank >= 3 and hp < max_hp:
+		hp = minf(max_hp, hp + max_hp * 0.01 * delta)
 	moving = false
 	match state:
 		IDLE:
@@ -140,7 +177,28 @@ func tick(delta: float) -> void:
 			_gather(delta)
 		RETURN:
 			_return(delta)
+		BUILD:
+			_build(delta)
+	_place_on_ground(delta)
 	_animate(delta)
+
+
+func _place_on_ground(delta: float) -> void:
+	var g: float = main.ground_y(position.x, position.z)
+	if air:
+		alt = lerpf(alt, Data.AIR_HEIGHT + sin(main.time * 1.3 + get_instance_id()) * 0.3, minf(1.0, delta * 2.0))
+		position.y = g + alt
+		var tilt := -0.18 if moving else 0.0
+		body.rotation = Vector3(lerpf(body.rotation.x, -tilt, delta * 3.0), heading, 0)
+		return
+	position.y = g
+	if is_vehicle:
+		var nrm: Vector3 = main.terrain.normal(position.x, position.z)
+		var q := Quaternion(Vector3.UP, nrm)
+		body.basis = Basis(q) * Basis(Vector3.UP, heading)
+		body.position.z = -recoil
+	else:
+		body.rotation.y = heading
 
 
 func _scan(delta: float, r: float) -> bool:
@@ -148,7 +206,7 @@ func _scan(delta: float, r: float) -> bool:
 	if scan_t > 0.0:
 		return false
 	scan_t = 0.3 + randf() * 0.2
-	var e = main.find_enemy(position, team, r)
+	var e = main.find_enemy(position, team, r, weapon)
 	if e:
 		target = e
 		forced_target = false
@@ -192,7 +250,6 @@ func _attack(delta: float) -> void:
 			_fire()
 
 
-## يدير البرج (أو الجسم) نحو الهدف؛ يعيد true إن كان مصوّباً.
 func _aim(delta: float, p: Vector3, rotate_body: bool) -> bool:
 	var to := p - position
 	var want := atan2(to.x, to.z)
@@ -201,8 +258,7 @@ func _aim(delta: float, p: Vector3, rotate_body: bool) -> bool:
 		turret.rotation.y = lerp_angle(turret.rotation.y, local, minf(1.0, delta * 7.0))
 		return absf(wrapf(turret.rotation.y - local, -PI, PI)) < 0.2
 	if rotate_body:
-		heading = lerp_angle(heading, want, minf(1.0, delta * 9.0))
-		body.rotation.y = heading
+		heading = lerp_angle(heading, want, minf(1.0, delta * (4.0 if is_vehicle else 9.0)))
 	return absf(wrapf(heading - want, -PI, PI)) < 0.3
 
 
@@ -210,11 +266,13 @@ func _fire() -> void:
 	cooldown = weapon.cooldown * randf_range(0.92, 1.08)
 	var src: Node3D = turret if turret else body
 	var muzzle: Vector3 = src.global_transform * (model.muzzle as Vector3)
-	if not turret:
-		muzzle = body.global_transform * (model.muzzle as Vector3)
-	var aim_pt: Vector3 = target.position + Vector3(0, 0.9 if not target.is_building() else 1.5, 0)
-	var dmg: float = weapon.damage * weapon.mult[target.armor]
-	main.fx.shot(muzzle, aim_pt, weapon.fx, target, dmg, self)
+	var dmg: float = weapon.damage * weapon.mult[target.armor] * damage_mult()
+	main.fx.shot(muzzle, target.aim_point(), weapon.fx, target, dmg, self)
+	if kind == "tank":
+		recoil = 0.25
+	if air:
+		# المروحية تطلق من الجناحين بالتناوب
+		model.muzzle = Vector3(-(model.muzzle as Vector3).x, (model.muzzle as Vector3).y, (model.muzzle as Vector3).z)
 
 
 func _follow(delta: float) -> bool:
@@ -229,10 +287,9 @@ func _follow(delta: float) -> bool:
 	if d <= maxf(step, 0.25) or (not last and d < 1.2):
 		path_i += 1
 		return path_i >= path.size()
-	# كشف التعلق: إن لم نتقدم، نصل إن كنا قريبين أو نعيد حساب المسار
 	progress_t += delta
-	if progress_t > 1.2:
-		var moved := position.distance_to(progress_ref)
+	if progress_t > 1.2 and not air:
+		var moved := Vector2(position.x - progress_ref.x, position.z - progress_ref.z).length()
 		if moved < speed * 0.25:
 			if last and d < 4.0:
 				path_i = path.size()
@@ -249,18 +306,20 @@ func _follow(delta: float) -> bool:
 
 func _step(dir: Vector3, step: float, delta: float) -> void:
 	var want := atan2(dir.x, dir.z)
-	var turn := 6.0 if is_vehicle else 12.0
+	var turn := 3.5 if air else (5.0 if is_vehicle else 12.0)
 	heading = lerp_angle(heading, want, minf(1.0, delta * turn))
-	body.rotation.y = heading
-	if is_vehicle:
-		# المركبة تبطئ عند الدوران الحاد
+	if is_vehicle and not air:
 		var facing := Vector3(sin(heading), 0, cos(heading))
 		step *= clampf(facing.dot(dir), 0.15, 1.0)
-	position = main.resolve_move(position, position + dir * step)
+	if air:
+		position = main.clamp_to_map(position + dir * step)
+	else:
+		position = main.resolve_move(position, position + dir * step)
 	moving = true
 
 
 func _animate(delta: float) -> void:
+	recoil = move_toward(recoil, 0.0, delta * 1.2)
 	if model.legs.size() > 0:
 		if moving:
 			anim_t += delta * 11.0
@@ -271,17 +330,41 @@ func _animate(delta: float) -> void:
 			model.legs[0].rotation.x = lerpf(model.legs[0].rotation.x, 0.0, delta * 8.0)
 			model.legs[1].rotation.x = lerpf(model.legs[1].rotation.x, 0.0, delta * 8.0)
 			body.position.y = 0.0
+	if model.rotor:
+		model.rotor.rotate_y(delta * 28.0)
+		model.tail_rotor.rotate_x(delta * 40.0)
 	if model.load:
 		model.load.visible = cargo > 1.0
-		model.load.scale.y = clampf(cargo / Data.HARVEST_CAP, 0.15, 1.0)
+		model.load.scale.y = clampf(cargo / Data.HARVEST_CAP, 0.2, 1.0)
+	if model.blade:
+		model.blade.position.y = 0.55 + (sin(main.time * 6.0) * 0.12 if state == BUILD and path_i >= path.size() else 0.0)
+	if dust:
+		dust.emitting = moving and visible
 
 
 func _on_damaged(attacker) -> void:
-	if state == IDLE and can_attack() and Entity.valid(attacker) and attacker.team != team:
+	if state == IDLE and can_attack() and Entity.valid(attacker) and attacker.team != team and can_hit(attacker):
 		target = attacker
 		forced_target = false
 		state = ATTACK
 		repath_t = 0.0
+
+
+# ------------------------------------------------------------------ البناء
+
+func _build(delta: float) -> void:
+	if not Entity.valid(site) or site.complete:
+		site = null
+		state = IDLE
+		return
+	if site.edge_distance(position) > 2.8:
+		if _follow(delta):
+			_set_path(site.approach_point(position))
+		return
+	path_i = path.size()
+	var to: Vector3 = site.position - position
+	heading = lerp_angle(heading, atan2(to.x, to.z), minf(1.0, delta * 5.0))
+	site.add_progress(delta * main.build_speed(team))
 
 
 # ------------------------------------------------------------------ الحصاد
@@ -297,12 +380,12 @@ func _gather_go(delta: float) -> void:
 			return
 		_set_path(main.grid.to_world(ore_cell))
 	var cp: Vector3 = main.grid.to_world(ore_cell)
-	if position.distance_to(cp) < 1.8:
+	if Vector2(position.x - cp.x, position.z - cp.z).length() < 1.8:
 		state = GATHER
 		gather_t = 0.0
 		return
 	if _follow(delta):
-		if position.distance_to(cp) < 4.0:
+		if Vector2(position.x - cp.x, position.z - cp.z).length() < 4.0:
 			state = GATHER
 			gather_t = 0.0
 		else:
@@ -311,7 +394,6 @@ func _gather_go(delta: float) -> void:
 
 func _gather(delta: float) -> void:
 	gather_t += delta
-	body.position.y = absf(sin(main.time * 8.0)) * 0.05
 	if gather_t < 0.5:
 		return
 	gather_t = 0.0
@@ -349,7 +431,7 @@ func _return(delta: float) -> void:
 	if not Entity.valid(dock):
 		_begin_return()
 		return
-	if dock.edge_distance(position) < 2.6:
+	if dock.edge_distance(position) < 2.8:
 		main.deposit(team, cargo)
 		cargo = 0.0
 		state = GATHER_GO

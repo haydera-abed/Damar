@@ -1,10 +1,9 @@
 class_name Building
 extends Entity
-## مبنى ثابت: يشغل خلايا على الشبكة، قد ينتج وحدات أو يدافع بسلاح.
+## مبنى: يُشيَّد على مراحل بالجرافة، ثم ينتج وحدات أو يدافع أو يشحن الصاروخ الاستراتيجي.
 
 var size := Vector2i(2, 2)
 var origin := Vector2i.ZERO
-var rise := 0.0
 var model: Dictionary
 var turret: Node3D
 var weapon: Dictionary = {}
@@ -12,10 +11,18 @@ var cooldown := 0.0
 var target = null
 var scan_t := 0.0
 var rally := Vector3.ZERO
-var seen := false   # هل رآه اللاعب (لضباب الحرب)
+var seen := false
+var complete := false
+var progress := 0.0
+var scaffold: Node3D
+var queue: Array = []
+var qprog := 0.0
+var charge := 0.0            # الصاروخ الاستراتيجي
+var fire_fx: Node3D
+var flash_t := 0.0
 
 
-func setup(m: Node, t: int, k: String, o: Vector2i) -> void:
+func setup(m: Node, t: int, k: String, o: Vector2i, base_y: float) -> void:
 	main = m
 	team = t
 	kind = k
@@ -23,26 +30,38 @@ func setup(m: Node, t: int, k: String, o: Vector2i) -> void:
 	origin = o
 	size = data.size
 	max_hp = data.hp
-	hp = max_hp
+	hp = max_hp * 0.1
 	armor = Data.ARMOR_BUILDING
 	sight = data.sight
 	radius = maxf(size.x, size.y) * Data.CELL * 0.5
 	if data.has("weapon"):
 		weapon = Data.WEAPONS[data.weapon]
-	position = Vector3((o.x + size.x * 0.5) * Data.CELL, 0, (o.y + size.y * 0.5) * Data.CELL)
+	position = Vector3((o.x + size.x * 0.5) * Data.CELL, base_y, (o.y + size.y * 0.5) * Data.CELL)
 	rally = dock_point() + Vector3(randf_range(-2, 2), 0, 3.0)
 	model = Models.building_model(k, size, Data.TEAM_COLORS[t])
 	add_child(model.root)
 	turret = model.turret
-	bar_height = data.height + 1.0
+	bar_height = data.height + 1.2
 	ring = Models.rect_ring(size.x * Data.CELL + 0.4, size.y * Data.CELL + 0.4)
 	ring.visible = false
 	add_child(ring)
-	model.root.scale.y = 0.02
+	scaffold = Models.scaffold(size.x * Data.CELL, size.y * Data.CELL, data.height)
+	add_child(scaffold)
+	_apply_progress()
+
+
+func finish_instantly() -> void:
+	progress = 1.0
+	hp = max_hp
+	_complete()
 
 
 func is_building() -> bool:
 	return true
+
+
+func is_producer() -> bool:
+	return Data.PRODUCES.has(kind)
 
 
 func rect() -> Rect2:
@@ -57,43 +76,80 @@ func edge_distance(p: Vector3) -> float:
 
 
 func approach_point(p: Vector3) -> Vector3:
-	var r := rect().grow(1.2)
+	var r := rect().grow(1.4)
 	return Vector3(clampf(p.x, r.position.x, r.end.x), 0, clampf(p.z, r.position.y, r.end.y))
 
 
-func contains(p: Vector3) -> bool:
-	return rect().has_point(Vector2(p.x, p.z))
+func aim_point() -> Vector3:
+	return position + Vector3(0, minf(2.0, data.height * 0.5), 0)
 
 
-## نقطة خروج الوحدات وتفريغ الحاصدات (أمام المبنى)
 func dock_point() -> Vector3:
-	return position + Vector3(0, 0, size.y * Data.CELL * 0.5 + 1.6)
+	return position + Vector3(0, 0, size.y * Data.CELL * 0.5 + 1.8)
 
 
-func is_producer() -> bool:
-	return kind in ["hq", "barracks", "factory"]
+# ------------------------------------------------------------------ التشييد
+
+func add_progress(amount: float) -> void:
+	if complete:
+		return
+	var step: float = amount / maxf(data.time, 0.1)
+	progress = minf(1.0, progress + step)
+	hp = minf(max_hp, hp + max_hp * step * 0.9)
+	_apply_progress()
+	if progress >= 1.0:
+		_complete()
+
+
+func _apply_progress() -> void:
+	model.root.scale.y = maxf(0.03, progress)
+	model.root.position.y = 0.0
+
+
+func _complete() -> void:
+	complete = true
+	model.root.scale.y = 1.0
+	if scaffold:
+		scaffold.queue_free()
+		scaffold = null
+	main.on_building_complete(self)
+
+
+# ------------------------------------------------------------------ الإنتاج
+
+func can_produce(k: String) -> bool:
+	return complete and is_producer() and k in Data.PRODUCES[kind]
 
 
 func tick(delta: float) -> void:
-	if rise < 1.0:
-		rise = minf(1.0, rise + delta / 1.3)
-		model.root.scale.y = maxf(0.02, ease(rise, 0.5))
+	if not complete:
+		return
+	var t: Team = main.teams[team]
+	var low := t.low_power()
 	if model.spinner:
-		model.spinner.rotate_y(delta * 1.1)
+		model.spinner.rotate_y(delta * (0.3 if low else 1.1))
 	if model.glow:
-		var low: bool = main.teams[team].low_power()
 		model.glow.visible = not low or fmod(main.time, 1.0) < 0.5
-	if weapon.is_empty() or rise < 1.0:
+	_update_fire()
+	if not queue.is_empty():
+		qprog += delta * main.build_speed(team) / Data.UNITS[queue[0]].time
+		if qprog >= 1.0:
+			var k: String = queue.pop_front()
+			qprog = 0.0
+			main.on_unit_produced(self, k)
+	if kind == "silo":
+		_tick_silo(delta, low)
+	if weapon.is_empty():
 		return
 	if cooldown > 0.0:
-		cooldown -= delta * (0.5 if main.teams[team].low_power() else 1.0)
+		cooldown -= delta * (0.5 if low else 1.0)
 	scan_t -= delta
 	var rng: float = weapon.range
 	if not Entity.valid(target) or target.edge_distance(position) > rng:
 		target = null
 		if scan_t <= 0.0:
 			scan_t = 0.35
-			target = main.find_enemy(position, team, rng)
+			target = main.find_enemy(position, team, rng, weapon)
 	if target == null:
 		turret.rotation.y += delta * 0.3
 		return
@@ -103,5 +159,40 @@ func tick(delta: float) -> void:
 	if cooldown <= 0.0 and absf(wrapf(turret.rotation.y - want, -PI, PI)) < 0.15:
 		cooldown = weapon.cooldown
 		var muzzle: Vector3 = turret.global_transform * (model.muzzle as Vector3)
-		var dmg: float = weapon.damage * weapon.mult[target.armor]
-		main.fx.shot(muzzle, target.position + Vector3(0, 1.0, 0), weapon.fx, target, dmg, self)
+		var dmg: float = weapon.damage * weapon.mult[target.armor] * damage_mult()
+		main.fx.shot(muzzle, target.aim_point(), weapon.fx, target, dmg, self)
+
+
+func _update_fire() -> void:
+	var burning := hp < max_hp * 0.5
+	if burning and fire_fx == null:
+		fire_fx = main.fx.make_fire(maxf(size.x, size.y) * 0.5)
+		fire_fx.position = Vector3(randf_range(-1, 1), data.height * 0.8, randf_range(-1, 1))
+		add_child(fire_fx)
+	elif not burning and fire_fx:
+		fire_fx.queue_free()
+		fire_fx = null
+
+
+func _tick_silo(delta: float, low: bool) -> void:
+	var full: float = data.charge
+	if charge < full:
+		charge = minf(full, charge + delta * (0.5 if low else 1.0))
+	var open := charge >= full
+	for i in model.doors.size():
+		var door: Node3D = model.doors[i]
+		var want := (1.0 if i == 0 else -1.0) * (1.3 if open else 0.0)
+		door.rotation.z = lerpf(door.rotation.z, want, delta * 1.5)
+	var mis: Node3D = model.missile
+	mis.visible = open
+	mis.position.y = lerpf(mis.position.y, -1.5 if open else -6.0, delta * 1.0)
+
+
+func silo_ready() -> bool:
+	return kind == "silo" and complete and charge >= data.charge
+
+
+func fire_silo() -> void:
+	charge = 0.0
+	model.missile.visible = false
+	model.missile.position.y = -6.0

@@ -1,29 +1,33 @@
 class_name AI
 extends RefCounted
-## خصم آلي: يبني قاعدته، يحصد الموارد، ينتج جيشاً ويهاجم بموجات تكبر تدريجياً.
+## خصم آلي: يبني بالجرافات، يحصد، ينتج جيشاً برياً وجوياً، يستخدم قدرات القائد
+## والصاروخ الاستراتيجي، ويهاجم بموجات تكبر تدريجياً.
 
 var main: Node
 var team: int
 var t: Team
+var difficulty := 1
 var think_t := 2.0
 var think_every := 1.0
 var wave_size := 6
 var wave_max := 18
-var build_list := ["power", "refinery", "barracks", "power", "factory", "turret", "power",
-	"refinery", "turret", "barracks", "factory", "power", "turret", "power", "turret"]
+var build_list := ["power", "refinery", "barracks", "power", "factory", "turret", "aa", "power",
+	"refinery", "airfield", "turret", "power", "barracks", "factory", "aa", "power", "silo", "turret", "power", "turret"]
 var waves_sent := 0
 
 
-func _init(m: Node, team_id: int, difficulty: int) -> void:
+func _init(m: Node, team_id: int, diff: int) -> void:
 	main = m
 	team = team_id
+	difficulty = diff
 	t = main.teams[team_id]
-	match difficulty:
+	match diff:
 		0:
 			wave_size = 8
 			t.income_mult = 0.75
 			t.prod_mult = 0.8
 			think_every = 1.6
+			build_list.erase("silo")
 		1:
 			wave_size = 6
 		2:
@@ -43,6 +47,7 @@ func tick(delta: float) -> void:
 	_build()
 	_produce()
 	_army()
+	_powers()
 
 
 func _hq() -> Building:
@@ -50,52 +55,76 @@ func _hq() -> Building:
 		if b.team == team and b.alive and b.kind == "hq":
 			return b
 	for b in main.buildings:
-		if b.team == team and b.alive:
+		if b.team == team and b.alive and b.complete:
 			return b
 	return null
 
 
 func _enemy_base() -> Vector3:
-	var best := Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL * 0.5
 	for b in main.buildings:
 		if b.team != team and b.alive and b.kind == "hq":
 			return b.position
 	for b in main.buildings:
 		if b.team != team and b.alive:
 			return b.position
-	return best
+	return Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL * 0.5
 
 
 # ------------------------------------------------------------------ البناء
 
 func _next_building() -> String:
-	if t.power_made - t.power_used < 10 and t.count("power") < 8 and t.building_count() > 1:
+	if t.power_made - t.power_used < 10 and t.count("power") < 9 and t.building_count() > 1:
 		return "power"
 	var tally := {}
 	for k in build_list:
 		tally[k] = tally.get(k, 0) + 1
-		if t.count(k) < tally[k]:
+		if _count_incl_sites(k) < tally[k]:
 			return k
-	if t.money > 2500.0 and t.count("turret") < 7:
+	if t.money > 3000.0 and _count_incl_sites("turret") < 8:
 		return "turret"
 	return ""
 
 
+func _count_incl_sites(k: String) -> int:
+	var n := 0
+	for b in main.buildings:
+		if b.team == team and b.kind == k:
+			n += 1
+	return n
+
+
+func _dozers() -> Array:
+	var out: Array = []
+	for u in main.units:
+		if u.team == team and u.is_dozer():
+			out.append(u)
+	return out
+
+
 func _build() -> void:
-	if t.build_ready:
-		var spot: Vector2i = _find_spot(t.build_kind)
-		if spot.x >= 0:
-			main.place_building(team, t.build_kind, spot)
-		else:
-			main.cancel_build(team)
-		return
-	if t.build_kind != "":
+	var dozers := _dozers()
+	# مواقع غير مكتملة بلا جرافة: أرسل جرافة خاملة
+	for b in main.buildings:
+		if b.team == team and not b.complete:
+			var busy := false
+			for d in dozers:
+				if d.site == b:
+					busy = true
+			if not busy:
+				for d in dozers:
+					if d.state == Unit.IDLE:
+						d.cmd_build(b)
+						busy = true
+						break
+	var idle: Array = dozers.filter(func(d) -> bool: return d.state == Unit.IDLE)
+	if idle.is_empty():
 		return
 	var k := _next_building()
-	if k == "" or not main.can_build(team, k):
+	if k == "" or not main.can_build(team, k) or t.money < Data.BUILDINGS[k].cost:
 		return
-	if t.money >= Data.BUILDINGS[k].cost:
-		main.start_build(team, k)
+	var spot := _find_spot(k)
+	if spot.x >= 0:
+		main.order_build(team, k, spot, [idle[0]])
 
 
 func _find_spot(kind: String) -> Vector2i:
@@ -107,16 +136,14 @@ func _find_spot(kind: String) -> Vector2i:
 	var center := g.to_cell(hq.position)
 	var to_enemy := (_enemy_base() - hq.position)
 	var ang0 := atan2(to_enemy.z, to_enemy.x)
-	var r_min := 4
-	if kind == "turret":
-		r_min = 7
-	for r in range(r_min, 22):
+	var defensive: bool = kind == "turret" or kind == "aa"
+	var r_min := 7 if defensive else 4
+	for r in range(r_min, 24):
 		var steps := 10 + r * 2
 		for s in steps:
-			# نبدأ باتجاه العدو للأبراج، وبعكسه لبقية المباني
 			var off := (float(s) / steps) * TAU
-			var a := ang0 + (off if kind == "turret" else PI + off)
-			if kind == "turret" and s > steps / 3:
+			var a := ang0 + (off * 0.5 - PI * 0.25 if defensive else PI + off)
+			if defensive and s > steps / 2:
 				break
 			var c := center + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r)) - size / 2
 			if main.can_place(team, kind, c, 1):
@@ -130,33 +157,50 @@ func _produce() -> void:
 	var harvesters := 0
 	var enemy_vehicles := 0
 	var enemy_inf := 0
+	var enemy_air := 0
 	for u in main.units:
-		if u.team == team and u.kind == "harvester":
-			harvesters += 1
-		elif u.team != team:
-			if u.is_vehicle:
-				enemy_vehicles += 1
-			else:
-				enemy_inf += 1
-	var reserve := 0.0
-	var nb := _next_building()
-	if t.build_kind == "" and nb != "" and main.can_build(team, nb):
-		reserve = minf(Data.BUILDINGS[nb].cost * 0.6, 900.0)
+		if u.team == team:
+			if u.kind == "harvester":
+				harvesters += 1
+		elif u.air:
+			enemy_air += 1
+		elif u.is_vehicle:
+			enemy_vehicles += 1
+		else:
+			enemy_inf += 1
+	var dozers := _dozers().size()
+	var hq_q := 0
+	for b in main.buildings:
+		if b.team == team and b.kind == "hq":
+			hq_q += b.queue.size()
+	var want_dozers := 1 if difficulty == 0 else 2
+	if dozers < want_dozers and hq_q == 0 and t.money >= Data.UNITS.dozer.cost:
+		main.queue_unit(team, "dozer")
+		return
 	var want_h := mini(1 + t.count("refinery") * 2, 5)
-	if harvesters < want_h and t.queues.hq.is_empty() and main.can_queue(team, "harvester"):
+	if harvesters < want_h and hq_q == 0 and main.can_queue(team, "harvester"):
 		if t.money >= Data.UNITS.harvester.cost:
 			main.queue_unit(team, "harvester")
 		return
-	if t.count("barracks") > 0 and t.queues.barracks.size() < 2:
-		var k := "rifle"
-		if enemy_vehicles > 0 and (randf() < 0.5 or enemy_vehicles > enemy_inf):
-			k = "rocket"
-		if t.money - reserve >= Data.UNITS[k].cost:
-			main.queue_unit(team, k)
-	if t.count("factory") > 0 and t.queues.factory.size() < 2:
-		var k := "tank" if randf() < 0.72 else "jeep"
-		if t.money - reserve >= Data.UNITS[k].cost:
-			main.queue_unit(team, k)
+	var reserve := 0.0
+	var nb := _next_building()
+	if nb != "" and main.can_build(team, nb):
+		reserve = minf(Data.BUILDINGS[nb].cost * 0.4, 700.0)
+	for b in main.buildings:
+		if b.team != team or not b.complete or b.queue.size() >= 2:
+			continue
+		var k := ""
+		match b.kind:
+			"barracks":
+				k = "rocket" if (enemy_vehicles + enemy_air > 0 and (randf() < 0.5 or enemy_vehicles + enemy_air > enemy_inf)) else "rifle"
+			"factory":
+				k = "tank" if randf() < 0.72 else "jeep"
+				if enemy_air > 2 and randf() < 0.5:
+					k = "jeep"
+			"airfield":
+				k = "heli"
+		if k != "" and t.money - reserve >= Data.UNITS[k].cost:
+			main.queue_unit(team, k, b)
 
 
 # ------------------------------------------------------------------ الجيش
@@ -169,13 +213,11 @@ func _army() -> void:
 	for u in main.units:
 		if u.team == team and u.alive and u.can_attack():
 			army.append(u)
-	# نقطة تجمع أمام القاعدة نحو العدو
 	var dir := (_enemy_base() - hq.position).normalized()
 	var gather := hq.position + dir * 16.0
 	for b in main.buildings:
-		if b.team == team and b.is_producer():
+		if b.team == team and b.is_producer() and b.kind != "hq":
 			b.rally = gather + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
-	# الدفاع: من يهاجم مبانينا أو حاصداتنا؟
 	var threat = null
 	for list: Array in [main.buildings, main.units]:
 		for e in list:
@@ -187,7 +229,7 @@ func _army() -> void:
 			break
 	if threat:
 		for u in army:
-			if u.position.distance_to(threat.position) < 60.0 and (u.state == Unit.IDLE or u.state == Unit.MOVE):
+			if u.position.distance_to(threat.position) < 60.0 and (u.state == Unit.IDLE or u.state == Unit.MOVE) and u.can_hit(threat):
 				u.cmd_attack(threat)
 		return
 	var idle_home: Array = []
@@ -197,7 +239,6 @@ func _army() -> void:
 		if u.position.distance_to(hq.position) < 40.0:
 			idle_home.append(u)
 		else:
-			# وحدات في أرض العدو أنهت هدفها: الهدف التالي
 			var nt = _nearest_enemy_building(u.position)
 			if nt:
 				u.cmd_move(nt.position, true)
@@ -223,3 +264,47 @@ func _nearest_enemy_building(p: Vector3):
 				bd = d
 				best = b
 	return best
+
+
+# ------------------------------------------------------------------ القدرات
+
+## أفضل هدف: أكبر تجمع للعدو (قيمة الوحدات والمباني خلال 10م)
+func _best_cluster():
+	var best = null
+	var best_v := 0.0
+	var cand: Array = []
+	for list: Array in [main.units, main.buildings]:
+		for e in list:
+			if e.team != team and e.alive:
+				cand.append(e)
+	for e in cand:
+		var v := 0.0
+		for o in cand:
+			if o.position.distance_to(e.position) < 10.0:
+				v += o.cost() + (300.0 if o.is_building() else 0.0)
+		if v > best_v:
+			best_v = v
+			best = e
+	return best
+
+
+func _powers() -> void:
+	if t.power_available("supply", main.time) and t.money < 2000.0:
+		main.use_power(team, "supply", Vector3.ZERO)
+	for k in ["airstrike", "artillery"]:
+		if t.power_available(k, main.time) and randf() < 0.15:
+			var tgt = _best_cluster()
+			if tgt:
+				main.use_power(team, k, tgt.position)
+				break
+	for b in main.buildings:
+		if b.team == team and b.kind == "silo" and b.silo_ready():
+			var tgt = null
+			for e in main.buildings:
+				if e.team != team and e.alive and (e.kind == "hq" or e.kind == "factory"):
+					tgt = e
+					break
+			if tgt == null:
+				tgt = _best_cluster()
+			if tgt:
+				main.launch_silo(team, b, tgt.position)
