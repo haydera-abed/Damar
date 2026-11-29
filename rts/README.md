@@ -96,6 +96,7 @@ godot --headless --path rts -- --autotest --autotest-time=1500
 لقطة شاشة آلية: `godot --path rts -- --shot=out.png --shot-time=300`
 
 ## حقوق الأصول
+- **نماذج الوحدات والمباني الواقعية** (`assets/units`, `assets/buildings`): مولَّدة بالذكاء الاصطناعي (Meshy 6 عبر Higgsfield) خصيصاً لهذه اللعبة. خاماتها مصغّرة إلى 1024 بكسل بالأداة `tools/shrink_glb.py`، وتُراجَع اتجاهاتها بالأداة `tools/preview.gd`. إذا حُذف أي ملف منها تعود اللعبة تلقائياً للنموذج المبني بالكود.
 - الخامات (رمل، أرض جافة، طرق، صخور، معدن، خرسانة، صفيح) والمجسمات (براميل، صناديق عسكرية، إطارات) من [Poly Haven](https://polyhaven.com) برخصة **CC0** (ملكية عامة). أعد تنزيلها بـ `tools/fetch_textures.py` و`tools/fetch_models.py`.
 - خط Cairo برخصة OFL.
 
