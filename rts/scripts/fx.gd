@@ -532,6 +532,51 @@ func explosion(p: Vector3, size: float, ground := true) -> void:
 		sfx.play("explosion_small", p, -3.0)
 
 
+var _track_tex: Texture2D
+var tracks: Array = []
+
+
+func _make_track_tex() -> Texture2D:
+	var img := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+	for y in 32:
+		for x in 32:
+			# خطوط عرضية متكررة مثل أسنان الجنزير
+			var band := 1.0 if (y % 6) < 3 else 0.55
+			var edge := 1.0 - absf(x - 15.5) / 16.0
+			img.set_pixel(x, y, Color(0.12, 0.1, 0.08, 0.38 * band * smoothstep(0.0, 0.25, edge)))
+	return ImageTexture.create_from_image(img)
+
+
+func track_mark(p: Vector3, heading: float, half_w: float, tracked: bool) -> void:
+	if _track_tex == null:
+		_track_tex = _make_track_tex()
+	for side in [-1.0, 1.0]:
+		var d := Decal.new()
+		d.texture_albedo = _track_tex
+		d.size = Vector3(0.45 if tracked else 0.28, 2.0, 1.7)
+		var off: Vector3 = Vector3(cos(heading), 0, -sin(heading)) * side * half_w * 0.62
+		d.position = Vector3(p.x + off.x, main.ground_y(p.x + off.x, p.z + off.z), p.z + off.z)
+		d.rotation.y = heading
+		d.cull_mask = 2
+		d.modulate = Color(1, 1, 1, 1.0 if tracked else 0.6)
+		add_child(d)
+		tracks.append([d, 14.0])
+	while tracks.size() > 160:
+		(tracks.pop_front()[0] as Node).queue_free()
+
+
+func _fade_tracks(delta: float) -> void:
+	for i in range(tracks.size() - 1, -1, -1):
+		var t: Array = tracks[i]
+		t[1] -= delta
+		var d: Decal = t[0]
+		if t[1] <= 0.0:
+			d.queue_free()
+			tracks.remove_at(i)
+		elif t[1] < 4.0:
+			d.modulate.a = minf(d.modulate.a, t[1] / 4.0)
+
+
 func scorch(p: Vector3, size: float) -> void:
 	var d := Decal.new()
 	d.texture_albedo = _scorch_tex
@@ -568,6 +613,37 @@ func make_dust() -> CPUParticles3D:
 
 
 ## نار ودخان دائمان (مبنى متضرر، حطام)
+## عمود دخان أسود يتصاعد من مبنى متضرر
+func make_smoke_column(size: float) -> Node3D:
+	var p := CPUParticles3D.new()
+	p.mesh = _quad
+	p.material_override = _smoke_mat
+	p.color_ramp = _black_smoke_grad
+	p.amount = 18
+	p.lifetime = 6.0
+	p.direction = Vector3(0.15, 1, 0)
+	p.spread = 12.0
+	p.initial_velocity_min = 1.5 * size
+	p.initial_velocity_max = 2.5 * size
+	p.gravity = Vector3(0.4, 0.3, 0)
+	p.scale_amount_min = 1.5 * size
+	p.scale_amount_max = 2.6 * size
+	p.scale_amount_curve = _grow
+	p.angle_max = 360.0
+	return p
+
+
+## أثر حريق على سطح المبنى (يُسقط على المبنى نفسه)
+func roof_scorch(sz: Vector2) -> Decal:
+	var d := Decal.new()
+	d.texture_albedo = _scorch_tex
+	d.size = Vector3(sz.x, 6.0, sz.y)
+	d.cull_mask = 1
+	d.rotation.y = randf() * TAU
+	d.modulate = Color(1, 1, 1, 0.85)
+	return d
+
+
 func make_fire(size: float) -> Node3D:
 	var n := Node3D.new()
 	for spec: Array in [[_fire_mat, _fire_grad, 16, 0.9, Vector2(1.0, 2.5), Vector2(0.7, 1.4) * size, Vector3(0, 1.5, 0)],
@@ -671,9 +747,14 @@ func building_destroyed(b: Building) -> void:
 	rubble.global_transform = b.global_transform
 	var m: Node3D = (b.model.root as Node3D).duplicate()
 	rubble.add_child(m)
-	Models.char_model(m)
-	m.scale = Vector3(1.0, 0.32, 1.0)
-	m.rotation = Vector3(randf_range(-0.06, 0.06), 0, randf_range(-0.06, 0.06))
+	# انهيار تدريجي: المبنى يهبط ويتحطم وسط سحابة غبار، ثم يبقى ركاماً متفحماً
+	var tw := create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_property(m, "scale", Vector3(1.04, 0.32, 1.04), 1.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.parallel().tween_property(m, "rotation", Vector3(randf_range(-0.08, 0.08), 0, randf_range(-0.08, 0.08)), 1.6)
+	tw.tween_callback(Models.char_model.bind(m))
+	_ps(Vector3(p.x, main.ground_y(p.x, p.z) + 0.5, p.z), _dust_mat, _dust_grad, 30, 4.5, Vector2(3.0, 8.0),
+		Vector2(3.0, 6.0) * maxf(half.x, half.y) * 0.35, Vector3(0, 0.25, 0), 88.0)
 	var fire := make_fire(1.4)
 	fire.position.y = 1.2
 	rubble.add_child(fire)
@@ -1012,6 +1093,7 @@ func supply_drop(p: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	_process_zones(delta)
+	_fade_tracks(delta)
 	for i in range(temps.size() - 1, -1, -1):
 		var t: Array = temps[i]
 		t[1] -= delta

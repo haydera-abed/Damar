@@ -121,6 +121,8 @@ func _ready() -> void:
 			feature_test = true
 		elif a.begins_with("--quality="):
 			quality = int(a.split("=")[1])
+		elif a == "--shot-damage":
+			shot_damage = true
 		elif a == "--shot-defs":
 			shot_defs = true
 		elif a == "--shot-pick":
@@ -1999,6 +2001,7 @@ func _autotest_step(delta: float) -> void:
 
 var shot_pick := false
 var shot_defs := false
+var shot_damage := false
 
 
 func _frame_battle() -> void:
@@ -2014,6 +2017,9 @@ func _frame_battle() -> void:
 			var o: Vector2i = c0 + Vector2i([0, 3, 6, 10][i], 0)
 			var bk := place_site(0, k, o)
 			bk.add_progress(999.0)
+			if shot_damage:
+				bk.hp = bk.max_hp * [0.9, 0.55, 0.2, 0.25][i]
+				bk._update_fire()
 			i += 1
 		input_ctrl.center_on(grid.to_world(c0 + Vector2i(5, 0)))
 		input_ctrl.dist = shot_dist

@@ -29,6 +29,21 @@ var stuck_t := 0.0
 var progress_ref := Vector3.ZERO
 var progress_t := 0.0
 var recoil := 0.0
+var pitch := 0.0
+var drive_t := 0.0
+var last_pos := Vector3.ZERO
+var last_spd := 0.0
+var mark_pos := Vector3.ZERO
+const TRACKED := ["tank", "heavy_tank", "old_tank", "flak_tank", "artillery", "laser_tank", "tank_destroyer", "dozer", "mlrs"]
+
+
+## آثار الجنازير أو العجلات على الأرض خلف المركبة
+func _track_marks() -> void:
+	if position.distance_to(mark_pos) < 1.6:
+		return
+	mark_pos = position
+	var tracked: bool = kind in TRACKED
+	main.fx.track_mark(position, heading, radius * (1.3 if tracked else 1.0), tracked)
 var dust: CPUParticles3D
 var engine: AudioStreamPlayer3D
 var engine_t := 0.0
@@ -365,8 +380,22 @@ func _place_on_ground(delta: float) -> void:
 	if is_vehicle:
 		var nrm: Vector3 = main.terrain.normal(position.x, position.z)
 		var q := Quaternion(Vector3.UP, nrm)
-		body.basis = Basis(q) * Basis(Vector3.UP, heading)
+		# التعليق: اهتزاز خفيف أثناء السير، ميلان للخلف عند الانطلاق وللأمام عند التوقف، وارتداد عند الإطلاق
+		var spd := Vector2(position.x - last_pos.x, position.z - last_pos.z).length() / maxf(delta, 0.001)
+		var accel := (spd - last_spd) / maxf(delta, 0.001)
+		last_spd = lerpf(last_spd, spd, minf(1.0, delta * 6.0))
+		pitch = lerpf(pitch, clampf(-accel * 0.004, -0.05, 0.05), minf(1.0, delta * 4.0))
+		var bump := 0.0
+		if moving:
+			drive_t += delta * spd * 1.6
+			bump = sin(drive_t) * 0.012 + sin(drive_t * 2.3) * 0.006
+		var kick := recoil * 0.22
+		body.basis = Basis(q) * Basis(Vector3.UP, heading) * Basis(Vector3.RIGHT, pitch + bump - kick)
 		body.position.z = -recoil
+		body.position.y = absf(bump) * 0.6
+		last_pos = position
+		if moving and spd > 0.5 and Game.quality > 0 and visible:
+			_track_marks()
 	else:
 		body.rotation.y = heading
 

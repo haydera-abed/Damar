@@ -278,7 +278,58 @@ func tick(delta: float) -> void:
 		main.fx.shot(muzzle, target.aim_point(), weapon.fx, target, dmg, self)
 
 
+var dmg_stage := 0
+var smoke_fx: Node3D
+var stage_nodes: Array = []
+
+
+## مراحل تضرر المبنى: دخان أسود وحروق على السطح، ثم نيران إضافية وميلان وأنقاض عند القاعدة
+func _update_stage() -> void:
+	var f := hp / max_hp
+	var st := 0 if f > 0.66 else (1 if f > 0.33 else 2)
+	if st == dmg_stage or not complete:
+		return
+	dmg_stage = st
+	for n in stage_nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	stage_nodes.clear()
+	if smoke_fx:
+		smoke_fx.queue_free()
+		smoke_fx = null
+	model.root.rotation = Vector3.ZERO
+	if st == 0:
+		return
+	var w: float = size.x * Data.CELL
+	var dd: float = size.y * Data.CELL
+	smoke_fx = main.fx.make_smoke_column(0.8 + st * 0.5)
+	smoke_fx.position = Vector3(randf_range(-w, w) * 0.2, data.height * 0.9, randf_range(-dd, dd) * 0.2)
+	add_child(smoke_fx)
+	for i in st + 1:
+		var sc: Decal = main.fx.roof_scorch(Vector2(w, dd) * randf_range(0.35, 0.55))
+		sc.position = Vector3(randf_range(-w, w) * 0.25, data.height + 2.0, randf_range(-dd, dd) * 0.25)
+		add_child(sc)
+		stage_nodes.append(sc)
+	if st == 2:
+		# ميلان خفيف وأنقاض متناثرة حول القاعدة
+		model.root.rotation = Vector3(randf_range(-0.035, 0.035), 0, randf_range(-0.035, 0.035))
+		var extra: Node3D = main.fx.make_fire(maxf(size.x, size.y) * 0.35)
+		extra.position = Vector3(-w * 0.25, data.height * 0.5, dd * 0.25)
+		add_child(extra)
+		stage_nodes.append(extra)
+		for i in 6:
+			var deb := MeshInstance3D.new()
+			deb.mesh = Models.box_mesh(Vector3(randf_range(0.3, 0.9), randf_range(0.15, 0.4), randf_range(0.3, 0.9)))
+			deb.material_override = Models.concrete(Color(0.35, 0.33, 0.3))
+			var a := randf() * TAU
+			deb.position = Vector3(cos(a) * w * 0.55, 0.1, sin(a) * dd * 0.55)
+			deb.rotation = Vector3(randf() * 0.4, randf() * TAU, randf() * 0.4)
+			add_child(deb)
+			stage_nodes.append(deb)
+
+
 func _update_fire() -> void:
+	_update_stage()
 	var burning := hp < max_hp * 0.5
 	if burning and fire_fx == null:
 		fire_fx = main.fx.make_fire(maxf(size.x, size.y) * 0.5)
