@@ -210,7 +210,10 @@ static func rect_ring(w: float, d: float) -> Node3D:
 ## يعيد {root, turret, muzzle, height, legs, load, rotor, tail_rotor}
 const FALLBACK := {"heavy_tank": "tank", "artillery": "tank", "flak_tank": "tank", "old_tank": "tank",
 	"mlrs": "harvester", "technical": "jeep", "buggy": "jeep", "quad": "jeep",
-	"conscript": "rifle", "militia": "rifle", "rpg_militia": "rocket"}
+	"conscript": "rifle", "militia": "rifle", "rpg_militia": "rocket",
+	"sniper": "rifle", "shock_trooper": "rifle", "flamer": "rifle", "mortar": "rocket",
+	"apc": "jeep", "drone": "heli", "gunship": "heli", "laser_tank": "tank", "missile_carrier": "harvester",
+	"tank_destroyer": "tank"}
 
 
 static func unit_model(kind: String, tc: Color) -> Dictionary:
@@ -650,8 +653,8 @@ static func missile_model(tc: Color) -> Node3D:
 
 # ------------------------------------------------------------------ النماذج الواقعية المولَّدة
 
-const SOLDIERS := ["rifle", "rocket", "conscript", "militia", "rpg_militia"]
-const LAUNCHERS := ["rocket", "rpg_militia"]
+const SOLDIERS := ["rifle", "rocket", "conscript", "militia", "rpg_militia", "sniper", "shock_trooper", "mortar", "flamer"]
+const LAUNCHERS := ["rocket", "rpg_militia", "mortar"]
 
 
 static func _generated_unit(kind: String, tc: Color) -> Dictionary:
@@ -678,7 +681,7 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 			d.tip = w.tip
 			if g.anim:
 				(g.anim as AnimationPlayer).callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	if kind == "heli":
+	if kind in ["heli", "gunship"]:
 		# مروحة دوّارة فوق النموذج (النموذج المولَّد ثابت)
 		var rotor := pivot(root, Vector3(0, size.y * 0.98, 0))
 		var blade_m := mat(Color(0.08, 0.08, 0.08), 0.6, 0.3)
@@ -692,6 +695,13 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 		d.rotor = rotor
 		d.tail_rotor = tail
 		d.muzzle = Vector3(size.x * 0.3, size.y * 0.3, size.z * 0.3)
+	elif kind == "drone":
+		var prop := pivot(root, Vector3(0, size.y * 0.5, -size.z * 0.5))
+		var pm2 := mat(Color(0.1, 0.1, 0.1), 0.6, 0.3)
+		for i in 2:
+			bx(prop, Vector3(0.06, 0.7, 0.03), Vector3.ZERO, pm2, Vector3(0, 0, i * PI / 2))
+		d.prop = prop
+		d.muzzle = Vector3(size.x * 0.25, size.y * 0.2, size.z * 0.1)
 	# علامة الفريق: حلقة ملونة رفيعة على الأرض تحت الوحدة
 	var r := maxf(size.x, size.z) * 0.5 + 0.15
 	if kind in SOLDIERS:
@@ -699,7 +709,7 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 	var tag := ring(r)
 	tag.material_override = mat(Color(tc.r, tc.g, tc.b, 0.55), 1.0, 0.0, 0.0, true)
 	tag.position.y = 0.06
-	if kind == "heli":
+	if Data.UNITS.has(kind) and Data.UNITS[kind].get("air", false):
 		tag.position.y = -Data.AIR_HEIGHT + 0.1
 		tag.visible = false
 	root.add_child(tag)

@@ -209,7 +209,8 @@ func on_game_start() -> void:
 
 
 func _power_icon(k: String) -> Texture2D:
-	var key: String = {"carpet": "p_artillery", "ambush": "militia"}.get(k, "p_" + k)
+	var key: String = {"carpet": "p_artillery", "ambush": "militia", "paradrop": "p_airstrike", "emp": "laser_tank",
+		"reinforce": "tank_destroyer"}.get(k, "p_" + k)
 	return main.icons.get_icon(key)
 
 
@@ -348,8 +349,9 @@ func _build_menu() -> void:
 		mode_btns.append(b)
 	var frow := _row(vb, "جيشك")
 	for i in Data.FACTIONS.size():
-		var b := _btn(Data.FACTIONS[i].name, _pick_faction.bind(i), Vector2(200, 54))
+		var b := _btn(Data.FACTIONS[i].name, _pick_faction.bind(i), Vector2(136, 52))
 		b.toggle_mode = true
+		b.add_theme_font_size_override("font_size", 15)
 		frow.add_child(b)
 		fac_btns.append(b)
 	fac_desc = _label(14, Color(0.85, 0.85, 0.85))

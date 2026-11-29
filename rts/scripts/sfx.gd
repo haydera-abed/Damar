@@ -26,6 +26,9 @@ const FILES := {
 	"ricochet": ["ricochet"],
 	"whistle": ["shell_whistle"],
 	"missile_launch": ["missile_launch"],
+	"laser": ["laser"],
+	"zap": ["zap"],
+	"flame": ["flame"],
 }
 const UI_FILES := {"click": "click", "cash": "cash", "siren": "siren"}
 var streams := {}

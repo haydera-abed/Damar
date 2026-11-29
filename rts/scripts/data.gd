@@ -40,6 +40,19 @@ const WEAPONS := {
 	"buggy_rockets": {"damage": 32.0, "range": 14.0, "cooldown": 2.0, "mult": [0.5, 1.0, 0.8, 0.6], "fx": "salvo",
 		"salvo": 3, "splash": 1.5},
 	"light_cannon": {"damage": 40.0, "range": 11.0, "cooldown": 1.5, "mult": [0.5, 1.0, 0.8, 0.0], "fx": "shell"},
+	# سرب العقاب
+	"sniper": {"damage": 75.0, "range": 19.0, "cooldown": 2.6, "mult": [1.0, 0.05, 0.05, 0.0], "fx": "snipe"},
+	"drone_missile": {"damage": 48.0, "range": 14.0, "cooldown": 2.6, "mult": [0.6, 1.0, 0.7, 0.0], "fx": "rocket"},
+	"gunship_guns": {"damage": 13.0, "range": 13.0, "cooldown": 0.22, "mult": [1.0, 0.45, 0.4, 0.0], "fx": "bullet", "shots": 2},
+	# درع البرق
+	"arc": {"damage": 34.0, "range": 7.5, "cooldown": 1.2, "mult": [1.0, 0.75, 0.5, 0.0], "fx": "arc"},
+	"laser": {"damage": 34.0, "range": 13.0, "cooldown": 0.9, "mult": [0.8, 1.0, 0.8, 0.0], "fx": "laser"},
+	"guided": {"damage": 62.0, "range": 22.0, "cooldown": 3.4, "mult": [0.25, 1.0, 0.6, 1.0], "fx": "rocket", "shots": 2},
+	# الحرس الجبلي
+	"mortar": {"damage": 48.0, "range": 22.0, "min_range": 6.0, "cooldown": 4.0, "mult": [1.0, 0.4, 0.8, 0.0],
+		"fx": "artillery", "splash": 3.0},
+	"flame": {"damage": 19.0, "range": 6.5, "cooldown": 0.35, "mult": [1.0, 0.35, 1.2, 0.0], "fx": "flame"},
+	"td_gun": {"damage": 115.0, "range": 16.0, "cooldown": 2.6, "mult": [0.3, 1.0, 0.6, 0.0], "fx": "shell"},
 }
 
 ## الرتب: خبرة لازمة (مضاعف لتكلفة الوحدة) ومكافأة الضرر
@@ -85,6 +98,29 @@ const UNITS := {
 		"sight": 17.0, "radius": 1.2, "weapon": "buggy_rockets", "producer": "factory", "requires": []},
 	"old_tank": {"name": "دبابة قديمة", "cost": 550, "time": 8.0, "hp": 460.0, "armor": 1, "speed": 5.8,
 		"sight": 14.0, "radius": 1.4, "weapon": "light_cannon", "producer": "factory", "requires": []},
+	# سرب العقاب: قوة جوية
+	"sniper": {"name": "قنّاص", "cost": 300, "time": 6.0, "hp": 80.0, "armor": 0, "speed": 4.0,
+		"sight": 21.0, "radius": 0.5, "weapon": "sniper", "producer": "barracks", "requires": []},
+	"apc": {"name": "ناقلة جند مدرعة", "cost": 650, "time": 8.0, "hp": 620.0, "armor": 1, "speed": 9.0,
+		"sight": 17.0, "radius": 1.5, "weapon": "mg", "producer": "factory", "requires": []},
+	"drone": {"name": "طائرة مسيّرة", "cost": 550, "time": 7.0, "hp": 170.0, "armor": 3, "speed": 14.0,
+		"sight": 24.0, "radius": 1.2, "weapon": "drone_missile", "producer": "airfield", "requires": [], "air": true},
+	"gunship": {"name": "مروحية حربية ثقيلة", "cost": 1700, "time": 16.0, "hp": 950.0, "armor": 3, "speed": 7.5,
+		"sight": 18.0, "radius": 2.2, "weapon": "gunship_guns", "producer": "airfield", "requires": ["refinery"], "air": true},
+	# درع البرق: سلاح متطور
+	"shock_trooper": {"name": "جندي الصاعقة", "cost": 300, "time": 6.0, "hp": 160.0, "armor": 0, "speed": 4.0,
+		"sight": 13.0, "radius": 0.5, "weapon": "arc", "producer": "barracks", "requires": []},
+	"laser_tank": {"name": "دبابة ليزر", "cost": 1000, "time": 12.0, "hp": 640.0, "armor": 1, "speed": 6.0,
+		"sight": 16.0, "radius": 1.5, "weapon": "laser", "producer": "factory", "requires": []},
+	"missile_carrier": {"name": "حاملة صواريخ موجّهة", "cost": 1100, "time": 12.0, "hp": 360.0, "armor": 1, "speed": 6.5,
+		"sight": 20.0, "radius": 1.6, "weapon": "guided", "producer": "factory", "requires": ["refinery"]},
+	# الحرس الجبلي: مشاة ومدفعية خفيفة
+	"mortar": {"name": "فريق هاون", "cost": 350, "time": 6.5, "hp": 95.0, "armor": 0, "speed": 3.6,
+		"sight": 15.0, "radius": 0.5, "weapon": "mortar", "producer": "barracks", "requires": []},
+	"flamer": {"name": "قاذف لهب", "cost": 260, "time": 5.0, "hp": 150.0, "armor": 0, "speed": 4.1,
+		"sight": 12.0, "radius": 0.5, "weapon": "flame", "producer": "barracks", "requires": []},
+	"tank_destroyer": {"name": "مدمّرة دبابات", "cost": 1000, "time": 12.0, "hp": 680.0, "armor": 1, "speed": 5.2,
+		"sight": 17.0, "radius": 1.5, "weapon": "td_gun", "producer": "factory", "requires": []},
 }
 
 ## الجيوش الثلاثة (أصلية): ما ينتجه كل مبنى، قائمة البناء، القدرات، والمزايا
@@ -101,6 +137,21 @@ const FACTIONS := [
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["militia", "rpg_militia"], "factory": ["quad", "technical", "buggy", "old_tank"]},
 		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
 		"powers": ["supply", "ambush", "artillery"], "hp_mult": 0.9, "cost_mult": 0.85, "power_mult": 0.5},
+	{"name": "سرب العقاب", "desc": "قوة جوية: مسيّرات ومروحيات حربية ثقيلة، قنّاصون، وإنزال مظلي خلف خطوط العدو. طائراتها أرخص بـ25%.",
+		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "sniper", "rocket"], "factory": ["apc", "jeep"],
+			"airfield": ["drone", "heli", "gunship"]},
+		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"],
+		"powers": ["supply", "paradrop", "airstrike"], "hp_mult": 0.95, "cost_mult": 1.0, "power_mult": 1.0, "air_cost_mult": 0.75},
+	{"name": "درع البرق", "desc": "سلاح متطور: دبابات ليزر، جنود الصاعقة الكهربائية، صواريخ موجّهة، ونبضة تشلّ مركبات العدو.",
+		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "shock_trooper", "rocket"],
+			"factory": ["jeep", "laser_tank", "missile_carrier"]},
+		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
+		"powers": ["supply", "emp", "airstrike"], "hp_mult": 1.1, "cost_mult": 1.1, "power_mult": 1.0},
+	{"name": "الحرس الجبلي", "desc": "مشاة أشداء ومدفعية خفيفة: فرق هاون، قاذفو لهب، مدمّرات دبابات، وتعزيزات سريعة.",
+		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "flamer", "mortar", "rocket"],
+			"factory": ["jeep", "tank_destroyer", "flak_tank"]},
+		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
+		"powers": ["supply", "artillery", "reinforce"], "hp_mult": 1.05, "cost_mult": 0.95, "power_mult": 1.0},
 ]
 
 ## مبانٍ محايدة على الخريطة: يحتلها المشاة للتحصن، وآبار نفط تعطي دخلاً لمن يسيطر عليها
@@ -146,6 +197,9 @@ const POWERS := {
 	"airstrike": {"name": "ضربة جوية", "rank": 3, "cooldown": 200.0, "target": true},
 	"carpet": {"name": "قصف سجادي", "rank": 3, "cooldown": 220.0, "target": true},
 	"ambush": {"name": "كمين", "rank": 2, "cooldown": 130.0, "target": true},
+	"paradrop": {"name": "إنزال مظلي", "rank": 2, "cooldown": 150.0, "target": true},
+	"emp": {"name": "نبضة كهرومغناطيسية", "rank": 2, "cooldown": 170.0, "target": true},
+	"reinforce": {"name": "تعزيزات", "rank": 3, "cooldown": 200.0, "target": false},
 }
 const COMMANDER_RANK_PTS := [0.0, 0.0, 4000.0, 11000.0]
 
@@ -160,7 +214,10 @@ static func info(kind: String) -> Dictionary:
 
 ## تكلفة وحدة لفريق حسب جيشه
 static func unit_cost(kind: String, faction: int) -> int:
-	return int(round(UNITS[kind].cost * FACTIONS[faction].cost_mult / 5.0) * 5.0)
+	var m: float = FACTIONS[faction].cost_mult
+	if UNITS[kind].get("air", false):
+		m *= FACTIONS[faction].get("air_cost_mult", 1.0)
+	return int(round(UNITS[kind].cost * m / 5.0) * 5.0)
 
 
 static func req_names(reqs: Array) -> String:

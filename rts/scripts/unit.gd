@@ -32,6 +32,7 @@ var recoil := 0.0
 var dust: CPUParticles3D
 var engine: AudioStreamPlayer3D
 var engine_t := 0.0
+var stun_t := 0.0
 # شاحنة الإمداد
 var cargo := 0.0
 var ore_cell := Vector2i(-1, -1)
@@ -183,7 +184,19 @@ func _set_path(p: Vector3) -> void:
 
 # ------------------------------------------------------------------ التحديث
 
+## شلل مؤقت بالنبضة الكهرومغناطيسية (المركبات فقط)
+func stun(t: float) -> void:
+	stun_t = maxf(stun_t, t)
+
+
 func tick(delta: float) -> void:
+	if stun_t > 0.0:
+		stun_t -= delta
+		moving = false
+		if randf() < delta * 3.0 and visible:
+			main.fx.zap_spark(position + Vector3(randf_range(-1, 1), 1.2, randf_range(-1, 1)))
+		_place_on_ground(delta)
+		return
 	if cooldown > 0.0:
 		cooldown -= delta
 	if rank >= 3 and hp < max_hp:
@@ -316,7 +329,7 @@ func _fire() -> void:
 		if weapon.get("shots", 1) > 1:
 			var side: Vector3 = (target.position - position).cross(Vector3.UP).normalized() * 0.35
 			main.fx.shot(muzzle + side, target.aim_point(), weapon.fx, target, dmg, self)
-	if kind in ["tank", "heavy_tank", "old_tank"]:
+	if kind in ["tank", "heavy_tank", "old_tank", "tank_destroyer"]:
 		recoil = 0.25
 	if air:
 		# المروحية تطلق من الجناحين بالتناوب
@@ -395,7 +408,12 @@ func _animate(delta: float) -> void:
 			ap.pause()
 	if model.rotor:
 		model.rotor.rotate_y(delta * 28.0)
-		model.tail_rotor.rotate_x(delta * 40.0)
+		if model.get("tail_rotor"):
+			model.tail_rotor.rotate_x(delta * 40.0)
+		if model.get("rotor2"):
+			(model.rotor2 as Node3D).rotate_y(-delta * 28.0)
+	if model.get("prop"):
+		(model.prop as Node3D).rotate_z(delta * 45.0)
 	if model.load:
 		model.load.visible = cargo > 1.0
 		model.load.scale.y = clampf(cargo / Data.HARVEST_CAP, 0.2, 1.0)

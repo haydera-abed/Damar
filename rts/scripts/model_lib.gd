@@ -24,6 +24,16 @@ const UNITS := {
 	"old_tank": {"len": 3.8, "yaw": PI / 2},
 	"militia": {"height": 1.95, "yaw": 0.0},
 	"rpg_militia": {"height": 1.95, "yaw": 0.0},
+	"sniper": {"height": 1.95, "yaw": 0.0},
+	"shock_trooper": {"height": 2.0, "yaw": 0.0},
+	"mortar": {"height": 1.95, "yaw": 0.0},
+	"flamer": {"height": 2.0, "yaw": 0.0},
+	"apc": {"len": 4.6, "yaw": PI / 2},
+	"drone": {"len": 4.6, "yaw": PI / 2},
+	"gunship": {"len": 9.5, "yaw": PI / 2},
+	"laser_tank": {"len": 4.6, "yaw": PI / 2},
+	"missile_carrier": {"len": 5.0, "yaw": PI / 2},
+	"tank_destroyer": {"len": 4.6, "yaw": PI / 2},
 }
 const MAP_OBJECTS := ["house", "apartment", "oil"]
 ## تقسيم النموذج إلى هيكل وبرج دوّار (بإحداثيات النموذج الأصلية، قبل التدوير والتحجيم)

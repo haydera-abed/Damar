@@ -285,6 +285,36 @@ func shot(from: Vector3, to: Vector3, kind: String, target, dmg: float, attacker
 			projectiles.append({"node": mi, "from": from, "to": to, "t": 0.0,
 				"dur": from.distance_to(to) / 75.0, "arc": 0.3, "target": target, "dmg": dmg,
 				"attacker": attacker, "boom": 0.45, "kind": "shell"})
+		"snipe":
+			_billboard(from + dir * 0.15, 0.7, 0.05, Color(1.0, 0.85, 0.5))
+			_tracer(from, to, Color(1.0, 0.9, 0.6))
+			sfx.play("rifle", from, 2.0, 0.72)
+			main.apply_hit(target, dmg, attacker)
+			_impact(to, target, 0.5)
+		"laser":
+			_beam(from, to, Color(0.35, 0.75, 1.0), 0.14, 0.12)
+			_beam(from, to, Color(0.9, 0.97, 1.0), 0.05, 0.12)
+			_billboard(from + dir * 0.2, 1.0, 0.1, Color(0.5, 0.8, 1.0))
+			_billboard(to, 1.4, 0.15, Color(0.6, 0.85, 1.0))
+			_light(to, 2.0, 6.0, 0.12, Color(0.5, 0.75, 1.0))
+			sfx.play("laser", from, -1.0)
+			main.apply_hit(target, dmg, attacker)
+			_impact(to, target, 0.6)
+		"arc":
+			for n in 2:
+				_lightning(from, to)
+			_billboard(to, 1.2, 0.1, Color(0.7, 0.85, 1.0))
+			_light(to, 2.2, 6.0, 0.1, Color(0.55, 0.7, 1.0))
+			sfx.play("zap", from, -2.0)
+			main.apply_hit(target, dmg, attacker)
+		"flame":
+			var dist := from.distance_to(to)
+			_ps(from + dir * 0.3, _fire_mat, _fire_grad, 9, 0.4, Vector2(dist / 0.4 * 0.75, dist / 0.4 * 1.05),
+				Vector2(0.35, 0.9), Vector3(0, 1.5, 0), 7.0, dir)
+			_ps(to, _fire_mat, _fire_grad, 4, 0.5, Vector2(0.5, 1.5), Vector2(0.6, 1.1), Vector3(0, 2.0, 0), 60.0)
+			_light(to, 1.6, 5.0, 0.2)
+			sfx.play("flame", from, -3.0)
+			main.apply_hit(target, dmg, attacker)
 		"rocket":
 			_billboard(from + dir * 0.3, 1.2, 0.08, Color(1.0, 0.8, 0.5))
 			_ps(from - dir * 0.6, _dust_mat, _smoke_grad, 6, 1.4, Vector2(0.5, 1.5), Vector2(0.8, 1.4), Vector3(0, 0.3, 0), 60.0, -dir)
@@ -329,6 +359,38 @@ func heavy_shot(from: Vector3, to: Vector3, weapon: Dictionary, target, dmg: flo
 				"t": -i * 0.18, "dur": from.distance_to(land) / 30.0, "arc": from.distance_to(land) * 0.25,
 				"target": null, "dmg": dmg, "attacker": attacker, "boom": 0.7, "kind": "rocket", "wob": randf() * TAU,
 				"splash": splash, "team": team})
+
+
+## شعاع مستقيم متوهج (ليزر)
+func _beam(from: Vector3, to: Vector3, c: Color, width: float, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _tracer_mesh
+	mi.material_override = Models.mat(c, 1.0, 0.0, 8.0, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.position = (from + to) * 0.5
+	if absf((to - from).normalized().y) < 0.98:
+		mi.look_at_from_position(mi.position, to, Vector3.UP)
+	mi.scale = Vector3(width / 0.05, width / 0.05, from.distance_to(to))
+	temps.append([mi, life, "plain", life])
+
+
+## صاعقة كهربائية متعرجة
+func _lightning(from: Vector3, to: Vector3) -> void:
+	var n := 6
+	var prev := from
+	for i in range(1, n + 1):
+		var k := float(i) / n
+		var p := from.lerp(to, k)
+		if i < n:
+			p += Vector3(randf_range(-0.5, 0.5), randf_range(-0.4, 0.4), randf_range(-0.5, 0.5))
+		_beam(prev, p, Color(0.65, 0.8, 1.0), 0.07, 0.09)
+		prev = p
+
+
+func zap_spark(p: Vector3) -> void:
+	_ps(p, _spark_mat, _spark_grad, 4, 0.3, Vector2(2.0, 5.0), Vector2(0.06, 0.12), Vector3(0, -6.0, 0), 90.0)
+	_billboard(p, 0.8, 0.06, Color(0.6, 0.8, 1.0))
 
 
 func _tracer(from: Vector3, to: Vector3, c: Color) -> void:
@@ -653,6 +715,53 @@ func carpet(team: int, target: Vector3) -> void:
 			"kind": "shell", "team": team, "dmg": 170.0, "radius": 4.5})
 
 
+## نبضة كهرومغناطيسية: موجة زرقاء تشلّ مركبات العدو
+func emp(p: Vector3) -> void:
+	p.y = main.ground_y(p.x, p.z)
+	_shockwave(p, 14.0, 0.9)
+	_billboard(p + Vector3(0, 3, 0), 12.0, 0.35, Color(0.5, 0.75, 1.0))
+	_light(p + Vector3(0, 4, 0), 6.0, 30.0, 0.6, Color(0.5, 0.7, 1.0))
+	for i in 10:
+		var q := p + Vector3(randf_range(-10, 10), randf_range(0.5, 3.0), randf_range(-10, 10))
+		_lightning(q, q + Vector3(randf_range(-3, 3), randf_range(-1, 2), randf_range(-3, 3)))
+	sfx.play("zap", p, 10.0, 0.6)
+	sfx.play("explosion_small", p, 4.0, 0.7)
+
+
+## إنزال مظلي: طائرة نقل تعبر وتُسقط جنوداً بالمظلات
+func paradrop(team: int, target: Vector3, kinds: Array) -> void:
+	var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+	var from := target - dir * 140.0 + Vector3(0, 32, 0)
+	var to := target + dir * 140.0 + Vector3(0, 32, 0)
+	var plane := Models.jet_model(Data.TEAM_COLORS[team])
+	plane.scale = Vector3.ONE * 1.6
+	add_child(plane)
+	movers.append({"node": plane, "from": from, "to": to, "t": 0.0, "dur": 6.0, "kind": "transport",
+		"team": team, "target": target, "dir": dir, "dropped": false, "heard": false, "kinds": kinds})
+
+
+func _chute_node(team: int) -> Node3D:
+	var n := Node3D.new()
+	var canopy := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.3
+	sm.height = 1.3
+	sm.is_hemisphere = true
+	canopy.mesh = sm
+	canopy.material_override = Models.mat(Color(0.75, 0.72, 0.6).lerp(Data.TEAM_COLORS[team], 0.35), 0.9)
+	canopy.position.y = 2.6
+	n.add_child(canopy)
+	var man := MeshInstance3D.new()
+	var cm := CapsuleMesh.new()
+	cm.radius = 0.25
+	cm.height = 1.6
+	man.mesh = cm
+	man.material_override = Models.mat(Color(0.3, 0.32, 0.25), 0.9)
+	man.position.y = 0.8
+	n.add_child(man)
+	return n
+
+
 ## كمين: مقاتلون يخرجون من الغبار عند الهدف
 func ambush_dust(p: Vector3) -> void:
 	_ps(Vector3(p.x, main.ground_y(p.x, p.z) + 0.3, p.z), _dust_mat, _dust_grad, 24, 2.5, Vector2(2.0, 5.0),
@@ -851,7 +960,33 @@ func _process(delta: float) -> void:
 							"t": -b * 0.12, "dur": 1.1, "kind": "shell", "team": mv.team, "dmg": 230.0, "radius": 5.0})
 			"missile":
 				pos.y += sin(k * PI) * mv.arc
+			"transport":
+				if not mv.heard and k > 0.25:
+					mv.heard = true
+					sfx.play("jet", mv.target, 4.0, 0.8)
+				if not mv.dropped and k > 0.45:
+					mv.dropped = true
+					var tgt: Vector3 = mv.target
+					var g: MapGrid = main.grid
+					var cells := g.free_slots(g.to_cell(tgt), (mv.kinds as Array).size())
+					for c in mini(cells.size(), (mv.kinds as Array).size()):
+						var land: Vector3 = g.to_world(cells[c])
+						land.y = main.ground_y(land.x, land.z)
+						var ch := _chute_node(mv.team)
+						ch.visible = false
+						add_child(ch)
+						movers.append({"node": ch, "from": pos + Vector3(randf_range(-2, 2), -2, randf_range(-2, 2)), "to": land,
+							"t": -c * 0.25, "dur": 3.2, "kind": "chute", "team": mv.team, "unit": mv.kinds[c]})
 		var d := pos - node.position
+		if mv.kind == "chute":
+			node.position = pos
+			node.rotation = Vector3(0, 0, sin(mv.t * 2.0) * 0.12)
+			if k >= 1.0:
+				main.spawn_at(mv.team, mv.unit, to)
+				_ps(to + Vector3(0, 0.3, 0), _dust_mat, _dust_grad, 5, 1.0, Vector2(0.5, 1.5), Vector2(0.8, 1.4), Vector3.ZERO, 88.0)
+				node.queue_free()
+				movers.remove_at(i)
+			continue
 		if mv.kind != "crate" and d.length_squared() > 0.0001 and absf(d.normalized().y) < 0.995:
 			node.look_at_from_position(node.position, pos, Vector3.UP, true)
 		node.position = pos

@@ -21,6 +21,10 @@ func _init(m: Node, team_id: int, diff: int) -> void:
 	team = team_id
 	difficulty = diff
 	t = main.teams[team_id]
+	# الجيش الجوي يبني المطار مبكراً
+	if t.produces("airfield").size() > 1:
+		build_list.erase("airfield")
+		build_list.insert(build_list.find("factory") + 1, "airfield")
 	match diff:
 		0:
 			wave_size = 8
@@ -200,6 +204,9 @@ func _produce() -> void:
 		# مع وجود مصنع: المشاة أقل حتى يبقى مال للمركبات
 		if has_factory and b.kind == "barracks" and (b.queue.size() >= 1 or t.money < 700.0):
 			continue
+		# نوفّر المال لمركبة أو طائرة غالية اخترناها
+		if b.kind == "barracks" and saving != "" and t.money < main.cost_of(team, saving) + 250.0:
+			continue
 		var k := ""
 		var opts: Array = t.produces(b.kind)
 		opts = opts.filter(func(x) -> bool: return main.can_queue(team, x))
@@ -209,23 +216,45 @@ func _produce() -> void:
 			"barracks":
 				# الأول مشاة عادي، والأخير مضاد للدروع
 				var anti: bool = enemy_vehicles + enemy_air > 0 and (randf() < 0.5 or enemy_vehicles + enemy_air > enemy_inf)
-				k = opts[opts.size() - 1] if anti else opts[0]
-			"factory":
-				k = _pick_vehicle(opts, enemy_air)
-			"airfield":
-				k = opts[0]
-		if k != "" and t.money - reserve >= main.cost_of(team, k):
+				if anti:
+					k = opts[opts.size() - 1]
+				elif opts.size() > 2 and randf() < 0.45:
+					# وحدات خاصة (قنّاص، صاعقة، لهب، هاون)
+					k = opts[1 + randi() % (opts.size() - 2)]
+				else:
+					k = opts[0]
+			"factory", "airfield":
+				var held: String = saving_for.get(b.kind, "")
+				if held in opts:
+					k = held
+				else:
+					k = _pick_vehicle(opts, enemy_air) if b.kind == "factory" else opts[randi() % opts.size()]
+		if k == "":
+			continue
+		if t.money - reserve >= main.cost_of(team, k):
 			main.queue_unit(team, k, b)
+			if saving_for.get(b.kind, "") == k:
+				saving_for.erase(b.kind)
+		elif b.kind != "barracks":
+			saving_for[b.kind] = k
+	saving = ""
+	for kk in saving_for.values():
+		saving = kk
 
 
 ## اختيار مركبة حسب الجيش: الأقوى غالباً، والمضاد للطائرات إذا كثرت طائرات العدو
+var saving_for := {}
+var saving := ""
+
+
 func _pick_vehicle(opts: Array, enemy_air: int) -> String:
 	if enemy_air > 2:
-		for aa in ["flak_tank", "jeep", "technical", "quad"]:
+		for aa in ["flak_tank", "missile_carrier", "jeep", "technical", "quad", "apc"]:
 			if aa in opts and randf() < 0.5:
 				return aa
 	var weights := {"tank": 6, "jeep": 2, "heavy_tank": 5, "flak_tank": 1, "artillery": 2, "mlrs": 2,
-		"quad": 2, "technical": 4, "buggy": 3, "old_tank": 3}
+		"quad": 2, "technical": 4, "buggy": 3, "old_tank": 3, "apc": 5, "laser_tank": 6, "missile_carrier": 3,
+		"tank_destroyer": 6}
 	var total := 0
 	for o in opts:
 		total += weights.get(o, 1)

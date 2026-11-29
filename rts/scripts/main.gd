@@ -65,6 +65,7 @@ var shot_done := false
 var shot_base := false
 var shot_dist := 40.0
 var shot_showcase := false
+var shot_lay: Array = []
 var shot_fx := false
 var shot_at := Vector2(-1, -1)
 var shot_frames := 40
@@ -95,6 +96,9 @@ func _ready() -> void:
 			shot_base = true
 		elif a == "--shot-showcase":
 			shot_showcase = true
+		elif a.begins_with("--shot-lay="):
+			shot_showcase = true
+			shot_lay = Array(a.split("=")[1].split(","))
 		elif a == "--shot-fx":
 			shot_fx = true
 			shot_showcase = true
@@ -1176,18 +1180,51 @@ func use_power(team: int, k: String, target: Vector3) -> bool:
 			var inf: Array = teams[team].produces("barracks")
 			var cells := grid.free_slots(grid.to_cell(target), 6)
 			for i in cells.size():
-				var u := Unit.new()
-				u.setup(self, team, inf[0] if i % 3 else inf[inf.size() - 1])
-				world.add_child(u)
-				u.position = grid.to_world(cells[i])
-				u.position.y = ground_y(u.position.x, u.position.z)
-				units.append(u)
-				teams[team].units_built += 1
+				spawn_at(team, inf[0] if i % 3 else inf[inf.size() - 1], grid.to_world(cells[i]))
+		"paradrop":
+			var inf: Array = teams[team].produces("barracks")
+			var kinds: Array = []
+			for i in 6:
+				kinds.append(inf[1] if i % 3 == 2 else inf[0])
+			fx.paradrop(team, target, kinds)
+		"emp":
+			fx.emp(target)
+			for u in units:
+				if u.alive and u.is_vehicle and hostile(u.team, team) and u.position.distance_to(target) < 14.0:
+					u.stun(10.0)
+		"reinforce":
+			var hq = null
+			for b in buildings:
+				if b.team == team and b.kind == "hq":
+					hq = b
+			if hq:
+				var p: Vector3 = hq.dock_point() + Vector3(6, 0, 4)
+				var veh: Array = teams[team].produces("factory")
+				var inf: Array = teams[team].produces("barracks")
+				var cells := grid.free_slots(grid.to_cell(p), 6)
+				for i in mini(cells.size(), 6):
+					var uk: String = veh[mini(1, veh.size() - 1)] if i < 2 else inf[0]
+					fx.ambush_dust(grid.to_world(cells[i]))
+					spawn_at(team, uk, grid.to_world(cells[i]))
+				if team == 0:
+					hud.msg("وصلت التعزيزات قرب مركز القيادة", Color(0.6, 1.0, 0.7))
 	if team == 0 and k == "supply":
 		audio.ui_sound("cash")
 	if hostile(team, 0) and k != "supply":
 		hud.msg("تحذير: العدو يستخدم " + Data.POWERS[k].name + "!", Color(1.0, 0.45, 0.35))
 	return true
+
+
+## وحدة تظهر مباشرة (كمين، إنزال مظلي، تعزيزات)
+func spawn_at(team: int, kind: String, p: Vector3) -> Unit:
+	var u := Unit.new()
+	u.setup(self, team, kind)
+	world.add_child(u)
+	u.position = p
+	u.position.y = ground_y(p.x, p.z)
+	units.append(u)
+	teams[team].units_built += 1
+	return u
 
 
 func launch_silo(team: int, b: Building, target: Vector3) -> bool:
@@ -1689,6 +1726,10 @@ func _frame_battle() -> void:
 			["jeep", Vector3(4.5, 0, -0.5)], ["heavy_tank", Vector3(-6.0, 0, -1.0)],
 			["old_tank", Vector3(-1.0, 0, -6.5)], ["flak_tank", Vector3(5.0, 0, -6.0)],
 			["technical", Vector3(9.5, 0, 2.0)]]
+		if not shot_lay.is_empty():
+			lay = []
+			for i in shot_lay.size():
+				lay.append([shot_lay[i], Vector3((i % 4) * 5.5 - 8.0, 0, floorf(i / 4.0) * -6.0 + 3.0)])
 		for l in lay:
 			var u := spawn_unit(0, l[0], hq)
 			u.position = c + (l[1] as Vector3)
@@ -1696,10 +1737,11 @@ func _frame_battle() -> void:
 			u.heading = 0.4
 			u.cmd_stop()
 			made.append(u)
-		made[0].turret.rotation.y = -1.1
+		if shot_lay.is_empty():
+			made[0].turret.rotation.y = -1.1
+			made[6].turret.rotation.y = -1.3
 		var turn := 1.2
-		made[6].turret.rotation.y = -1.3
-		for u in made.slice(7):
+		for u in (made if not shot_lay.is_empty() else made.slice(7)):
 			if u.turret:
 				u.turret.rotation.y = turn
 				turn = -turn * 0.9
