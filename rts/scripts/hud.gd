@@ -34,7 +34,8 @@ var end_stats: Label
 var diff_btns: Array[Button] = []
 var msg_t := 0.0
 var shown_money := 0.0
-var ctx_src = null           # المبنى المحدد الذي تُعرض وحداته
+var ctx_src = null
+var flash_rect: ColorRect           # المبنى المحدد الذي تُعرض وحداته
 
 
 func _ready() -> void:
@@ -70,6 +71,11 @@ func _ready() -> void:
 	alert_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	alert_lbl.add_theme_constant_override("outline_size", 6)
 	root.add_child(alert_lbl)
+	flash_rect = ColorRect.new()
+	flash_rect.color = Color(1, 0.97, 0.9, 0.0)
+	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(flash_rect)
 	_build_menu()
 	_build_pause()
 	_build_end()
@@ -315,7 +321,7 @@ func _pick_diff(i: int) -> void:
 
 func _build_pause() -> void:
 	pause_panel = _modal()
-	var p := _center_panel(340, 330)
+	var p := _center_panel(340, 400)
 	pause_panel.add_child(p)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
@@ -328,6 +334,12 @@ func _build_pause() -> void:
 		main.toggle_quality()
 		q.text = "جودة الرسوم: " + ("عالية" if Game.high_quality else "منخفضة"))
 	vb.add_child(q)
+	var snd := _btn("", func() -> void: pass, Vector2(300, 54))
+	snd.text = "الصوت: " + ("تشغيل" if Sfx.enabled else "إيقاف")
+	snd.pressed.connect(func() -> void:
+		Sfx.enabled = not Sfx.enabled
+		snd.text = "الصوت: " + ("تشغيل" if Sfx.enabled else "إيقاف"))
+	vb.add_child(snd)
 	vb.add_child(_btn("إعادة المعركة", func() -> void: main.restart(true), Vector2(300, 54)))
 	vb.add_child(_btn("القائمة الرئيسية", func() -> void: main.restart(false), Vector2(300, 54)))
 
@@ -372,6 +384,13 @@ func show_end(won: bool, stats: String) -> void:
 	end_title.text = "النصر!" if won else "الهزيمة"
 	end_title.add_theme_color_override("font_color", Color(0.5, 1.0, 0.5) if won else Color(1.0, 0.4, 0.3))
 	end_stats.text = stats
+
+
+## وميض أبيض يملأ الشاشة (الصاروخ الاستراتيجي)
+func flash_screen() -> void:
+	flash_rect.color.a = 0.9
+	var tw := create_tween()
+	tw.tween_property(flash_rect, "color:a", 0.0, 1.6).set_ease(Tween.EASE_OUT)
 
 
 func msg(text: String, col := Color.WHITE) -> void:

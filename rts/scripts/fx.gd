@@ -1,85 +1,159 @@
 class_name Fx
 extends Node3D
-## المؤثرات: طلقات، قذائف، صواريخ، مضاد طيران، انفجارات، دخان ونار، آثار حروق، حطام،
-## وقدرات القائد (ضربة جوية، قصف مدفعي، إنزال إمدادات، الصاروخ الاستراتيجي).
+## مؤثرات المعركة: وميض الفوهة، قذائف متوهجة، صواريخ بلهب ودخان باقٍ، شرر وغبار عند الإصابة،
+## انفجارات بطبقات (وميض وضوء، كرة نار، شظايا، شرر، موجة صدمة، دخان كثيف يرتفع)،
+## أبراج دبابات تطير عند تدميرها، أنقاض مشتعلة للمباني، وقدرات القائد والصاروخ الاستراتيجي.
 
 var main: Node
+var sfx: Sfx
 var projectiles: Array = []
-var temps: Array = []        # [node, time_left, kind, total]
-var movers: Array = []       # طائرات وصواريخ كبيرة: {node, from, to, t, dur, on_done, ...}
+var temps: Array = []        # [node, time_left, kind, total, extra]
+var movers: Array = []
 var decals: Array = []
+var tosses: Array = []       # أجسام مقذوفة: {node, vel, spin}
 
-var _tracer_mesh: BoxMesh
-var _shell_mesh: SphereMesh
-var _rocket_mesh: BoxMesh
-var _flash_mesh: SphereMesh
 var _quad: QuadMesh
+var _tracer_mesh: BoxMesh
+var _debris_mesh: BoxMesh
 var _fire_mat: StandardMaterial3D
 var _smoke_mat: StandardMaterial3D
 var _dust_mat: StandardMaterial3D
+var _spark_mat: StandardMaterial3D
+var _flash_mat: StandardMaterial3D
+var _debris_mat: StandardMaterial3D
+var _dirt_mat: StandardMaterial3D
+var _scorch_tex: Texture2D
+var _ring_tex: Texture2D
 var _fire_grad: Gradient
 var _smoke_grad: Gradient
+var _black_smoke_grad: Gradient
 var _dust_grad: Gradient
-var _scale_curve: Curve
-var _scorch_tex: Texture2D
+var _spark_grad: Gradient
+var _grow: Curve
+var _shrink: Curve
 
 
 func _ready() -> void:
-	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.07, 0.07, 1.0)
-	_shell_mesh = SphereMesh.new()
-	_shell_mesh.radius = 0.16
-	_shell_mesh.height = 0.32
-	_shell_mesh.radial_segments = 6
-	_shell_mesh.rings = 3
-	_rocket_mesh = BoxMesh.new()
-	_rocket_mesh.size = Vector3(0.14, 0.14, 0.6)
-	_flash_mesh = SphereMesh.new()
-	_flash_mesh.radius = 0.3
-	_flash_mesh.height = 0.6
-	_flash_mesh.radial_segments = 6
-	_flash_mesh.rings = 3
+	sfx = Sfx.new()
+	add_child(sfx)
 	_quad = QuadMesh.new()
 	_quad.size = Vector2(1, 1)
-	_fire_mat = _particle_mat(true)
-	_smoke_mat = _particle_mat(false)
-	_dust_mat = _particle_mat(false)
-	_fire_grad = Gradient.new()
-	_fire_grad.set_color(0, Color(1.0, 0.9, 0.5, 1.0))
-	_fire_grad.set_color(1, Color(0.6, 0.1, 0.0, 0.0))
-	_fire_grad.add_point(0.35, Color(1.0, 0.45, 0.1, 0.9))
-	_smoke_grad = Gradient.new()
-	_smoke_grad.set_color(0, Color(0.22, 0.2, 0.18, 0.75))
-	_smoke_grad.set_color(1, Color(0.3, 0.3, 0.3, 0.0))
-	_dust_grad = Gradient.new()
-	_dust_grad.set_color(0, Color(0.62, 0.55, 0.42, 0.45))
-	_dust_grad.set_color(1, Color(0.62, 0.55, 0.42, 0.0))
-	_scale_curve = Curve.new()
-	_scale_curve.add_point(Vector2(0, 0.4))
-	_scale_curve.add_point(Vector2(0.3, 1.0))
-	_scale_curve.add_point(Vector2(1, 1.4))
-	_scorch_tex = _make_scorch()
+	_tracer_mesh = BoxMesh.new()
+	_tracer_mesh.size = Vector3(0.05, 0.05, 1.0)
+	_debris_mesh = BoxMesh.new()
+	_debris_mesh.size = Vector3(0.22, 0.14, 0.3)
+	_fire_mat = _pmat(_tex_fire(), true)
+	_smoke_mat = _pmat(_tex_smoke(7), false)
+	_dust_mat = _pmat(_tex_smoke(19), false)
+	_spark_mat = _pmat(_tex_spark(), true)
+	_flash_mat = _pmat(_tex_star(), true)
+	_flash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_debris_mat = Models.mat(Color(0.1, 0.09, 0.08), 0.9, 0.2)
+	_debris_mat.vertex_color_use_as_albedo = false
+	_dirt_mat = Models.mat(Color(0.42, 0.34, 0.24), 1.0, 0.0)
+	_scorch_tex = _tex_scorch()
+	_ring_tex = _tex_ring()
+	_fire_grad = _grad([[0.0, Color(1.0, 0.95, 0.75, 1.0)], [0.15, Color(1.0, 0.7, 0.25, 0.95)],
+		[0.45, Color(0.9, 0.3, 0.05, 0.7)], [0.75, Color(0.3, 0.1, 0.03, 0.35)], [1.0, Color(0.1, 0.08, 0.06, 0.0)]])
+	_smoke_grad = _grad([[0.0, Color(0.25, 0.22, 0.2, 0.0)], [0.08, Color(0.22, 0.2, 0.18, 0.75)],
+		[0.6, Color(0.35, 0.33, 0.31, 0.45)], [1.0, Color(0.45, 0.43, 0.4, 0.0)]])
+	_black_smoke_grad = _grad([[0.0, Color(0.08, 0.07, 0.06, 0.0)], [0.1, Color(0.07, 0.06, 0.05, 0.85)],
+		[0.6, Color(0.16, 0.15, 0.14, 0.55)], [1.0, Color(0.3, 0.29, 0.28, 0.0)]])
+	_dust_grad = _grad([[0.0, Color(0.62, 0.53, 0.4, 0.0)], [0.1, Color(0.6, 0.52, 0.4, 0.6)],
+		[1.0, Color(0.65, 0.58, 0.46, 0.0)]])
+	_spark_grad = _grad([[0.0, Color(1.0, 0.95, 0.7, 1.0)], [0.5, Color(1.0, 0.6, 0.2, 0.9)], [1.0, Color(0.8, 0.2, 0.05, 0.0)]])
+	_grow = Curve.new()
+	_grow.add_point(Vector2(0, 0.3))
+	_grow.add_point(Vector2(0.25, 0.9))
+	_grow.add_point(Vector2(1, 1.6))
+	_shrink = Curve.new()
+	_shrink.add_point(Vector2(0, 1.0))
+	_shrink.add_point(Vector2(1, 0.1))
 
 
-func _particle_mat(additive: bool) -> StandardMaterial3D:
+# ------------------------------------------------------------------ الخامات المولَّدة
+
+func _grad(pts: Array) -> Gradient:
+	var g := Gradient.new()
+	g.set_offset(0, pts[0][0])
+	g.set_color(0, pts[0][1])
+	g.set_offset(1, pts[pts.size() - 1][0])
+	g.set_color(1, pts[pts.size() - 1][1])
+	for i in range(1, pts.size() - 1):
+		g.add_point(pts[i][0], pts[i][1])
+	return g
+
+
+func _pmat(tex: Texture2D, additive: bool) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = tex
+	m.disable_receive_shadows = true
 	if additive:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	var img := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
-	for y in 32:
-		for x in 32:
-			var d := Vector2(x - 15.5, y - 15.5).length() / 16.0
-			var a := clampf(1.0 - d, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1, 1, 1, a * a))
-	m.albedo_texture = ImageTexture.create_from_image(img)
 	return m
 
 
-func _make_scorch() -> Texture2D:
+func _tex_smoke(seed_value: int) -> Texture2D:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value
+	n.frequency = 0.09
+	n.fractal_octaves = 4
+	var s := 64
+	var img := Image.create_empty(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
+			var d := Vector2(x - s * 0.5 + 0.5, y - s * 0.5 + 0.5).length() / (s * 0.5)
+			var nv := n.get_noise_2d(x, y) * 0.5 + 0.5
+			var a := clampf((1.0 - d) * 1.6 - (1.0 - nv) * 0.9, 0.0, 1.0)
+			var shade := 0.75 + 0.25 * nv - (0.2 if y > s * 0.55 else 0.0) * d
+			img.set_pixel(x, y, Color(shade, shade, shade, a * a))
+	return ImageTexture.create_from_image(img)
+
+
+func _tex_fire() -> Texture2D:
+	var n := FastNoiseLite.new()
+	n.seed = 3
+	n.frequency = 0.12
+	var s := 64
+	var img := Image.create_empty(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
+			var d := Vector2(x - s * 0.5 + 0.5, y - s * 0.5 + 0.5).length() / (s * 0.5)
+			var nv := n.get_noise_2d(x, y) * 0.5 + 0.5
+			var a := clampf(1.0 - d * (1.1 - nv * 0.5), 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, pow(a, 1.6)))
+	return ImageTexture.create_from_image(img)
+
+
+func _tex_spark() -> Texture2D:
+	var s := 16
+	var img := Image.create_empty(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
+			var d := Vector2(x - 7.5, y - 7.5).length() / 8.0
+			img.set_pixel(x, y, Color(1, 1, 1, pow(clampf(1.0 - d, 0.0, 1.0), 2.5)))
+	return ImageTexture.create_from_image(img)
+
+
+func _tex_star() -> Texture2D:
+	var s := 64
+	var img := Image.create_empty(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
+			var p := Vector2(x - 31.5, y - 31.5) / 32.0
+			var core := clampf(1.0 - p.length() * 2.2, 0.0, 1.0)
+			var rays := clampf(1.0 - absf(p.x) * 14.0, 0.0, 1.0) * clampf(1.0 - absf(p.y), 0.0, 1.0)
+			rays = maxf(rays, clampf(1.0 - absf(p.y) * 14.0, 0.0, 1.0) * clampf(1.0 - absf(p.x), 0.0, 1.0))
+			var a := clampf(core + rays * 0.8, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	return ImageTexture.create_from_image(img)
+
+
+func _tex_scorch() -> Texture2D:
 	var img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.15
@@ -87,129 +161,267 @@ func _make_scorch() -> Texture2D:
 		for x in 64:
 			var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
 			var a := clampf(1.0 - d + noise.get_noise_2d(x, y) * 0.35, 0.0, 1.0)
-			img.set_pixel(x, y, Color(0.06, 0.05, 0.04, smoothstep(0.0, 0.6, a) * 0.85))
+			img.set_pixel(x, y, Color(0.05, 0.04, 0.035, smoothstep(0.0, 0.6, a) * 0.88))
 	return ImageTexture.create_from_image(img)
 
 
-func _mesh_node(mesh: Mesh, c: Color, emit: float) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = Models.mat(c, 1.0, 0.0, emit, true)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	return mi
+func _tex_ring() -> Texture2D:
+	var img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
+			var a := clampf(1.0 - absf(d - 0.8) * 6.0, 0.0, 1.0) * clampf(d * 1.5, 0.0, 1.0)
+			img.set_pixel(x, y, Color(0.85, 0.78, 0.65, a * 0.8))
+	return ImageTexture.create_from_image(img)
 
 
-# ------------------------------------------------------------------ الإطلاق
+# ------------------------------------------------------------------ أدوات الجسيمات
 
-func shot(from: Vector3, to: Vector3, kind: String, target, dmg: float, attacker) -> void:
-	_flash(from, 0.06, Color(1.0, 0.85, 0.4))
-	match kind:
-		"bullet", "flak":
-			var mi := _mesh_node(_tracer_mesh, Color(1.0, 0.9, 0.5), 4.0)
-			var len := from.distance_to(to)
-			mi.position = (from + to) * 0.5
-			if absf((to - from).normalized().y) < 0.98:
-				mi.look_at_from_position(mi.position, to, Vector3.UP)
-			mi.scale = Vector3(1, 1, len)
-			temps.append([mi, 0.05, "plain", 0.05])
-			main.apply_hit(target, dmg, attacker)
-			if kind == "flak":
-				explosion(to + Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)), 0.18, false)
-		"shell":
-			var mi := _mesh_node(_shell_mesh, Color(1.0, 0.7, 0.3), 5.0)
-			mi.position = from
-			projectiles.append({"node": mi, "from": from, "to": to, "t": 0.0,
-				"dur": from.distance_to(to) / 55.0, "arc": 0.4, "target": target, "dmg": dmg,
-				"attacker": attacker, "boom": 0.7})
-		"rocket":
-			var mi := _mesh_node(_rocket_mesh, Color(1.0, 0.95, 0.8), 2.0)
-			mi.position = from
-			mi.add_child(_trail())
-			projectiles.append({"node": mi, "from": from, "to": to, "t": 0.0,
-				"dur": from.distance_to(to) / 30.0, "arc": 1.2, "target": target, "dmg": dmg,
-				"attacker": attacker, "boom": 0.9})
-
-
-func _trail() -> CPUParticles3D:
-	var trail := CPUParticles3D.new()
-	trail.mesh = _quad
-	trail.material_override = _smoke_mat
-	trail.amount = 24
-	trail.lifetime = 0.7
-	trail.local_coords = false
-	trail.direction = Vector3(0, 1, 0)
-	trail.spread = 30.0
-	trail.initial_velocity_min = 0.2
-	trail.initial_velocity_max = 0.6
-	trail.gravity = Vector3(0, 0.5, 0)
-	trail.scale_amount_min = 0.4
-	trail.scale_amount_max = 0.8
-	trail.scale_amount_curve = _scale_curve
-	trail.color_ramp = _smoke_grad
-	return trail
-
-
-func _flash(p: Vector3, life: float, c: Color) -> void:
-	var mi := _mesh_node(_flash_mesh, c, 6.0)
-	mi.position = p
-	temps.append([mi, life, "plain", life])
-
-
-func explosion(p: Vector3, size: float, ground := true) -> void:
-	var fire := _burst(p, _fire_mat, _fire_grad, int(12 + 20 * size), 0.5 + 0.25 * size,
-		Vector2(3.0, 8.0) * size, Vector2(0.9, 1.8) * size, Vector3(0, 1.5, 0))
-	fire.emitting = true
-	var fl := _mesh_node(_flash_mesh, Color(1.0, 0.75, 0.35), 8.0)
-	fl.position = p + Vector3(0, 0.5, 0)
-	fl.scale = Vector3.ONE * (1.4 + size * 2.5)
-	temps.append([fl, 0.12, "shrink", 0.12])
-	temps.append([fire, 1.2 + size, "plain", 1.0])
-	if size >= 0.25:
-		var smoke := _burst(p + Vector3(0, 0.5, 0), _smoke_mat, _smoke_grad, int(8 + 10 * size), 1.6 + 0.8 * size,
-			Vector2(0.8, 2.5) * size, Vector2(1.4, 2.8) * size, Vector3(0, 2.2, 0))
-		smoke.emitting = true
-		temps.append([smoke, 2.8 + size, "plain", 1.0])
-	if size >= 0.9:
-		var light := OmniLight3D.new()
-		light.light_color = Color(1.0, 0.6, 0.25)
-		light.light_energy = 3.0 * size
-		light.omni_range = 6.0 + size * 5.0
-		light.position = p + Vector3(0, 2, 0)
-		add_child(light)
-		temps.append([light, 0.25, "plain", 0.25])
-		if main.input_ctrl:
-			main.input_ctrl.shake(minf(0.25 * size, 1.0), p)
-	if ground and size >= 0.2:
-		scorch(p, 1.0 + size * 2.5)
-
-
-func _burst(p: Vector3, m: Material, grad: Gradient, amount: int, life: float, vel: Vector2,
-		scl: Vector2, grav: Vector3) -> CPUParticles3D:
+func _ps(p: Vector3, mat: Material, grad: Gradient, amount: int, life: float, vel: Vector2, scl: Vector2,
+		grav := Vector3.ZERO, spread := 75.0, dir := Vector3.UP, mesh: Mesh = null, one_shot := true) -> CPUParticles3D:
 	var c := CPUParticles3D.new()
-	c.mesh = _quad
-	c.material_override = m
-	c.one_shot = true
-	c.explosiveness = 0.92
-	c.amount = amount
+	c.mesh = mesh if mesh else _quad
+	c.material_override = mat
+	c.one_shot = one_shot
+	c.explosiveness = 0.9 if one_shot else 0.0
+	c.amount = maxi(1, amount)
 	c.lifetime = life
-	c.direction = Vector3(0, 1, 0)
-	c.spread = 75.0
+	c.direction = dir
+	c.spread = spread
 	c.initial_velocity_min = vel.x
 	c.initial_velocity_max = vel.y
 	c.gravity = grav
-	c.damping_min = 2.0
-	c.damping_max = 4.0
+	c.damping_min = 1.0
+	c.damping_max = 3.0
 	c.scale_amount_min = scl.x
 	c.scale_amount_max = scl.y
-	c.scale_amount_curve = _scale_curve
-	c.color_ramp = grad
+	c.scale_amount_curve = _grow if mesh == null else _shrink
+	if grad:
+		c.color_ramp = grad
+	c.angle_min = 0.0
+	c.angle_max = 360.0
 	c.position = p
+	c.local_coords = false
+	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(c)
+	c.emitting = true
+	temps.append([c, life + 0.3 if one_shot else 1e9, "plain", life])
 	return c
 
 
-## أثر حرق على الأرض (حد أقصى 40 أثراً)
+func _light(p: Vector3, energy: float, rng: float, life: float, col := Color(1.0, 0.62, 0.28)) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = col
+	l.light_energy = energy
+	l.omni_range = rng
+	l.position = p
+	add_child(l)
+	temps.append([l, life, "light", life, energy])
+
+
+func _billboard(p: Vector3, size: float, life: float, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _quad
+	var m := _flash_mat.duplicate() as StandardMaterial3D
+	m.vertex_color_use_as_albedo = false
+	m.albedo_color = col
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = p
+	mi.scale = Vector3.ONE * size
+	mi.rotation.z = randf() * TAU
+	add_child(mi)
+	temps.append([mi, life, "fade", life, m])
+
+
+func _shockwave(p: Vector3, radius: float, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2, 2)
+	mi.mesh = pm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = _ring_tex
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(p.x, main.ground_y(p.x, p.z) + 0.3, p.z)
+	mi.scale = Vector3.ONE * 0.3
+	add_child(mi)
+	temps.append([mi, life, "wave", life, [m, radius]])
+
+
+# ------------------------------------------------------------------ الإطلاق والإصابة
+
+func shot(from: Vector3, to: Vector3, kind: String, target, dmg: float, attacker) -> void:
+	var dir := (to - from).normalized()
+	match kind:
+		"bullet":
+			_billboard(from + dir * 0.15, 0.55, 0.05, Color(1.0, 0.8, 0.45))
+			if randf() < 0.45:
+				_tracer(from, to, Color(1.0, 0.85, 0.45))
+			sfx.play("rifle" if not (Entity.valid(attacker) and attacker.kind == "jeep") else "mg", from, -6.0)
+			main.apply_hit(target, dmg, attacker)
+			_impact(to, target, 0.4)
+		"flak":
+			_billboard(from + dir * 0.3, 1.0, 0.06, Color(1.0, 0.8, 0.45))
+			_tracer(from, to, Color(1.0, 0.75, 0.35))
+			sfx.play("flak", from, -2.0)
+			main.apply_hit(target, dmg, attacker)
+			var burst := to + Vector3(randf_range(-1.5, 1.5), randf_range(-0.5, 1.0), randf_range(-1.5, 1.5))
+			_billboard(burst, 1.6, 0.08, Color(1.0, 0.75, 0.4))
+			_ps(burst, _smoke_mat, _black_smoke_grad, 4, 2.2, Vector2(0.2, 0.8), Vector2(1.2, 2.0), Vector3(0, 0.3, 0), 180.0)
+		"shell":
+			var big: bool = Entity.valid(attacker) and attacker.is_building()
+			_muzzle_blast(from, dir, 1.0 if big else 1.3)
+			sfx.play("cannon", from, 2.0)
+			var mi := MeshInstance3D.new()
+			mi.mesh = _tracer_mesh
+			mi.material_override = Models.mat(Color(1.0, 0.75, 0.35), 1.0, 0.0, 6.0, true)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.scale = Vector3(2.5, 2.5, 1.6)
+			add_child(mi)
+			mi.position = from
+			projectiles.append({"node": mi, "from": from, "to": to, "t": 0.0,
+				"dur": from.distance_to(to) / 75.0, "arc": 0.3, "target": target, "dmg": dmg,
+				"attacker": attacker, "boom": 0.45, "kind": "shell"})
+		"rocket":
+			_billboard(from + dir * 0.3, 1.2, 0.08, Color(1.0, 0.8, 0.5))
+			_ps(from - dir * 0.6, _dust_mat, _smoke_grad, 6, 1.4, Vector2(0.5, 1.5), Vector2(0.8, 1.4), Vector3(0, 0.3, 0), 60.0, -dir)
+			sfx.play("rocket", from, -1.0)
+			var r := _rocket_node()
+			r.position = from
+			projectiles.append({"node": r, "from": from, "to": to, "t": 0.0,
+				"dur": from.distance_to(to) / 26.0, "arc": 1.0, "target": target, "dmg": dmg,
+				"attacker": attacker, "boom": 0.7, "kind": "rocket", "wob": randf() * TAU})
+
+
+func _tracer(from: Vector3, to: Vector3, c: Color) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _tracer_mesh
+	mi.material_override = Models.mat(c, 1.0, 0.0, 5.0, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var len := from.distance_to(to)
+	mi.position = (from + to) * 0.5
+	if absf((to - from).normalized().y) < 0.98:
+		mi.look_at_from_position(mi.position, to, Vector3.UP)
+	mi.scale = Vector3(1, 1, minf(len, 4.0))
+	temps.append([mi, 0.05, "plain", 0.05])
+
+
+## وميض فوهة المدفع: نجمة ضوء، كرة لهب صغيرة، دخان وغبار من الأرض
+func _muzzle_blast(p: Vector3, dir: Vector3, size: float) -> void:
+	_billboard(p + dir * 0.4, 2.2 * size, 0.07, Color(1.0, 0.82, 0.5))
+	_ps(p + dir * 0.5, _fire_mat, _fire_grad, 6, 0.25, Vector2(3.0, 7.0), Vector2(0.4, 0.8) * size, Vector3.ZERO, 18.0, dir)
+	_ps(p + dir * 0.8, _smoke_mat, _smoke_grad, 7, 1.8, Vector2(1.0, 3.0), Vector2(0.9, 1.6) * size, Vector3(0, 0.5, 0), 35.0, dir)
+	var g: float = main.ground_y(p.x, p.z)
+	_ps(Vector3(p.x, g + 0.3, p.z) + dir * 1.5, _dust_mat, _dust_grad, 8, 1.6, Vector2(2.0, 4.0), Vector2(1.0, 2.0) * size,
+		Vector3(0, 0.2, 0), 80.0, Vector3(dir.x, 0.15, dir.z).normalized())
+	_light(p + dir * 0.5, 2.5 * size, 7.0, 0.08)
+
+
+## أثر الإصابة: شرر على المعدن والمباني، غبار على المشاة والأرض
+func _impact(p: Vector3, target, size: float) -> void:
+	var metal := false
+	if Entity.valid(target):
+		metal = target.is_building() or target.is_vehicle
+	if metal:
+		_ps(p, _spark_mat, _spark_grad, 5, 0.35, Vector2(3.0, 7.0), Vector2(0.08, 0.16) * (1.0 + size), Vector3(0, -9.0, 0), 70.0)
+	else:
+		_ps(Vector3(p.x, main.ground_y(p.x, p.z) + 0.2, p.z), _dust_mat, _dust_grad, 3, 0.8, Vector2(0.5, 1.5), Vector2(0.4, 0.7), Vector3(0, 0.4, 0), 40.0)
+
+
+func _rocket_node() -> Node3D:
+	var r := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = Models.cyl_mesh(0.07, 0.07, 0.7, 8)
+	body.material_override = Models.mat(Color(0.35, 0.36, 0.3), 0.6, 0.3)
+	body.rotation.x = PI / 2
+	r.add_child(body)
+	var nose := MeshInstance3D.new()
+	nose.mesh = Models.cyl_mesh(0.0, 0.07, 0.18, 8)
+	nose.material_override = Models.mat(Color(0.2, 0.2, 0.18), 0.6, 0.3)
+	nose.rotation.x = PI / 2
+	nose.position.z = 0.44
+	r.add_child(nose)
+	var flame := MeshInstance3D.new()
+	flame.mesh = _quad
+	var fm := _flash_mat.duplicate() as StandardMaterial3D
+	fm.vertex_color_use_as_albedo = false
+	fm.albedo_color = Color(1.0, 0.7, 0.3)
+	flame.material_override = fm
+	flame.position.z = -0.45
+	flame.scale = Vector3.ONE * 0.7
+	r.add_child(flame)
+	var trail := CPUParticles3D.new()
+	trail.mesh = _quad
+	trail.material_override = _smoke_mat
+	trail.amount = 50
+	trail.lifetime = 2.6
+	trail.local_coords = false
+	trail.direction = Vector3(0, 0, -1)
+	trail.spread = 12.0
+	trail.initial_velocity_min = 0.3
+	trail.initial_velocity_max = 0.8
+	trail.gravity = Vector3(0.3, 0.4, 0)
+	trail.damping_min = 1.0
+	trail.damping_max = 2.0
+	trail.scale_amount_min = 0.35
+	trail.scale_amount_max = 0.6
+	trail.scale_amount_curve = _grow
+	trail.color_ramp = _smoke_grad
+	trail.angle_max = 360.0
+	trail.position.z = -0.5
+	r.add_child(trail)
+	add_child(r)
+	return r
+
+
+# ------------------------------------------------------------------ الانفجارات
+
+## انفجار بطبقات. size: 0.2 قذيفة، 1 مركبة/قنبلة، 2.5+ مبنى/صاروخ
+func explosion(p: Vector3, size: float, ground := true) -> void:
+	var gy: float = main.ground_y(p.x, p.z)
+	var on_ground := ground and p.y - gy < 3.0
+	# وميض وضوء
+	_billboard(p + Vector3(0, 0.4, 0), 2.5 + size * 4.0, 0.09 + size * 0.03, Color(1.0, 0.85, 0.55))
+	_light(p + Vector3(0, 1.0 + size, 0), 3.0 + size * 4.0, 6.0 + size * 8.0, 0.15 + size * 0.12)
+	# كرة النار
+	_ps(p, _fire_mat, _fire_grad, int(10 + 18 * size), 0.55 + 0.35 * size, Vector2(1.5, 5.0) * (0.6 + size * 0.7),
+		Vector2(1.0, 2.0) * (0.5 + size), Vector3(0, 2.5, 0), 70.0)
+	# شرر
+	_ps(p, _spark_mat, _spark_grad, int(8 + 16 * size), 0.9, Vector2(6.0, 14.0) * (0.6 + size * 0.4),
+		Vector2(0.1, 0.2), Vector3(0, -9.8, 0), 65.0)
+	# دخان أسود كثيف يرتفع ويبقى
+	if size >= 0.3:
+		_ps(p + Vector3(0, 0.6, 0), _smoke_mat, _black_smoke_grad, int(6 + 12 * size), 3.0 + 2.0 * size,
+			Vector2(0.8, 2.5) * (0.5 + size * 0.5), Vector2(1.6, 2.8) * (0.5 + size * 0.8), Vector3(0.4, 1.6, 0), 40.0)
+	if on_ground:
+		var g := Vector3(p.x, gy + 0.2, p.z)
+		# غبار وتراب يُقذف
+		_ps(g, _dust_mat, _dust_grad, int(6 + 10 * size), 1.8 + size, Vector2(2.0, 6.0) * (0.5 + size * 0.5),
+			Vector2(1.2, 2.4) * (0.5 + size * 0.6), Vector3(0, -0.5, 0), 85.0)
+		_ps(g, _dirt_mat, null, int(4 + 10 * size), 1.4, Vector2(5.0, 11.0) * (0.6 + size * 0.3),
+			Vector2(0.4, 1.0), Vector3(0, -9.8, 0), 40.0, Vector3.UP, _debris_mesh)
+		if size >= 0.2:
+			scorch(p, 0.8 + size * 2.2)
+		if size >= 0.8:
+			_shockwave(p, 5.0 + size * 5.0, 0.5 + size * 0.1)
+	if size >= 0.8:
+		# شظايا معدنية سوداء
+		_ps(p + Vector3(0, 0.5, 0), _debris_mat, null, int(6 + 8 * size), 2.0, Vector2(6.0, 13.0),
+			Vector2(0.6, 1.4), Vector3(0, -9.8, 0), 55.0, Vector3.UP, _debris_mesh)
+		if main.input_ctrl:
+			main.input_ctrl.shake(minf(0.2 * size, 1.2), p)
+	if size >= 3.0:
+		sfx.play("explosion_huge", p, 8.0)
+	elif size >= 0.75:
+		sfx.play("explosion", p, 2.0 + size)
+	elif size >= 0.18:
+		sfx.play("explosion_small", p, -3.0)
+
+
 func scorch(p: Vector3, size: float) -> void:
 	var d := Decal.new()
 	d.texture_albedo = _scorch_tex
@@ -219,7 +431,7 @@ func scorch(p: Vector3, size: float) -> void:
 	d.cull_mask = 1
 	add_child(d)
 	decals.append(d)
-	if decals.size() > 40:
+	if decals.size() > 50:
 		(decals.pop_front() as Node).queue_free()
 
 
@@ -227,8 +439,8 @@ func make_dust() -> CPUParticles3D:
 	var c := CPUParticles3D.new()
 	c.mesh = _quad
 	c.material_override = _dust_mat
-	c.amount = 10
-	c.lifetime = 1.2
+	c.amount = 12
+	c.lifetime = 1.6
 	c.local_coords = false
 	c.emitting = false
 	c.direction = Vector3(0, 1, 0)
@@ -236,54 +448,45 @@ func make_dust() -> CPUParticles3D:
 	c.initial_velocity_min = 0.3
 	c.initial_velocity_max = 1.0
 	c.gravity = Vector3(0, 0.3, 0)
-	c.scale_amount_min = 0.8
-	c.scale_amount_max = 1.6
-	c.scale_amount_curve = _scale_curve
+	c.scale_amount_min = 1.0
+	c.scale_amount_max = 2.0
+	c.scale_amount_curve = _grow
 	c.color_ramp = _dust_grad
-	c.position = Vector3(0, 0.3, -1.2)
+	c.angle_max = 360.0
+	c.position = Vector3(0, 0.3, -1.4)
 	return c
 
 
+## نار ودخان دائمان (مبنى متضرر، حطام)
 func make_fire(size: float) -> Node3D:
 	var n := Node3D.new()
-	var fire := CPUParticles3D.new()
-	fire.mesh = _quad
-	fire.material_override = _fire_mat
-	fire.amount = 18
-	fire.lifetime = 0.8
-	fire.direction = Vector3(0, 1, 0)
-	fire.spread = 15.0
-	fire.initial_velocity_min = 1.0
-	fire.initial_velocity_max = 2.5
-	fire.gravity = Vector3(0, 1, 0)
-	fire.scale_amount_min = 0.6 * size
-	fire.scale_amount_max = 1.2 * size
-	fire.scale_amount_curve = _scale_curve
-	fire.color_ramp = _fire_grad
-	fire.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	fire.emission_sphere_radius = 0.6 * size
-	n.add_child(fire)
-	var smoke := CPUParticles3D.new()
-	smoke.mesh = _quad
-	smoke.material_override = _smoke_mat
-	smoke.amount = 14
-	smoke.lifetime = 3.0
-	smoke.local_coords = false
-	smoke.direction = Vector3(0, 1, 0)
-	smoke.spread = 12.0
-	smoke.initial_velocity_min = 1.5
-	smoke.initial_velocity_max = 2.5
-	smoke.gravity = Vector3(0.4, 0.6, 0)
-	smoke.scale_amount_min = 1.2 * size
-	smoke.scale_amount_max = 2.4 * size
-	smoke.scale_amount_curve = _scale_curve
-	smoke.color_ramp = _smoke_grad
-	smoke.position.y = 0.8
-	n.add_child(smoke)
+	for spec: Array in [[_fire_mat, _fire_grad, 16, 0.9, Vector2(1.0, 2.5), Vector2(0.7, 1.4) * size, Vector3(0, 1.5, 0)],
+			[_smoke_mat, _black_smoke_grad, 18, 4.0, Vector2(1.5, 2.8), Vector2(1.6, 3.0) * size, Vector3(0.6, 0.8, 0)]]:
+		var c := CPUParticles3D.new()
+		c.mesh = _quad
+		c.material_override = spec[0]
+		c.color_ramp = spec[1]
+		c.amount = spec[2]
+		c.lifetime = spec[3]
+		c.local_coords = false
+		c.direction = Vector3.UP
+		c.spread = 14.0
+		c.initial_velocity_min = (spec[4] as Vector2).x
+		c.initial_velocity_max = (spec[4] as Vector2).y
+		c.scale_amount_min = (spec[5] as Vector2).x
+		c.scale_amount_max = (spec[5] as Vector2).y
+		c.scale_amount_curve = _grow
+		c.gravity = spec[6]
+		c.angle_max = 360.0
+		c.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		c.emission_sphere_radius = 0.6 * size
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(c)
 	return n
 
 
-## حطام محترق يبقى ويدخّن ثم يغوص في الأرض
+# ------------------------------------------------------------------ الحطام
+
 func wreck(u: Unit) -> void:
 	var w := Node3D.new()
 	add_child(w)
@@ -295,14 +498,28 @@ func wreck(u: Unit) -> void:
 	if u.air:
 		w.position.y = main.ground_y(w.position.x, w.position.z)
 		w.rotation.z = randf_range(-0.6, 0.6)
-	var f := make_fire(0.8)
+		explosion(w.position + Vector3(0, 0.5, 0), 1.2)
+	# برج الدبابة يُقذف في الهواء
+	if u.turret and u.kind == "tank":
+		var tur_path := u.body.get_path_to(u.turret)
+		var copy: Node3D = m.get_node_or_null(tur_path)
+		if copy:
+			var gt := copy.global_transform
+			copy.get_parent().remove_child(copy)
+			add_child(copy)
+			copy.global_transform = gt
+			tosses.append({"node": copy, "vel": Vector3(randf_range(-3, 3), randf_range(9, 13), randf_range(-3, 3)),
+				"spin": Vector3(randf_range(-6, 6), randf_range(-4, 4), randf_range(-6, 6))})
+			temps.append([copy, 24.0, "sink", 24.0])
+			var tf := make_fire(0.5)
+			copy.add_child(tf)
+	var f := make_fire(0.9)
 	f.position.y = 1.0
 	w.add_child(f)
-	temps.append([w, 22.0, "sink", 22.0])
-	temps.append([f, 8.0, "plain", 8.0])
+	temps.append([w, 24.0, "sink", 24.0])
+	temps.append([f, 10.0, "plain", 10.0])
 
 
-## جندي يسقط
 func corpse(u: Unit) -> void:
 	var w := Node3D.new()
 	add_child(w)
@@ -310,7 +527,31 @@ func corpse(u: Unit) -> void:
 	var m: Node3D = u.body.duplicate()
 	m.transform = Transform3D.IDENTITY
 	w.add_child(m)
-	temps.append([w, 6.0, "fall", 6.0])
+	temps.append([w, 7.0, "fall", 7.0])
+
+
+## انهيار مبنى: سلسلة انفجارات، عمود دخان، أنقاض متفحمة مشتعلة
+func building_destroyed(b: Building) -> void:
+	var p := b.position
+	var half := Vector2(b.size) * Data.CELL * 0.4
+	explosion(p + Vector3(0, 1.5, 0), 2.2)
+	for i in 5:
+		var off := Vector3(randf_range(-half.x, half.x), randf_range(0.5, 2.5), randf_range(-half.y, half.y))
+		movers.append({"node": null, "t": -0.25 - i * 0.3, "dur": 0.0, "kind": "boom", "pos": p + off,
+			"size": randf_range(0.9, 1.4)})
+	var rubble := Node3D.new()
+	add_child(rubble)
+	rubble.global_transform = b.global_transform
+	var m: Node3D = (b.model.root as Node3D).duplicate()
+	rubble.add_child(m)
+	Models.char_model(m)
+	m.scale = Vector3(1.0, 0.32, 1.0)
+	m.rotation = Vector3(randf_range(-0.06, 0.06), 0, randf_range(-0.06, 0.06))
+	var fire := make_fire(1.4)
+	fire.position.y = 1.2
+	rubble.add_child(fire)
+	temps.append([rubble, 40.0, "sink", 40.0])
+	temps.append([fire, 25.0, "plain", 25.0])
 
 
 func marker(p: Vector3, c: Color) -> void:
@@ -323,75 +564,118 @@ func marker(p: Vector3, c: Color) -> void:
 
 # ------------------------------------------------------------------ قدرات القائد
 
-## طائرة تعبر فوق الهدف وتلقي قنابل على امتداد خط
 func airstrike(team: int, target: Vector3) -> void:
 	var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	var from := target - dir * 140.0 + Vector3(0, 28, 0)
 	var to := target + dir * 140.0 + Vector3(0, 28, 0)
-	var jet := _jet(Data.TEAM_COLORS[team])
+	var jet := Models.jet_model(Data.TEAM_COLORS[team])
+	var flame := MeshInstance3D.new()
+	flame.mesh = _quad
+	var fm := _flash_mat.duplicate() as StandardMaterial3D
+	fm.vertex_color_use_as_albedo = false
+	fm.albedo_color = Color(1.0, 0.6, 0.25)
+	flame.material_override = fm
+	flame.position = Vector3(0, 0, -3.8)
+	flame.scale = Vector3.ONE * 1.6
+	jet.add_child(flame)
 	add_child(jet)
 	movers.append({"node": jet, "from": from, "to": to, "t": 0.0, "dur": 4.5, "kind": "jet",
-		"team": team, "target": target, "dir": dir, "dropped": false})
+		"team": team, "target": target, "dir": dir, "dropped": false, "heard": false})
 
 
-func _jet(tc: Color) -> Node3D:
-	var j := Models.jet_model(tc)
-	var flame := _mesh_node(_flash_mesh, Color(1.0, 0.6, 0.2), 6.0)
-	remove_child(flame)
-	j.add_child(flame)
-	flame.position = Vector3(0, 0, -3.8)
-	flame.scale = Vector3(0.9, 0.9, 1.6)
-	return j
-
-
-## قصف مدفعي: قذائف تسقط عشوائياً حول الهدف
 func artillery(team: int, target: Vector3) -> void:
 	for i in 10:
 		var off := Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
 		var p := target + off
 		p.y = main.ground_y(p.x, p.z)
-		var mi := _mesh_node(_shell_mesh, Color(1.0, 0.6, 0.2), 6.0)
-		mi.position = p + Vector3(0, 60, 0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _tracer_mesh
+		mi.material_override = Models.mat(Color(1.0, 0.7, 0.3), 1.0, 0.0, 6.0, true)
+		mi.scale = Vector3(3, 3, 3)
 		mi.visible = false
-		movers.append({"node": mi, "from": p + Vector3(-8, 60, -8), "to": p, "t": -i * 0.35 - 0.8, "dur": 1.2,
+		add_child(mi)
+		movers.append({"node": mi, "from": p + Vector3(-10, 70, -10), "to": p, "t": -i * 0.35 - 0.8, "dur": 1.1,
 			"kind": "shell", "team": team, "dmg": 150.0, "radius": 4.5})
 
 
-## الصاروخ الاستراتيجي
 func strategic_missile(team: int, from: Vector3, target: Vector3) -> void:
 	var m := Node3D.new()
 	var body := Models.missile_model(Data.TEAM_COLORS[team])
 	body.rotation.x = PI / 2
 	body.position.z = -3.6
 	m.add_child(body)
-	var tr := _trail()
-	tr.amount = 60
-	tr.lifetime = 2.0
-	tr.scale_amount_min = 2.0
-	tr.scale_amount_max = 3.5
-	tr.position = Vector3(0, 0, -3.5)
-	m.add_child(tr)
+	var trail := CPUParticles3D.new()
+	trail.mesh = _quad
+	trail.material_override = _smoke_mat
+	trail.color_ramp = _smoke_grad
+	trail.amount = 90
+	trail.lifetime = 4.0
+	trail.local_coords = false
+	trail.direction = Vector3(0, 0, -1)
+	trail.spread = 10.0
+	trail.initial_velocity_min = 1.0
+	trail.initial_velocity_max = 2.0
+	trail.scale_amount_min = 2.0
+	trail.scale_amount_max = 3.5
+	trail.scale_amount_curve = _grow
+	trail.angle_max = 360.0
+	trail.position = Vector3(0, 0, -3.8)
+	m.add_child(trail)
+	var flame := MeshInstance3D.new()
+	flame.mesh = _quad
+	var fm := _flash_mat.duplicate() as StandardMaterial3D
+	fm.vertex_color_use_as_albedo = false
+	fm.albedo_color = Color(1.0, 0.7, 0.35)
+	flame.material_override = fm
+	flame.position = Vector3(0, 0, -4.0)
+	flame.scale = Vector3.ONE * 3.0
+	m.add_child(flame)
 	add_child(m)
 	m.position = from
+	_ps(from, _smoke_mat, _smoke_grad, 30, 5.0, Vector2(3.0, 8.0), Vector2(3.0, 5.0), Vector3(0, 0.5, 0), 90.0)
+	sfx.play("rocket", from, 8.0, 0.6)
 	movers.append({"node": m, "from": from, "to": target, "t": 0.0, "dur": 7.0, "kind": "missile",
 		"team": team, "arc": 70.0})
 
 
-## صندوق إمدادات بالمظلة
+func _nuke(p: Vector3, team: int) -> void:
+	explosion(p, 3.5)
+	for b in 8:
+		explosion(p + Vector3(randf_range(-11, 11), randf_range(0, 2), randf_range(-11, 11)), 1.4)
+	# عمود نار وسحابة على شكل فطر
+	_ps(p, _fire_mat, _fire_grad, 60, 3.0, Vector2(6.0, 14.0), Vector2(4.0, 7.0), Vector3(0, 4.0, 0), 15.0)
+	_ps(p + Vector3(0, 14, 0), _fire_mat, _fire_grad, 40, 3.5, Vector2(4.0, 9.0), Vector2(5.0, 9.0), Vector3(0, 1.0, 0), 90.0, Vector3.UP)
+	_ps(p + Vector3(0, 6, 0), _smoke_mat, _black_smoke_grad, 60, 12.0, Vector2(3.0, 9.0), Vector2(6.0, 12.0), Vector3(0.6, 1.8, 0), 25.0)
+	_ps(p + Vector3(0, 1, 0), _dust_mat, _dust_grad, 50, 6.0, Vector2(10.0, 22.0), Vector2(4.0, 8.0), Vector3(0, 0.2, 0), 88.0,
+		Vector3(0, 0.05, 0))
+	_shockwave(p, 38.0, 1.4)
+	_light(p + Vector3(0, 10, 0), 16.0, 80.0, 1.6, Color(1.0, 0.8, 0.55))
+	if main.input_ctrl:
+		main.input_ctrl.shake(1.6, p)
+	if main.hud:
+		main.hud.flash_screen()
+	main.area_damage(p, 20.0, 2600.0, team)
+
+
 func supply_drop(p: Vector3) -> void:
 	var c := Models.crate_model()
 	add_child(c)
 	var g: float = main.ground_y(p.x, p.z)
+	c.position = Vector3(p.x, g + 40, p.z)
 	movers.append({"node": c, "from": Vector3(p.x, g + 40, p.z), "to": Vector3(p.x, g + 0.5, p.z), "t": 0.0,
 		"dur": 4.0, "kind": "crate"})
-	c.position = Vector3(p.x, g + 40, p.z)
 
+
+# ------------------------------------------------------------------ التحديث
 
 func _process(delta: float) -> void:
 	for i in range(temps.size() - 1, -1, -1):
 		var t: Array = temps[i]
 		t[1] -= delta
-		var n: Node3D = t[0]
+		var n = t[0]
+		if not is_instance_valid(n):
+			temps.remove_at(i)
+			continue
 		match t[2]:
 			"shrink":
 				n.scale = n.scale * (1.0 - delta * 3.0)
@@ -403,9 +687,34 @@ func _process(delta: float) -> void:
 					n.rotation.x -= delta * 5.0
 				if t[1] < 2.0:
 					n.position.y -= delta * 0.3
+			"fade":
+				var k: float = clampf(t[1] / t[3], 0.0, 1.0)
+				(t[4] as StandardMaterial3D).albedo_color.a = k
+				n.scale = n.scale * (1.0 + delta * 4.0)
+			"light":
+				(n as OmniLight3D).light_energy = t[4] * clampf(t[1] / t[3], 0.0, 1.0)
+			"wave":
+				var k: float = 1.0 - clampf(t[1] / t[3], 0.0, 1.0)
+				var r: float = t[4][1]
+				n.scale = Vector3.ONE * maxf(0.3, r * sqrt(k))
+				(t[4][0] as StandardMaterial3D).albedo_color.a = 1.0 - k
 		if t[1] <= 0.0:
 			n.queue_free()
 			temps.remove_at(i)
+	for i in range(tosses.size() - 1, -1, -1):
+		var o: Dictionary = tosses[i]
+		var node = o.node
+		if not is_instance_valid(node):
+			tosses.remove_at(i)
+			continue
+		o.vel += Vector3(0, -9.8, 0) * delta
+		node.position += o.vel * delta
+		node.rotation += o.spin * delta
+		var g: float = main.ground_y(node.position.x, node.position.z)
+		if node.position.y <= g + 0.3 and o.vel.y < 0.0:
+			node.position.y = g + 0.3
+			explosion(node.position, 0.3)
+			tosses.remove_at(i)
 	for i in range(projectiles.size() - 1, -1, -1):
 		var pr: Dictionary = projectiles[i]
 		pr.t += delta
@@ -416,23 +725,40 @@ func _process(delta: float) -> void:
 		var from: Vector3 = pr.from
 		var to: Vector3 = pr.to
 		var pos := from.lerp(to, k) + Vector3(0, sin(k * PI) * pr.arc, 0)
+		if pr.kind == "rocket":
+			var side := (to - from).cross(Vector3.UP).normalized()
+			pos += side * sin(pr.t * 9.0 + pr.wob) * 0.25 * (1.0 - k)
 		var node: Node3D = pr.node
 		var dir := pos - node.position
 		if dir.length_squared() > 0.0001 and absf(dir.normalized().y) < 0.98:
-			node.look_at_from_position(node.position, pos, Vector3.UP)
+			node.look_at_from_position(node.position, pos, Vector3.UP, true)
 		node.position = pos
 		if k >= 1.0:
 			main.apply_hit(target, pr.dmg, pr.attacker)
-			var on_ground: bool = not (Entity.valid(target) and target.is_air())
-			explosion(to, 0.25 * pr.boom, on_ground)
-			node.queue_free()
+			var air_hit: bool = Entity.valid(target) and target.is_air()
+			explosion(to, pr.boom, not air_hit)
+			_impact(to, target, 1.0)
+			if pr.kind == "rocket":
+				# نترك الدخان يتلاشى بدل أن يختفي فجأة
+				var trail: Node = node.get_child(node.get_child_count() - 1)
+				(trail as CPUParticles3D).emitting = false
+				for c in node.get_children():
+					if c != trail:
+						c.queue_free()
+				temps.append([node, 2.8, "plain", 2.8])
+			else:
+				node.queue_free()
 			projectiles.remove_at(i)
 	for i in range(movers.size() - 1, -1, -1):
 		var mv: Dictionary = movers[i]
 		mv.t += delta
-		var node: Node3D = mv.node
 		if mv.t < 0.0:
 			continue
+		if mv.kind == "boom":
+			explosion(mv.pos, mv.size)
+			movers.remove_at(i)
+			continue
+		var node: Node3D = mv.node
 		node.visible = true
 		var k := clampf(mv.t / mv.dur, 0.0, 1.0)
 		var from: Vector3 = mv.from
@@ -440,22 +766,24 @@ func _process(delta: float) -> void:
 		var pos := from.lerp(to, k)
 		match mv.kind:
 			"jet":
+				if not mv.heard and k > 0.25:
+					mv.heard = true
+					sfx.play("jet", mv.target, 6.0)
 				var tgt: Vector3 = mv.target
 				if not mv.dropped and k > 0.42:
 					mv.dropped = true
 					for b in 6:
 						var bp: Vector3 = tgt + (mv.dir as Vector3) * (-9.0 + b * 3.0)
 						bp.y = main.ground_y(bp.x, bp.z)
-						var bomb := _mesh_node(_shell_mesh, Color(0.2, 0.2, 0.2), 0.0)
+						var bomb := MeshInstance3D.new()
+						bomb.mesh = Models.cyl_mesh(0.18, 0.18, 1.0, 8)
+						bomb.material_override = Models.mat(Color(0.2, 0.21, 0.18), 0.6, 0.4)
+						bomb.visible = false
+						add_child(bomb)
 						movers.append({"node": bomb, "from": pos + (mv.dir as Vector3) * (b * 2.0), "to": bp,
 							"t": -b * 0.12, "dur": 1.1, "kind": "shell", "team": mv.team, "dmg": 230.0, "radius": 5.0})
-						bomb.visible = false
-			"shell":
-				pass
 			"missile":
 				pos.y += sin(k * PI) * mv.arc
-			"crate":
-				pass
 		var d := pos - node.position
 		if mv.kind != "crate" and d.length_squared() > 0.0001 and absf(d.normalized().y) < 0.995:
 			node.look_at_from_position(node.position, pos, Vector3.UP, true)
@@ -466,12 +794,9 @@ func _process(delta: float) -> void:
 					explosion(to, 1.0)
 					main.area_damage(to, mv.radius, mv.dmg, mv.team)
 				"missile":
-					explosion(to, 3.5)
-					for b in 8:
-						var off := Vector3(randf_range(-10, 10), 0, randf_range(-10, 10))
-						explosion(to + off, 1.4)
-					main.area_damage(to, 20.0, 2600.0, mv.team)
+					_nuke(to, mv.team)
 				"crate":
+					_ps(to, _dust_mat, _dust_grad, 10, 1.5, Vector2(1.0, 3.0), Vector2(1.0, 2.0), Vector3.ZERO, 88.0)
 					temps.append([node, 8.0, "plain", 8.0])
 					movers.remove_at(i)
 					continue

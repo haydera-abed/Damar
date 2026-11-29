@@ -56,6 +56,8 @@ var shot_done := false
 var shot_base := false
 var shot_dist := 40.0
 var shot_showcase := false
+var shot_fx := false
+var shot_frames := 40
 
 
 func _ready() -> void:
@@ -74,6 +76,11 @@ func _ready() -> void:
 			shot_base = true
 		elif a == "--shot-showcase":
 			shot_showcase = true
+		elif a == "--shot-fx":
+			shot_fx = true
+			shot_showcase = true
+		elif a.begins_with("--shot-frames="):
+			shot_frames = int(a.split("=")[1])
 		elif a.begins_with("--shot-dist="):
 			shot_dist = float(a.split("=")[1])
 	_build_environment()
@@ -702,9 +709,7 @@ func on_entity_died(e: Entity, attacker) -> void:
 		selection.erase(e)
 		hud.selection_changed()
 	if e.is_building():
-		fx.explosion(e.position + Vector3(0, 1.5, 0), 2.4)
-		for i in 3:
-			fx.explosion(e.position + Vector3(randf_range(-3, 3), 1.0, randf_range(-3, 3)), 1.0)
+		fx.building_destroyed(e)
 		_remove_building(e)
 		t.buildings_lost += 1
 		if e.team == 0:
@@ -1358,6 +1363,20 @@ func _frame_battle() -> void:
 			u.cmd_stop()
 			made.append(u)
 		made[0].turret.rotation.y = -1.1
+		if shot_fx:
+			var tank: Unit = made[0]
+			tank.turret.rotation.y = -0.5
+			var dir := (tank.turret.global_transform.basis * Vector3(0, 0, 1))
+			fx.shot(tank.turret.global_transform * (tank.model.muzzle as Vector3), tank.position + Vector3(dir.x, 0, dir.z).normalized() * 30.0, "shell", null, 0.0, tank)
+			fx.explosion(c + Vector3(-7, 0.5, -5), 1.3)
+			fx.explosion(c + Vector3(9, 0.5, -9), 0.5)
+			var r: Unit = made[3]
+			fx.shot(r.position + Vector3(0, 1.7, 0.5), c + Vector3(-12, 1, -22), "rocket", null, 0.0, r)
+			for b in buildings:
+				if b.team == 0 and b.kind == "power":
+					fx.building_destroyed(b)
+					_remove_building(b)
+					break
 		for u in units:
 			if not u in made:
 				u.cmd_stop()
@@ -1403,7 +1422,7 @@ func _frame_battle() -> void:
 
 
 func _take_shot() -> void:
-	for i in 40:
+	for i in shot_frames:
 		await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(shot_path)
