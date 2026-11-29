@@ -27,9 +27,12 @@ func setup(m: Node, t: int, k: String, o: Vector2i, base_y: float) -> void:
 	team = t
 	kind = k
 	data = Data.BUILDINGS[k]
+	if k == "silo":
+		data = data.duplicate()
+		data.name = Data.building_name(k, m.teams[t].faction)
 	origin = o
 	size = data.size
-	max_hp = data.hp * Data.FACTIONS[m.teams[t].faction].hp_mult
+	max_hp = data.hp * Data.FACTIONS[m.teams[t].faction].hp_mult * m.teams[t].hp_mult_for(self)
 	hp = max_hp * 0.1
 	armor = Data.ARMOR_BUILDING
 	sight = data.sight
@@ -63,6 +66,15 @@ func is_building() -> bool:
 
 func is_producer() -> bool:
 	return Data.PRODUCES.has(kind)
+
+
+## الترقيات المتاحة للبحث في هذا المبنى
+func upgrades_here() -> Array:
+	var out: Array = []
+	for k in Data.UPGRADES:
+		if Data.UPGRADES[k].at == kind:
+			out.append(k)
+	return out
 
 
 func rect() -> Rect2:
@@ -135,11 +147,14 @@ func tick(delta: float) -> void:
 		model.glow.visible = not low or fmod(main.time, 1.0) < 0.5
 	_update_fire()
 	if not queue.is_empty():
-		qprog += delta * main.build_speed(team) / Data.UNITS[queue[0]].time
+		qprog += delta * main.build_speed(team) / Data.item_time(queue[0])
 		if qprog >= 1.0:
 			var k: String = queue.pop_front()
 			qprog = 0.0
-			main.on_unit_produced(self, k)
+			if k.begins_with("@"):
+				main.on_upgrade_done(team, k.substr(1))
+			else:
+				main.on_unit_produced(self, k)
 	if kind == "silo":
 		_tick_silo(delta, low)
 	if weapon.is_empty():

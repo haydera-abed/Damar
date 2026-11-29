@@ -97,6 +97,8 @@ func _ready() -> void:
 			shot_base = true
 		elif a == "--shot-showcase":
 			shot_showcase = true
+		elif a == "--super-test":
+			super_test = true
 		elif a == "--shot-run":
 			shot_run = true
 		elif a.begins_with("--shot-lay="):
@@ -852,7 +854,7 @@ func _flush_ore() -> void:
 
 func deposit(team: int, amount: float) -> void:
 	var t := teams[team]
-	var v := amount * t.income_mult
+	var v := amount * t.income_mult * (1.25 if t.has_up("supply_lines") else 1.0)
 	t.money += v
 	t.harvested += v
 
@@ -1117,6 +1119,61 @@ func queue_unit(team: int, kind: String, src = null) -> bool:
 	return true
 
 
+## هل الترقية قيد البحث أو مكتملة؟
+func upgrade_state(team: int, k: String) -> int:
+	if teams[team].has_up(k):
+		return 2
+	for b in buildings:
+		if b.team == team and ("@" + k) in b.queue:
+			return 1
+	return 0
+
+
+func can_research(team: int, k: String) -> bool:
+	return upgrade_state(team, k) == 0 and teams[team].count(Data.UPGRADES[k].at) > 0
+
+
+func queue_upgrade(team: int, k: String, src = null) -> bool:
+	var t := teams[team]
+	var u: Dictionary = Data.UPGRADES[k]
+	if src == null:
+		for b in buildings:
+			if b.team == team and b.complete and b.kind == u.at:
+				src = b
+				break
+	if src == null or not can_research(team, k) or t.money < u.cost or src.queue.size() >= 9:
+		return false
+	t.money -= u.cost
+	src.queue.append("@" + k)
+	return true
+
+
+func on_upgrade_done(team: int, k: String) -> void:
+	var t := teams[team]
+	t.upgrades[k] = true
+	# تطبيق زيادة الصحة على ما هو موجود الآن
+	for list: Array in [units, buildings]:
+		for e in list:
+			if e.team != team or not e.alive:
+				continue
+			var before: float = e.max_hp
+			var want: float = 1.0
+			match k:
+				"composite":
+					want = 1.25 if (e is Unit and e.is_vehicle and not e.air) else 1.0
+				"body_armor":
+					want = 1.2 if (e is Unit and not e.is_vehicle) else 1.0
+				"fortify":
+					want = 1.3 if e.is_building() else 1.0
+			if want != 1.0:
+				e.max_hp = before * want
+				e.hp *= want
+	if team == 0:
+		hud.msg("اكتمل البحث: " + Data.UPGRADES[k].name, Color(0.6, 1.0, 0.7))
+		audio.say("built")
+		hud.refresh_commands()
+
+
 func cancel_unit(team: int, kind: String, src) -> bool:
 	if src == null:
 		return false
@@ -1124,7 +1181,7 @@ func cancel_unit(team: int, kind: String, src) -> bool:
 	if i < 0:
 		return false
 	src.queue.remove_at(i)
-	teams[team].money += cost_of(team, kind)
+	teams[team].money += Data.UPGRADES[kind.substr(1)].cost if kind.begins_with("@") else cost_of(team, kind)
 	if i == 0:
 		src.qprog = 0.0
 	return true
@@ -1234,12 +1291,12 @@ func launch_silo(team: int, b: Building, target: Vector3) -> bool:
 	if not Entity.valid(b) or not b.silo_ready():
 		return false
 	b.fire_silo()
-	fx.strategic_missile(team, b.position + Vector3(0, 4, 0), Vector3(target.x, ground_y(target.x, target.z), target.z))
-	fx.sfx.play("missile_launch", b.position, 10.0)
+	var sw: Dictionary = Data.FACTIONS[teams[team].faction].super
+	fx.superweapon(sw.id, team, b.position + Vector3(0, 4, 0), Vector3(target.x, ground_y(target.x, target.z), target.z))
 	if hostile(team, 0):
 		audio.ui_sound("siren")
 		audio.say("enemy_missile", true)
-	hud.msg("تم إطلاق الصاروخ الاستراتيجي!" if allied(team, 0) else "تحذير: صاروخ استراتيجي معادٍ في الطريق!",
+	hud.msg(("أُطلق: " + sw.weapon + "!") if allied(team, 0) else ("تحذير: العدو أطلق " + sw.weapon + "!"),
 		Color(1.0, 0.4, 0.3))
 	return true
 
@@ -1287,7 +1344,7 @@ func _silo_warnings() -> void:
 	for b in buildings:
 		if b.kind == "silo" and hostile(b.team, 0) and b.complete and not silo_warned.has(b.get_instance_id()):
 			silo_warned[b.get_instance_id()] = true
-			hud.msg("تحذير: العدو أكمل منصة صاروخ استراتيجي!", Color(1.0, 0.4, 0.3))
+			hud.msg("تحذير: العدو أكمل سلاحاً استراتيجياً: " + b.data.name + "!", Color(1.0, 0.4, 0.3))
 
 
 func enemy_silo_eta() -> float:
@@ -1354,11 +1411,11 @@ func player_power(k: String) -> void:
 func player_launch() -> void:
 	var s = own_silo()
 	if s == null or not s.silo_ready():
-		hud.msg("الصاروخ لم يُشحن بعد")
+		hud.msg("السلاح الاستراتيجي لم يُشحن بعد")
 		return
 	cancel_modes()
 	targeting = "silo"
-	hud.msg("اختر هدف الصاروخ الاستراتيجي", Color(1.0, 0.45, 0.35))
+	hud.msg("اختر هدف " + Data.FACTIONS[teams[0].faction].super.weapon, Color(1.0, 0.45, 0.35))
 
 
 func player_attack_move() -> void:
@@ -1682,7 +1739,7 @@ func sell_selected() -> void:
 	var refund: float = Data.BUILDINGS[b.kind].cost * (0.5 * (b.hp / b.max_hp) if b.complete else 0.75 * b.progress + 0.25)
 	teams[0].money += refund
 	for k in b.queue:
-		teams[0].money += Data.UNITS[k].cost
+		teams[0].money += Data.UPGRADES[k.substr(1)].cost if k.begins_with("@") else Data.UNITS[k].cost
 	hud.msg("بِيع: %s (+$%d)" % [b.data.name, int(refund)])
 	select([])
 	b.alive = false
@@ -1699,7 +1756,18 @@ func notify_enemy_wave() -> void:
 
 # ------------------------------------------------------------------ الاختبار الآلي واللقطات
 
+var super_test := false
+var _super_i := 0
+
+
 func _autotest_step(delta: float) -> void:
+	# اختبار الأسلحة الاستراتيجية: يطلق كل سلاح على قاعدة الخصم بالتتابع
+	if super_test and time > 20.0 + _super_i * 12.0 and _super_i < Data.FACTIONS.size():
+		var tgt := Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL * 0.5
+		tgt.y = ground_y(tgt.x, tgt.z)
+		print("SUPER ", Data.FACTIONS[_super_i].super.id)
+		fx.superweapon(Data.FACTIONS[_super_i].super.id, 0, tgt + Vector3(0, 4, -30), tgt)
+		_super_i += 1
 	report_t -= delta
 	if report_t <= 0.0:
 		report_t = 60.0
@@ -1834,6 +1902,6 @@ func _print_report() -> void:
 			if u.team == t.id:
 				n += 1
 				kinds[u.kind] = kinds.get(u.kind, 0) + 1
-		print("t=%4.0f team%d money=%5d power=%d/%d rank=%d buildings=%s units=%d %s built=%d lost=%d kills=%d harvested=%d" % [
+		print("t=%4.0f team%d money=%5d power=%d/%d rank=%d buildings=%s units=%d %s built=%d lost=%d kills=%d harvested=%d ups=%s" % [
 			time, t.id, int(t.money), t.power_used, t.power_made, t.rank(), t.counts, n, kinds, t.units_built,
-			t.units_lost, t.kills, int(t.harvested)])
+			t.units_lost, t.kills, int(t.harvested), t.upgrades.keys()])

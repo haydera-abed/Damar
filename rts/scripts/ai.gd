@@ -240,6 +240,14 @@ func _produce() -> void:
 	saving = ""
 	for kk in saving_for.values():
 		saving = kk
+	# أبحاث وترقيات عند توفر المال
+	if t.money > 1800.0 + reserve and randf() < 0.12:
+		var ups: Array = Data.UPGRADES.keys()
+		ups.shuffle()
+		for k in ups:
+			if main.can_research(team, k):
+				main.queue_upgrade(team, k)
+				break
 
 
 ## اختيار مركبة حسب الجيش: الأقوى غالباً، والمضاد للطائرات إذا كثرت طائرات العدو

@@ -86,7 +86,10 @@ func gain_xp(v: float) -> void:
 
 
 func damage_mult() -> float:
-	return Data.RANK_DAMAGE[rank]
+	var m: float = Data.RANK_DAMAGE[rank]
+	if team >= 0 and main and team < main.teams.size():
+		m *= main.teams[team].weapon_mult_for(self)
+	return m
 
 
 func set_selected(v: bool) -> void:

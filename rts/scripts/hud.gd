@@ -190,7 +190,7 @@ func _build_powers() -> void:
 	powers_box.add_theme_constant_override("separation", 6)
 	root.add_child(powers_box)
 	launch_btn = CmdButton.new(Vector2(76, 76))
-	launch_btn.configure("launch", null, "إطلاق الصاروخ")
+	launch_btn.configure("launch", null, "السلاح الاستراتيجي")
 	launch_btn.tapped.connect(func(_id: String) -> void: main.player_launch())
 	launch_btn.visible = false
 	powers_box.add_child(launch_btn)
@@ -580,7 +580,7 @@ func refresh_commands() -> void:
 	if sel.is_empty():
 		for k in ["hq", "barracks", "factory", "airfield"]:
 			if main.teams[0].count(k) > 0:
-				entries.append(["s:" + k, k, Data.BUILDINGS[k].name, ""])
+				entries.append(["s:" + k, k, Data.building_name(k, main.teams[0].faction), ""])
 		if _has_unit("dozer"):
 			entries.append(["s:dozer", "dozer", "الجرافات", ""])
 		if _has_unit("harvester"):
@@ -595,6 +595,11 @@ func refresh_commands() -> void:
 			ctx_src = b
 			for k in main.teams[0].produces(b.kind):
 				entries.append(["u:" + k, k, Data.UNITS[k].name, "$%d" % main.cost_of(0, k)])
+		if b.complete:
+			ctx_src = b
+			for k in b.upgrades_here():
+				if main.upgrade_state(0, k) < 2:
+					entries.append(["r:" + k, "", Data.UPGRADES[k].name, "$%d" % Data.UPGRADES[k].cost])
 		if b.kind == "silo" and b.complete:
 			entries.append(["c:launch", "launch", "إطلاق", ""])
 		if b.kind != "hq":
@@ -609,7 +614,7 @@ func refresh_commands() -> void:
 				has_army = true
 		if has_dozer:
 			for k in main.teams[0].build_menu():
-				entries.append(["b:" + k, k, Data.BUILDINGS[k].name, "$%d" % Data.BUILDINGS[k].cost])
+				entries.append(["b:" + k, k, Data.building_name(k, main.teams[0].faction), "$%d" % Data.BUILDINGS[k].cost])
 		if has_army:
 			entries.append(["c:amove", "", "هجوم وتقدّم", ""])
 		entries.append(["c:stop", "", "توقف", ""])
@@ -646,6 +651,11 @@ func _on_cmd(id: String) -> void:
 			main.player_choose_building(k)
 		"u":
 			main.player_queue_unit(k, ctx_src)
+		"r":
+			if main.queue_upgrade(0, k, ctx_src):
+				msg("بدأ البحث: %s — %s" % [Data.UPGRADES[k].name, Data.UPGRADES[k].desc], Color(0.7, 0.9, 1.0))
+			elif main.teams[0].money < Data.UPGRADES[k].cost:
+				main.audio.say("no_money")
 		"s":
 			main.select_kind(k)
 		"c":
@@ -668,6 +678,8 @@ func _on_cmd_long(id: String) -> void:
 	var parts := id.split(":")
 	if parts.size() == 2 and parts[0] == "u":
 		main.player_cancel_unit(parts[1], ctx_src)
+	elif parts.size() == 2 and parts[0] == "r" and Entity.valid(ctx_src):
+		main.cancel_unit(0, "@" + parts[1], ctx_src)
 
 
 func _process(delta: float) -> void:
@@ -697,7 +709,7 @@ func _process(delta: float) -> void:
 	# تحذير صاروخ العدو
 	var eta: float = main.enemy_silo_eta()
 	if eta < INF:
-		alert_lbl.text = "صاروخ العدو الاستراتيجي: %d:%02d" % [int(eta) / 60, int(eta) % 60] if eta > 0.5 else "صاروخ العدو جاهز للإطلاق!"
+		alert_lbl.text = "سلاح العدو الاستراتيجي: %d:%02d" % [int(eta) / 60, int(eta) % 60] if eta > 0.5 else "سلاح العدو الاستراتيجي جاهز!"
 	else:
 		alert_lbl.text = ""
 	# قدرات القائد
@@ -724,6 +736,13 @@ func _process(delta: float) -> void:
 			"b":
 				b.locked = not main.can_build(0, k) or t.money < Data.BUILDINGS[k].cost
 				b.flash = main.placing == k
+			"r":
+				var st: int = main.upgrade_state(0, k)
+				b.locked = st == 0 and t.money < Data.UPGRADES[k].cost
+				b.flash = false
+				if Entity.valid(ctx_src):
+					b.count = ctx_src.queue.count("@" + k)
+					b.progress = ctx_src.qprog if (ctx_src.queue.size() > 0 and ctx_src.queue[0] == "@" + k) else 0.0
 			"u":
 				b.locked = not main.can_queue(0, k) or t.money < main.cost_of(0, k)
 				if Entity.valid(ctx_src):

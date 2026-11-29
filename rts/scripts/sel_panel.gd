@@ -34,7 +34,9 @@ func _state_text(e) -> String:
 		if e.kind == "silo":
 			return "الشحن: %d%%" % int(e.charge / e.data.charge * 100)
 		if e.queue.size() > 0:
-			return "ينتج: %s (%d%%)" % [Data.UNITS[e.queue[0]].name, int(e.qprog * 100)]
+			var q0: String = e.queue[0]
+			var qn: String = ("يبحث: " + Data.UPGRADES[q0.substr(1)].name) if q0.begins_with("@") else ("ينتج: " + Data.UNITS[q0].name)
+			return "%s (%d%%)" % [qn, int(e.qprog * 100)]
 		if e.is_producer():
 			return "انقر الأرض لتحديد نقطة التجمع"
 		return ""
@@ -87,7 +89,7 @@ func _draw() -> void:
 		draw_string(font, Vector2(x, 94), _state_text(e), HORIZONTAL_ALIGNMENT_LEFT, size.x - x - 4, 14, Color(0.7, 0.9, 1.0))
 		if e.is_building() and e.complete and e.queue.size() > 1:
 			for i in range(1, mini(e.queue.size(), 7)):
-				var qt: Texture2D = main.icons.get_icon(e.queue[i])
+				var qt: Texture2D = main.icons.get_icon(e.queue[i]) if not (e.queue[i] as String).begins_with("@") else null
 				var qr := Rect2(x + (i - 1) * 28, 104, 26, 26)
 				draw_rect(qr, Color(0, 0, 0, 0.5))
 				if qt:

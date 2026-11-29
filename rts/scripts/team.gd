@@ -14,6 +14,7 @@ var income_mult := 1.0
 var prod_mult := 1.0
 var cmd_points := 0.0            # قيمة ما دمّره الفريق
 var power_ready := {}            # القدرة -> الوقت الذي تصبح فيه جاهزة
+var upgrades := {}               # الترقيات المكتملة
 
 var harvested := 0.0
 var units_built := 0
@@ -26,6 +27,36 @@ func _init(team_id: int) -> void:
 	id = team_id
 	for k in Data.POWERS:
 		power_ready[k] = 0.0
+
+
+func has_up(k: String) -> bool:
+	return upgrades.has(k)
+
+
+## مضاعف صحة الوحدة حسب الترقيات
+func hp_mult_for(e) -> float:
+	if e.is_building():
+		return 1.3 if has_up("fortify") else 1.0
+	if e.is_vehicle and not e.air:
+		return 1.25 if has_up("composite") else 1.0
+	if not e.is_vehicle:
+		return 1.2 if has_up("body_armor") else 1.0
+	return 1.0
+
+
+## مضاعف ضرر السلاح حسب الترقيات
+func weapon_mult_for(e) -> float:
+	if e.weapon.is_empty():
+		return 1.0
+	var m := 1.0
+	var fx: String = e.weapon.fx
+	if not e.is_building() and e.air and has_up("air_missiles"):
+		m *= 1.25
+	if fx in ["rocket", "salvo"] and has_up("ap_rockets"):
+		m *= 1.25
+	if fx in ["bullet", "shell", "snipe", "flak"] and has_up("ap_rounds"):
+		m *= 1.2
+	return m
 
 
 func low_power() -> bool:

@@ -129,30 +129,30 @@ const FACTIONS := [
 	{"name": "جبهة الصقر", "desc": "جيش حديث متوازن: دبابات، عربات، ومروحيات هجومية.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "rocket"], "factory": ["jeep", "tank"], "airfield": ["heli"]},
 		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"],
-		"powers": ["supply", "artillery", "airstrike"], "hp_mult": 1.0, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(1.0, 1.0, 1.0, 0.0)},
+		"powers": ["supply", "artillery", "airstrike"], "hp_mult": 1.0, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(1.0, 1.0, 1.0, 0.0), "super": {"id": "beam", "name": "مدفع الجسيمات", "weapon": "شعاع الجسيمات"}},
 	{"name": "الفيلق الحديدي", "desc": "قوة ثقيلة بطيئة: دبابات ضخمة، مدفعية بعيدة المدى وراجمات صواريخ.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "rocket"], "factory": ["heavy_tank", "flak_tank", "artillery", "mlrs"]},
 		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
-		"powers": ["supply", "artillery", "carpet"], "hp_mult": 1.25, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(0.5, 0.56, 0.48, 0.6)},
+		"powers": ["supply", "artillery", "carpet"], "hp_mult": 1.25, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(0.5, 0.56, 0.48, 0.6), "super": {"id": "nuke", "name": "منصة الصاروخ النووي", "weapon": "الصاروخ النووي"}},
 	{"name": "كتائب الصحراء", "desc": "مقاتلون سريعون رخيصون: سيارات مسلحة، عربات صواريخ، وكمائن. مبانيها تستهلك طاقة أقل.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["militia", "rpg_militia"], "factory": ["quad", "technical", "buggy", "old_tank"]},
 		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
-		"powers": ["supply", "ambush", "artillery"], "hp_mult": 0.9, "cost_mult": 0.85, "power_mult": 0.5, "camo": Color(1.0, 0.82, 0.55, 0.5)},
+		"powers": ["supply", "ambush", "artillery"], "hp_mult": 0.9, "cost_mult": 0.85, "power_mult": 0.5, "camo": Color(1.0, 0.82, 0.55, 0.5), "super": {"id": "scud", "name": "منصة عاصفة الصواريخ", "weapon": "عاصفة الصواريخ"}},
 	{"name": "سرب العقاب", "desc": "قوة جوية: مسيّرات ومروحيات حربية ثقيلة، قنّاصون، وإنزال مظلي خلف خطوط العدو. طائراتها أرخص بـ25%.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "sniper", "rocket"], "factory": ["apc", "jeep"],
 			"airfield": ["drone", "heli", "gunship"]},
 		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"],
-		"powers": ["supply", "paradrop", "airstrike"], "hp_mult": 0.95, "cost_mult": 1.0, "power_mult": 1.0, "air_cost_mult": 0.75, "camo": Color(0.46, 0.52, 0.62, 0.65)},
+		"powers": ["supply", "paradrop", "airstrike"], "hp_mult": 0.95, "cost_mult": 1.0, "power_mult": 1.0, "air_cost_mult": 0.75, "camo": Color(0.46, 0.52, 0.62, 0.65), "super": {"id": "bomber", "name": "مطار القاذفة الثقيلة", "weapon": "القاذفة الثقيلة"}},
 	{"name": "درع البرق", "desc": "سلاح متطور: دبابات ليزر، جنود الصاعقة الكهربائية، صواريخ موجّهة، ونبضة تشلّ مركبات العدو.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "shock_trooper", "rocket"],
 			"factory": ["jeep", "laser_tank", "missile_carrier"]},
 		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
-		"powers": ["supply", "emp", "airstrike"], "hp_mult": 1.1, "cost_mult": 1.1, "power_mult": 1.0, "camo": Color(0.3, 0.42, 0.8, 0.65)},
+		"powers": ["supply", "emp", "airstrike"], "hp_mult": 1.1, "cost_mult": 1.1, "power_mult": 1.0, "camo": Color(0.3, 0.42, 0.8, 0.65), "super": {"id": "storm", "name": "مولّد عاصفة البرق", "weapon": "عاصفة البرق"}},
 	{"name": "الحرس الجبلي", "desc": "مشاة أشداء ومدفعية خفيفة: فرق هاون، قاذفو لهب، مدمّرات دبابات، وتعزيزات سريعة. تمويه ثلجي أبيض.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "flamer", "mortar", "rocket"],
 			"factory": ["jeep", "tank_destroyer", "flak_tank"]},
 		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
-		"powers": ["supply", "artillery", "reinforce"], "hp_mult": 1.05, "cost_mult": 0.95, "power_mult": 1.0, "camo": Color(0.93, 0.95, 0.97, 0.65)},
+		"powers": ["supply", "artillery", "reinforce"], "hp_mult": 1.05, "cost_mult": 0.95, "power_mult": 1.0, "camo": Color(0.93, 0.95, 0.97, 0.65), "super": {"id": "barrage", "name": "مركز القصف الشامل", "weapon": "القصف الشامل"}},
 ]
 
 ## مبانٍ محايدة على الخريطة: يحتلها المشاة للتحصن، وآبار نفط تعطي دخلاً لمن يسيطر عليها
@@ -202,6 +202,32 @@ const POWERS := {
 	"emp": {"name": "نبضة كهرومغناطيسية", "rank": 2, "cooldown": 170.0, "target": true},
 	"reinforce": {"name": "تعزيزات", "rank": 3, "cooldown": 200.0, "target": false},
 }
+## الترقيات والأبحاث: تُبحث في مبنى (مرة واحدة لكل فريق) وتقوّي الجيش كله
+const UPGRADES := {
+	"body_armor": {"name": "سترات واقية", "desc": "+20% صحة المشاة", "cost": 800, "time": 18.0, "at": "barracks"},
+	"ap_rockets": {"name": "صواريخ خارقة", "desc": "+25% ضرر الصواريخ", "cost": 1000, "time": 20.0, "at": "barracks"},
+	"composite": {"name": "دروع مركّبة", "desc": "+25% صحة المركبات", "cost": 1200, "time": 24.0, "at": "factory"},
+	"ap_rounds": {"name": "ذخيرة خارقة", "desc": "+20% ضرر الرصاص والقذائف", "cost": 1000, "time": 20.0, "at": "factory"},
+	"supply_lines": {"name": "خطوط إمداد", "desc": "+25% من حمولة الشاحنات", "cost": 800, "time": 20.0, "at": "refinery"},
+	"air_missiles": {"name": "تسليح جوي محسّن", "desc": "+25% ضرر الطائرات", "cost": 1200, "time": 22.0, "at": "airfield"},
+	"fortify": {"name": "تحصين المباني", "desc": "+30% صحة المباني والأبراج", "cost": 1000, "time": 22.0, "at": "hq"},
+}
+
+
+## اسم المبنى حسب الجيش (السلاح الاستراتيجي يختلف لكل جيش)
+static func building_name(k: String, faction: int) -> String:
+	if k == "silo":
+		return FACTIONS[faction].super.name
+	return BUILDINGS[k].name
+
+
+## زمن إنتاج عنصر في طابور المبنى: وحدة أو ترقية (تبدأ بـ @)
+static func item_time(k: String) -> float:
+	if k.begins_with("@"):
+		return UPGRADES[k.substr(1)].time
+	return UNITS[k].time
+
+
 const COMMANDER_RANK_PTS := [0.0, 0.0, 4000.0, 11000.0]
 
 const DIFFICULTY_NAMES := ["سهل", "متوسط", "صعب"]

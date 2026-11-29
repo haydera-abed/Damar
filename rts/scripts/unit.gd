@@ -60,6 +60,9 @@ func setup(m: Node, t: int, k: String) -> void:
 	is_vehicle = armor == Data.ARMOR_HEAVY or air
 	if data.weapon != "":
 		weapon = Data.WEAPONS[data.weapon]
+	var hm: float = m.teams[t].hp_mult_for(self)
+	max_hp *= hm
+	hp = max_hp
 	model = Models.unit_model(k, Data.TEAM_COLORS[t])
 	if not k in Models.SOLDIERS:
 		Models.apply_camo(model.root, Data.FACTIONS[m.teams[t].faction].camo)

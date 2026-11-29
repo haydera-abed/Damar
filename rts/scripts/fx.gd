@@ -11,6 +11,7 @@ var temps: Array = []        # [node, time_left, kind, total, extra]
 var movers: Array = []
 var decals: Array = []
 var tosses: Array = []       # أجسام مقذوفة: {node, vel, spin}
+var zones: Array = []        # مناطق تأثير مستمر: إشعاع، شعاع الجسيمات، عاصفة البرق
 
 var _quad: QuadMesh
 var _tracer_mesh: BoxMesh
@@ -29,6 +30,7 @@ var _smoke_grad: Gradient
 var _black_smoke_grad: Gradient
 var _dust_grad: Gradient
 var _spark_grad: Gradient
+var _rad_grad: Gradient
 var _grow: Curve
 var _shrink: Curve
 
@@ -61,6 +63,7 @@ func _ready() -> void:
 		[0.6, Color(0.16, 0.15, 0.14, 0.55)], [1.0, Color(0.3, 0.29, 0.28, 0.0)]])
 	_dust_grad = _grad([[0.0, Color(0.62, 0.53, 0.4, 0.0)], [0.1, Color(0.6, 0.52, 0.4, 0.6)],
 		[1.0, Color(0.65, 0.58, 0.46, 0.0)]])
+	_rad_grad = _grad([[0.0, Color(0.5, 0.9, 0.3, 0.0)], [0.2, Color(0.45, 0.85, 0.25, 0.35)], [1.0, Color(0.4, 0.7, 0.2, 0.0)]])
 	_spark_grad = _grad([[0.0, Color(1.0, 0.95, 0.7, 1.0)], [0.5, Color(1.0, 0.6, 0.2, 0.9)], [1.0, Color(0.8, 0.2, 0.05, 0.0)]])
 	_grow = Curve.new()
 	_grow.add_point(Vector2(0, 0.3))
@@ -680,11 +683,153 @@ func marker(p: Vector3, c: Color) -> void:
 
 # ------------------------------------------------------------------ قدرات القائد
 
-func airstrike(team: int, target: Vector3) -> void:
+# ------------------------------------------------------------------ الأسلحة الاستراتيجية (واحد لكل جيش)
+
+func superweapon(id: String, team: int, from: Vector3, target: Vector3) -> void:
+	match id:
+		"nuke":
+			strategic_missile(team, from, target)
+			sfx.play("missile_launch", from, 10.0)
+		"scud":
+			sfx.play("missile_launch", from, 10.0)
+			for i in 9:
+				var off := Vector3(randf_range(-14, 14), 0, randf_range(-14, 14))
+				var to := target + off
+				to.y = main.ground_y(to.x, to.z)
+				var m := _scud_node(team)
+				m.position = from
+				m.visible = false
+				add_child(m)
+				movers.append({"node": m, "from": from + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)), "to": to,
+					"t": -i * 0.35, "dur": 5.0 + randf() * 0.8, "kind": "missile", "team": team, "arc": 45.0, "small": true})
+		"bomber":
+			airstrike(team, target, 14, 650.0, 6.5, 2.6)
+		"barrage":
+			sfx.play("whistle", target + Vector3(0, 10, 0), 8.0)
+			for i in 40:
+				var p := target + Vector3(randf_range(-18, 18), 0, randf_range(-18, 18))
+				p.y = main.ground_y(p.x, p.z)
+				var mi := MeshInstance3D.new()
+				mi.mesh = _tracer_mesh
+				mi.material_override = Models.mat(Color(1.0, 0.7, 0.3), 1.0, 0.0, 6.0, true)
+				mi.scale = Vector3(3, 3, 3)
+				mi.visible = false
+				add_child(mi)
+				movers.append({"node": mi, "from": p + Vector3(-10, 70, -10), "to": p, "t": -i * 0.2 - 1.5, "dur": 1.1,
+					"kind": "shell", "team": team, "dmg": 320.0, "radius": 5.0})
+		"beam":
+			var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+			var beam := _beam_node()
+			add_child(beam)
+			_light(target + Vector3(0, 6, 0), 10.0, 40.0, 0.5, Color(0.6, 0.8, 1.0))
+			sfx.play("laser", target, 12.0, 0.5)
+			zones.append({"kind": "beam", "team": team, "t": 0.0, "dur": 5.0, "from": target - dir * 11.0,
+				"to": target + dir * 11.0, "node": beam, "tick": 0.0})
+		"storm":
+			emp(target)
+			for u in main.units:
+				if u.alive and u.is_vehicle and main.hostile(u.team, team) and u.position.distance_to(target) < 18.0:
+					u.stun(12.0)
+			zones.append({"kind": "storm", "team": team, "t": 0.0, "dur": 7.0, "pos": target, "tick": 0.0})
+
+
+func _scud_node(team: int) -> Node3D:
+	var m := Node3D.new()
+	var body := Models.missile_model(Data.TEAM_COLORS[team])
+	body.rotation.x = PI / 2
+	body.scale = Vector3.ONE * 0.45
+	body.position.z = -1.6
+	m.add_child(body)
+	var trail := CPUParticles3D.new()
+	trail.mesh = _quad
+	trail.material_override = _smoke_mat
+	trail.color_ramp = _smoke_grad
+	trail.amount = 40
+	trail.lifetime = 2.5
+	trail.local_coords = false
+	trail.direction = Vector3(0, 0, -1)
+	trail.spread = 8.0
+	trail.initial_velocity_min = 0.5
+	trail.initial_velocity_max = 1.5
+	trail.scale_amount_min = 1.0
+	trail.scale_amount_max = 2.0
+	trail.scale_amount_curve = _grow
+	trail.position = Vector3(0, 0, -1.8)
+	m.add_child(trail)
+	return m
+
+
+func _beam_node() -> Node3D:
+	var n := Node3D.new()
+	var core := MeshInstance3D.new()
+	core.mesh = Models.cyl_mesh(0.8, 0.8, 80.0, 12)
+	core.material_override = Models.mat(Color(0.75, 0.9, 1.0), 1.0, 0.0, 10.0, true)
+	core.position.y = 40.0
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(core)
+	var glow := MeshInstance3D.new()
+	glow.mesh = Models.cyl_mesh(2.2, 2.2, 80.0, 12)
+	var gm := Models.mat(Color(0.4, 0.65, 1.0, 0.35), 1.0, 0.0, 4.0, true)
+	glow.material_override = gm
+	glow.position.y = 40.0
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(glow)
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.6, 0.8, 1.0)
+	l.light_energy = 8.0
+	l.omni_range = 20.0
+	l.position.y = 2.0
+	n.add_child(l)
+	return n
+
+
+func _process_zones(delta: float) -> void:
+	for i in range(zones.size() - 1, -1, -1):
+		var z: Dictionary = zones[i]
+		z.t += delta
+		z.tick -= delta
+		var done: bool = z.t >= z.dur
+		match z.kind:
+			"beam":
+				var k := clampf(z.t / z.dur, 0.0, 1.0)
+				var p: Vector3 = (z.from as Vector3).lerp(z.to, k)
+				p.y = main.ground_y(p.x, p.z)
+				(z.node as Node3D).position = p
+				if z.tick <= 0.0:
+					z.tick = 0.15
+					main.area_damage(p, 5.0, 220.0, z.team)
+					explosion(p + Vector3(randf_range(-1, 1), 0.3, randf_range(-1, 1)), 0.9)
+					scorch(p, 1.4)
+				if done:
+					(z.node as Node3D).queue_free()
+			"storm":
+				if z.tick <= 0.0:
+					z.tick = 0.22
+					var q: Vector3 = (z.pos as Vector3) + Vector3(randf_range(-16, 16), 0, randf_range(-16, 16))
+					q.y = main.ground_y(q.x, q.z)
+					_lightning(q + Vector3(randf_range(-4, 4), 34, randf_range(-4, 4)), q)
+					_lightning(q + Vector3(randf_range(-4, 4), 34, randf_range(-4, 4)), q)
+					_billboard(q + Vector3(0, 1, 0), 4.0, 0.15, Color(0.7, 0.85, 1.0))
+					_light(q + Vector3(0, 3, 0), 6.0, 18.0, 0.2, Color(0.6, 0.75, 1.0))
+					explosion(q, 0.7)
+					sfx.play("zap", q, 8.0, 0.7)
+					main.area_damage(q, 5.0, 260.0, z.team)
+			"radiation":
+				if z.tick <= 0.0:
+					z.tick = 1.0
+					main.area_damage(z.pos, z.r, z.dps, z.team)
+					_ps((z.pos as Vector3) + Vector3(randf_range(-6, 6), 0.5, randf_range(-6, 6)), _dust_mat, _rad_grad, 4, 3.0,
+						Vector2(0.2, 0.6), Vector2(3.0, 5.0), Vector3(0, 0.3, 0), 90.0)
+		if done:
+			zones.remove_at(i)
+
+
+func airstrike(team: int, target: Vector3, bombs := 6, dmg := 230.0, radius := 5.0, scale := 1.0) -> void:
 	var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	var from := target - dir * 140.0 + Vector3(0, 28, 0)
 	var to := target + dir * 140.0 + Vector3(0, 28, 0)
 	var jet := Models.jet_model(Data.TEAM_COLORS[team])
+	jet.scale = Vector3.ONE * scale
 	var flame := MeshInstance3D.new()
 	flame.mesh = _quad
 	var fm := _flash_mat.duplicate() as StandardMaterial3D
@@ -696,7 +841,8 @@ func airstrike(team: int, target: Vector3) -> void:
 	jet.add_child(flame)
 	add_child(jet)
 	movers.append({"node": jet, "from": from, "to": to, "t": 0.0, "dur": 4.5, "kind": "jet",
-		"team": team, "target": target, "dir": dir, "dropped": false, "heard": false})
+		"team": team, "target": target, "dir": dir, "dropped": false, "heard": false,
+		"bombs": bombs, "dmg": dmg, "radius": radius, "big": scale})
 
 
 func artillery(team: int, target: Vector3) -> void:
@@ -841,6 +987,8 @@ func _nuke(p: Vector3, team: int) -> void:
 	if main.hud:
 		main.hud.flash_screen()
 	main.area_damage(p, 20.0, 2600.0, team)
+	# إشعاع يبقى بعد الانفجار ويؤذي من يدخل المنطقة
+	zones.append({"kind": "radiation", "team": team, "t": 0.0, "dur": 20.0, "pos": p, "r": 13.0, "dps": 70.0, "tick": 1.0})
 
 
 func supply_drop(p: Vector3) -> void:
@@ -855,6 +1003,7 @@ func supply_drop(p: Vector3) -> void:
 # ------------------------------------------------------------------ التحديث
 
 func _process(delta: float) -> void:
+	_process_zones(delta)
 	for i in range(temps.size() - 1, -1, -1):
 		var t: Array = temps[i]
 		t[1] -= delta
@@ -964,8 +1113,10 @@ func _process(delta: float) -> void:
 				var tgt: Vector3 = mv.target
 				if not mv.dropped and k > 0.42:
 					mv.dropped = true
-					for b in 6:
-						var bp: Vector3 = tgt + (mv.dir as Vector3) * (-9.0 + b * 3.0)
+					var nb: int = mv.get("bombs", 6)
+					var sp: float = 3.0 if nb <= 6 else 2.6
+					for b in nb:
+						var bp: Vector3 = tgt + (mv.dir as Vector3) * (-sp * (nb - 1) * 0.5 + b * sp)
 						bp.y = main.ground_y(bp.x, bp.z)
 						var bomb := MeshInstance3D.new()
 						bomb.mesh = Models.cyl_mesh(0.18, 0.18, 1.0, 8)
@@ -973,7 +1124,8 @@ func _process(delta: float) -> void:
 						bomb.visible = false
 						add_child(bomb)
 						movers.append({"node": bomb, "from": pos + (mv.dir as Vector3) * (b * 2.0), "to": bp,
-							"t": -b * 0.12, "dur": 1.1, "kind": "shell", "team": mv.team, "dmg": 230.0, "radius": 5.0})
+							"t": -b * 0.12, "dur": 1.1, "kind": "shell", "team": mv.team, "dmg": mv.get("dmg", 230.0),
+							"radius": mv.get("radius", 5.0), "size": 1.0 if mv.get("big", 1.0) <= 1.0 else 1.8})
 			"missile":
 				pos.y += sin(k * PI) * mv.arc
 			"transport":
@@ -1009,10 +1161,17 @@ func _process(delta: float) -> void:
 		if k >= 1.0:
 			match mv.kind:
 				"shell":
-					explosion(to, 1.0)
+					explosion(to, mv.get("size", 1.0))
 					main.area_damage(to, mv.radius, mv.dmg, mv.team)
 				"missile":
-					_nuke(to, mv.team)
+					if mv.get("small", false):
+						explosion(to, 2.2)
+						_shockwave(to, 12.0, 0.8)
+						if main.input_ctrl:
+							main.input_ctrl.shake(0.5, to)
+						main.area_damage(to, 8.0, 750.0, mv.team)
+					else:
+						_nuke(to, mv.team)
 				"crate":
 					_ps(to, _dust_mat, _dust_grad, 10, 1.5, Vector2(1.0, 3.0), Vector2(1.0, 2.0), Vector3.ZERO, 88.0)
 					temps.append([node, 8.0, "plain", 8.0])
