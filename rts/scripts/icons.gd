@@ -43,7 +43,8 @@ func build() -> void:
 	var tc: Color = Data.TEAM_COLORS[0]
 	var jobs: Array = []
 	for k in Data.UNITS:
-		jobs.append([k, Models.unit_model(k, tc).root, Data.UNITS[k].radius * 2.6 + 1.6])
+		var um: Dictionary = Models.unit_model(k, tc)
+		jobs.append([k, um.root, Data.UNITS[k].radius * 2.6 + 1.6, um])
 	for k in Data.BUILDINGS:
 		var s: Vector2i = Data.BUILDINGS[k].size
 		var m: Dictionary = Models.building_model(k, s, tc)
@@ -59,6 +60,12 @@ func build() -> void:
 		var node: Node3D = j[1]
 		var span: float = j[2]
 		vp.add_child(node)
+		if j.size() > 3 and (j[3] as Dictionary).get("skel"):
+			var um: Dictionary = j[3]
+			SoldierRig.apply(um.rig, um.skel, node, j[0])
+			var ids: Dictionary = um.rig.ids
+			var bone: int = ids.RightShoulder if j[0] == "rocket" else ids.RightHand
+			(um.weapon_node as Node3D).position = SoldierRig.bone_pos(um.skel, node, bone) + (Vector3(0, 0.12, 0.05) if j[0] == "rocket" else Vector3.ZERO)
 		var h := span * 0.35
 		cam.position = Vector3(span * 1.25, span * 1.05 + h * 0.3, span * 1.55)
 		cam.look_at(Vector3(0, h * 0.45, 0), Vector3.UP)

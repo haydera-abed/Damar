@@ -266,6 +266,8 @@ func _fire() -> void:
 	cooldown = weapon.cooldown * randf_range(0.92, 1.08)
 	var src: Node3D = turret if turret else body
 	var muzzle: Vector3 = src.global_transform * (model.muzzle as Vector3)
+	if model.get("tip"):
+		muzzle = (model.tip as Node3D).global_position
 	var dmg: float = weapon.damage * weapon.mult[target.armor] * damage_mult()
 	main.fx.shot(muzzle, target.aim_point(), weapon.fx, target, dmg, self)
 	if kind == "tank":
@@ -330,8 +332,11 @@ func _animate(delta: float) -> void:
 			model.legs[0].rotation.x = lerpf(model.legs[0].rotation.x, 0.0, delta * 8.0)
 			model.legs[1].rotation.x = lerpf(model.legs[1].rotation.x, 0.0, delta * 8.0)
 			body.position.y = 0.0
+	var skel: Skeleton3D = model.get("skel")
 	var ap: AnimationPlayer = model.get("anim")
-	if ap:
+	if skel:
+		_animate_soldier(delta, skel, ap)
+	elif ap:
 		if moving:
 			if not ap.is_playing():
 				var names := ap.get_animation_list()
@@ -456,3 +461,31 @@ func _return(delta: float) -> void:
 		return
 	if _follow(delta):
 		_set_path(dock.dock_point())
+
+
+
+## الجندي المولَّد: المشي من الحركة المسجلة، والذراعان في وضعية حمل السلاح دائماً
+func _animate_soldier(delta: float, skel: Skeleton3D, ap: AnimationPlayer) -> void:
+	if not visible:
+		return
+	if ap:
+		if moving:
+			if not ap.is_playing():
+				for n in ap.get_animation_list():
+					if n != "RESET":
+						ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+						ap.play(n)
+						break
+			ap.advance(delta)
+		elif ap.is_playing():
+			ap.stop()
+			skel.reset_bone_poses()
+	SoldierRig.apply(model.rig, skel, body, kind)
+	var ids: Dictionary = model.rig.ids
+	var w: Node3D = model.weapon_node
+	if kind == "rocket":
+		w.position = SoldierRig.bone_pos(skel, body, ids.RightShoulder) + Vector3(0, 0.12, 0.05)
+		w.rotation = Vector3.ZERO
+	else:
+		w.position = SoldierRig.bone_pos(skel, body, ids.RightHand)
+		w.rotation = Vector3(0.08, 0, 0)

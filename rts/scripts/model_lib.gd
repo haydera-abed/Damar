@@ -14,6 +14,13 @@ const UNITS := {
 	"rifle": {"height": 2.0, "yaw": 0.0},
 	"rocket": {"height": 2.0, "yaw": 0.0},
 }
+## تقسيم النموذج إلى هيكل وبرج دوّار (بإحداثيات النموذج الأصلية، قبل التدوير والتحجيم)
+const TURRET_SPLIT := {
+	"tank": {"y": -0.115, "x0": -0.2, "x1": 0.7, "z": 0.3, "barrel_z": 0.09, "barrel_y": -0.06,
+		"pivot": Vector3(0.276, 0.0, -0.013), "muzzle": Vector3(-0.97, 0.04, -0.01)},
+}
+static var _split_cache := {}
+
 const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"]
 
 static var _scenes := {}
@@ -123,6 +130,77 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	overlay.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	_tint(model, overlay)
-	var size := box.size * s
-	return {"root": holder, "spin": spin, "size": size, "anim": find_anim(model)}
+	var out := {"root": holder, "spin": spin, "size": box.size * s, "anim": find_anim(model)}
+	if TURRET_SPLIT.has(kind):
+		var pv := _split_turret(model, kind)
+		if pv:
+			out.turret = pv
+			out.muzzle = (TURRET_SPLIT[kind].muzzle as Vector3) - (TURRET_SPLIT[kind].pivot as Vector3)
+	if fit != Vector2.ZERO:
+		_tint(model, overlay)   # المباني فقط؛ الوحدات تُميَّز بحلقة ملونة على الأرض
+	return out
+
+
+static func _first_mesh(n: Node) -> MeshInstance3D:
+	if n is MeshInstance3D:
+		return n
+	for c in n.get_children():
+		var m := _first_mesh(c)
+		if m:
+			return m
+	return null
+
+
+static func _is_turret(v: Vector3, cfg: Dictionary) -> bool:
+	if v.y < cfg.y:
+		return false
+	if v.x > cfg.x0 and v.x < cfg.x1 and absf(v.z) < cfg.z:
+		return true
+	return v.x <= cfg.x0 and absf(v.z) < cfg.barrel_z and v.y > cfg.barrel_y
+
+
+## يفصل مثلثات البرج والمدفع في شبكة مستقلة تدور حول محورها
+static func _split_turret(model: Node3D, kind: String) -> Node3D:
+	var mi := _first_mesh(model)
+	if mi == null:
+		return null
+	var cfg: Dictionary = TURRET_SPLIT[kind]
+	if not _split_cache.has(kind):
+		var src := mi.mesh
+		var hull := ArrayMesh.new()
+		var tur := ArrayMesh.new()
+		for s in src.get_surface_count():
+			var arr := src.surface_get_arrays(s)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			if idx.is_empty():
+				idx.resize(verts.size())
+				for i in verts.size():
+					idx[i] = i
+			var hi := PackedInt32Array()
+			var ti := PackedInt32Array()
+			for t in range(0, idx.size(), 3):
+				var a := idx[t]
+				var b := idx[t + 1]
+				var c := idx[t + 2]
+				if _is_turret(verts[a], cfg) and _is_turret(verts[b], cfg) and _is_turret(verts[c], cfg):
+					ti.append_array([a, b, c])
+				else:
+					hi.append_array([a, b, c])
+			for pair: Array in [[hull, hi], [tur, ti]]:
+				if (pair[1] as PackedInt32Array).is_empty():
+					continue
+				var a2 := arr.duplicate()
+				a2[Mesh.ARRAY_INDEX] = pair[1]
+				(pair[0] as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a2)
+				(pair[0] as ArrayMesh).surface_set_material((pair[0] as ArrayMesh).get_surface_count() - 1, src.surface_get_material(s))
+		_split_cache[kind] = [hull, tur]
+	mi.mesh = _split_cache[kind][0]
+	var pivot := Node3D.new()
+	pivot.transform = mi.transform * Transform3D(Basis(), cfg.pivot)
+	mi.get_parent().add_child(pivot)
+	var tm := MeshInstance3D.new()
+	tm.mesh = _split_cache[kind][1]
+	tm.position = -(cfg.pivot as Vector3)
+	pivot.add_child(tm)
+	return pivot

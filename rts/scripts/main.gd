@@ -54,6 +54,8 @@ var shot_time := 0.0
 var shot_menu := false
 var shot_done := false
 var shot_base := false
+var shot_dist := 40.0
+var shot_showcase := false
 
 
 func _ready() -> void:
@@ -70,6 +72,10 @@ func _ready() -> void:
 			shot_menu = true
 		elif a == "--shot-base":
 			shot_base = true
+		elif a == "--shot-showcase":
+			shot_showcase = true
+		elif a.begins_with("--shot-dist="):
+			shot_dist = float(a.split("=")[1])
 	_build_environment()
 	grid = MapGrid.new(Data.MAP_W, Data.MAP_H, C)
 	fog = Fog.new(Data.MAP_W, Data.MAP_H)
@@ -449,6 +455,8 @@ func _physics_process(delta: float) -> void:
 		if time >= shot_time and not shot_done:
 			shot_done = true
 			Engine.time_scale = 1.0
+			if shot_showcase:
+				running = true
 			_frame_battle()
 			_take_shot.call_deferred()
 	elif autotest:
@@ -1332,6 +1340,32 @@ func _autotest_step(delta: float) -> void:
 
 func _frame_battle() -> void:
 	ais.clear()
+	if shot_showcase:
+		var hq = null
+		for b in buildings:
+			if b.team == 0 and b.kind == "hq":
+				hq = b
+		var c: Vector3 = hq.position + Vector3(10, 0, -12)
+		var made: Array = []
+		var lay := [["tank", Vector3(0, 0, 0)], ["rifle", Vector3(-3.5, 0, 3)], ["rifle", Vector3(-2, 0, 3.6)],
+			["rocket", Vector3(-0.5, 0, 3.8)], ["rifle", Vector3(1.2, 0, 3.6)], ["rocket", Vector3(2.8, 0, 3.2)],
+			["jeep", Vector3(4.5, 0, -0.5)]]
+		for l in lay:
+			var u := spawn_unit(0, l[0], hq)
+			u.position = c + (l[1] as Vector3)
+			u.position.y = ground_y(u.position.x, u.position.z)
+			u.heading = 0.4
+			u.cmd_stop()
+			made.append(u)
+		made[0].turret.rotation.y = -1.1
+		for u in units:
+			if not u in made:
+				u.cmd_stop()
+		input_ctrl.center_on(c + Vector3(0, 0, 1.5))
+		input_ctrl.dist = shot_dist
+		input_ctrl._apply()
+		select([made[1]])
+		return
 	if shot_base:
 		for b in buildings:
 			if b.team == 0 and b.kind == "hq":
@@ -1359,7 +1393,7 @@ func _frame_battle() -> void:
 		input_ctrl.center_on(best.position + Vector3(0, 0, -4))
 	else:
 		input_ctrl.center_on(grid.to_world(base_cells[0]) + Vector3(10, 0, -10))
-	input_ctrl.dist = 40.0
+	input_ctrl.dist = shot_dist
 	input_ctrl._apply()
 	var near: Array = []
 	for u in units:

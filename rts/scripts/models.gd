@@ -646,8 +646,22 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 	var root: Node3D = g.root
 	var d := {"root": root, "turret": null, "muzzle": Vector3(0, size.y * 0.6, size.z * 0.5), "height": size.y,
 		"legs": [], "load": null, "rotor": null, "tail_rotor": null, "blade": null, "anim": g.anim}
+	if g.has("turret"):
+		d.turret = g.turret
+		d.muzzle = g.muzzle
 	if kind == "rifle" or kind == "rocket":
 		d.muzzle = Vector3(0.15, size.y * 0.7, 0.6)
+		var skel := SoldierRig.find_skeleton(root)
+		var rig := SoldierRig.setup(skel) if skel else {}
+		if not rig.is_empty():
+			var w := SoldierRig.rifle_model() if kind == "rifle" else SoldierRig.launcher_model()
+			root.add_child(w.node)
+			d.skel = skel
+			d.rig = rig
+			d.weapon_node = w.node
+			d.tip = w.tip
+			if g.anim:
+				(g.anim as AnimationPlayer).callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	if kind == "heli":
 		# مروحة دوّارة فوق النموذج (النموذج المولَّد ثابت)
 		var rotor := pivot(root, Vector3(0, size.y * 0.98, 0))
@@ -662,10 +676,17 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 		d.rotor = rotor
 		d.tail_rotor = tail
 		d.muzzle = Vector3(size.x * 0.3, size.y * 0.3, size.z * 0.3)
-	# علامة الفريق: شريط ملوّن صغير فوق الوحدة يسهّل التمييز
-	var tag := bx(root, Vector3(0.5, 0.06, 0.5) if not (kind == "rifle" or kind == "rocket") else Vector3(0.2, 0.04, 0.2),
-		Vector3(0, size.y + 0.05, -size.z * 0.15), mat(tc, 0.6, 0.0, 1.2))
-	tag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# علامة الفريق: حلقة ملونة رفيعة على الأرض تحت الوحدة
+	var r := maxf(size.x, size.z) * 0.5 + 0.15
+	if kind == "rifle" or kind == "rocket":
+		r = 0.55
+	var tag := ring(r)
+	tag.material_override = mat(Color(tc.r, tc.g, tc.b, 0.55), 1.0, 0.0, 0.0, true)
+	tag.position.y = 0.06
+	if kind == "heli":
+		tag.position.y = -Data.AIR_HEIGHT + 0.1
+		tag.visible = false
+	root.add_child(tag)
 	return d
 
 
