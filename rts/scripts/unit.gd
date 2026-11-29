@@ -30,6 +30,8 @@ var progress_ref := Vector3.ZERO
 var progress_t := 0.0
 var recoil := 0.0
 var dust: CPUParticles3D
+var engine: AudioStreamPlayer3D
+var engine_t := 0.0
 # شاحنة الإمداد
 var cargo := 0.0
 var ore_cell := Vector2i(-1, -1)
@@ -70,6 +72,16 @@ func setup(m: Node, t: int, k: String) -> void:
 	if is_vehicle and not air:
 		dust = main.fx.make_dust()
 		add_child(dust)
+	if is_vehicle and k != "harvester":
+		var s := Sfx.loop_stream("heli_loop" if air else "tank_loop")
+		if s:
+			engine = AudioStreamPlayer3D.new()
+			engine.stream = s
+			engine.unit_size = 14.0
+			engine.max_distance = 90.0
+			engine.volume_db = -10.0 if not air else -6.0
+			engine.pitch_scale = randf_range(0.9, 1.1) * (1.15 if armor == Data.ARMOR_HEAVY and speed > 8.0 else 1.0)
+			add_child(engine)
 
 
 func is_harvester() -> bool:
@@ -391,6 +403,17 @@ func _animate(delta: float) -> void:
 		model.blade.position.y = 0.55 + (sin(main.time * 6.0) * 0.12 if state == BUILD and path_i >= path.size() else 0.0)
 	if dust:
 		dust.emitting = moving and visible
+	if engine:
+		engine_t -= delta
+		if engine_t <= 0.0:
+			engine_t = 0.5
+			# المحرك يُسمع فقط قرب الكاميرا (توفير لموارد الهاتف)
+			var near: bool = Vector2(position.x - main.input_ctrl.focus.x, position.z - main.input_ctrl.focus.z).length() < 55.0
+			var want: bool = Sfx.enabled and visible and near and (moving or air)
+			if want and not engine.playing:
+				engine.play(randf() * 3.0)
+			elif not want and engine.playing:
+				engine.stop()
 
 
 func _on_damaged(attacker) -> void:
@@ -416,6 +439,8 @@ func _build(delta: float) -> void:
 	var to: Vector3 = site.position - position
 	heading = lerp_angle(heading, atan2(to.x, to.z), minf(1.0, delta * 5.0))
 	site.add_progress(delta * main.build_speed(team))
+	if visible:
+		main.fx.sfx.play("construction", site.position, -8.0)
 
 
 # ------------------------------------------------------------------ الحصاد

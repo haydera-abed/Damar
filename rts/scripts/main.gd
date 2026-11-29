@@ -28,6 +28,7 @@ var time := 0.0
 var running := false
 var game_over := false
 var fx: Fx
+var audio: AudioDirector
 var fog: Fog
 var ais: Array[AI] = []
 var hud: Hud
@@ -114,6 +115,9 @@ func _ready() -> void:
 	fx = Fx.new()
 	fx.main = self
 	add_child(fx)
+	audio = AudioDirector.new()
+	audio.main = self
+	add_child(audio)
 	_generate_map()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
@@ -161,6 +165,7 @@ func _ready() -> void:
 		start_game()
 	else:
 		hud.show_menu(true)
+		audio.play_music("menu", 1.0)
 		fog.reveal_all = true
 		fog.update(self, 0)
 		fog.reveal_all = false
@@ -530,6 +535,7 @@ func start_game() -> void:
 	if autotest:
 		ais.append(AI.new(self, 0, 1))
 	hud.on_game_start()
+	audio.play_music("battle_calm", 2.0)
 	hud.msg("اختر الجرافة وابنِ محطة طاقة، ثم مركز إمداد", Color(1.0, 0.85, 0.4))
 	hud.selection_changed()
 
@@ -609,6 +615,7 @@ func _physics_process(delta: float) -> void:
 	for ai in ais:
 		ai.tick(delta)
 	_silo_warnings()
+	_announcer_checks()
 	fog_t -= delta
 	if fog_t <= 0.0:
 		fog_t = 0.25
@@ -845,6 +852,8 @@ func deposit(team: int, amount: float) -> void:
 
 func apply_hit(target, dmg: float, attacker) -> void:
 	if Entity.valid(target):
+		if allied(target.team, 0) or (is_instance_valid(attacker) and allied(attacker.team, 0)):
+			audio.combat()
 		target.take_damage(dmg, attacker if is_instance_valid(attacker) else null)
 
 
@@ -969,6 +978,8 @@ func _check_victory() -> void:
 	fog.update(self, 0)
 	_apply_visibility()
 	hud.show_end(won, stats)
+	audio.play_music("victory" if won else "defeat", 1.0)
+	audio.say("victory" if won else "defeat", true)
 
 
 # ------------------------------------------------------------------ التشييد والإنتاج
@@ -1023,6 +1034,7 @@ func on_building_complete(b: Building) -> void:
 	if b.team == 0 and running:
 		hud.msg("اكتمل بناء: " + b.data.name, Color(0.5, 1.0, 0.6))
 		hud.refresh_commands()
+		audio.say("built")
 
 
 func can_build(team: int, kind: String) -> bool:
@@ -1119,6 +1131,7 @@ func on_unit_produced(b: Building, kind: String) -> void:
 		u.cmd_move(b.rally + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
 	if b.team == 0:
 		hud.msg("وحدة جاهزة: " + Data.UNITS[kind].name, Color(0.7, 0.9, 1.0))
+		audio.say("unit_ready")
 
 
 func spawn_unit(team: int, kind: String, src: Building) -> Unit:
@@ -1170,6 +1183,8 @@ func use_power(team: int, k: String, target: Vector3) -> bool:
 				u.position.y = ground_y(u.position.x, u.position.z)
 				units.append(u)
 				teams[team].units_built += 1
+	if team == 0 and k == "supply":
+		audio.ui_sound("cash")
 	if hostile(team, 0) and k != "supply":
 		hud.msg("تحذير: العدو يستخدم " + Data.POWERS[k].name + "!", Color(1.0, 0.45, 0.35))
 	return true
@@ -1180,9 +1195,52 @@ func launch_silo(team: int, b: Building, target: Vector3) -> bool:
 		return false
 	b.fire_silo()
 	fx.strategic_missile(team, b.position + Vector3(0, 4, 0), Vector3(target.x, ground_y(target.x, target.z), target.z))
+	fx.sfx.play("missile_launch", b.position, 10.0)
+	if hostile(team, 0):
+		audio.ui_sound("siren")
+		audio.say("enemy_missile", true)
 	hud.msg("تم إطلاق الصاروخ الاستراتيجي!" if allied(team, 0) else "تحذير: صاروخ استراتيجي معادٍ في الطريق!",
 		Color(1.0, 0.4, 0.3))
 	return true
+
+
+var _ann_t := 0.0
+var _was_low := false
+var _rank_seen := 1
+var _power_seen := {}
+var _silo_announced := false
+
+
+## تنبيهات صوتية للاعب: هجوم على القاعدة، طاقة منخفضة، قدرة جاهزة، صاروخ جاهز، ترقية الرتبة
+func _announcer_checks() -> void:
+	if time - _ann_t < 1.0:
+		return
+	_ann_t = time
+	var t := teams[0]
+	for b in buildings:
+		if b.team == 0 and time - b.last_damaged < 1.5 and Entity.valid(b.last_attacker) and hostile(b.last_attacker.team, 0):
+			audio.say("base_attack", true)
+			audio.combat()
+			break
+	var low := t.low_power()
+	if low and not _was_low:
+		audio.say("low_power")
+	_was_low = low
+	var rk := t.rank()
+	if rk > _rank_seen:
+		audio.say("rank_up", true)
+		hud.msg("ترقية رتبة القائد!", Color(1.0, 0.85, 0.3))
+	_rank_seen = rk
+	for k in t.powers():
+		var ready := t.power_available(k, time)
+		if ready and not _power_seen.get(k, true) and k != "supply":
+			audio.say("power_ready")
+		_power_seen[k] = ready
+	var s = own_silo()
+	var sr: bool = s != null and s.silo_ready()
+	if sr and not _silo_announced:
+		audio.say("missile_ready", true)
+	_silo_announced = sr
 
 
 func _silo_warnings() -> void:
@@ -1216,6 +1274,7 @@ func player_choose_building(kind: String) -> void:
 		return
 	if t.money < Data.BUILDINGS[kind].cost:
 		hud.msg("لا يكفي المال", Color(1, 0.5, 0.4))
+		audio.say("no_money")
 		return
 	place_dozers = selection.filter(func(e) -> bool: return Entity.valid(e) and not e.is_building() and e.is_dozer())
 	_begin_place(kind)
@@ -1227,6 +1286,8 @@ func player_queue_unit(kind: String, src) -> void:
 		hud.msg("يتطلب: " + Data.req_names(d.requires), Color(1, 0.6, 0.4))
 	elif not queue_unit(0, kind, src):
 		hud.msg("لا يكفي المال" if teams[0].money < cost_of(0, kind) else "الطابور ممتلئ", Color(1, 0.5, 0.4))
+		if teams[0].money < cost_of(0, kind):
+			audio.say("no_money")
 
 
 func player_cancel_unit(kind: String, src) -> void:
@@ -1325,6 +1386,7 @@ func confirm_place() -> void:
 		cancel_modes()
 	elif teams[0].money < Data.BUILDINGS[placing].cost:
 		hud.msg("لا يكفي المال", Color(1, 0.5, 0.4))
+		audio.say("no_money")
 	else:
 		hud.msg("لا يمكن البناء هنا — قرب مبانيك المكتملة وعلى أرض مستوية", Color(1, 0.5, 0.4))
 
@@ -1442,6 +1504,7 @@ func _command(p: Vector3, hit) -> void:
 				any = true
 		if any:
 			fx.marker(hit.position, Color(1, 0.3, 0.25))
+			audio.unit_voice(sel[0], "attack")
 			return
 	var c := grid.to_cell(p)
 	if grid.ore_at(c) > 0.0:
@@ -1457,6 +1520,7 @@ func _command(p: Vector3, hit) -> void:
 		sel = others
 	_group_move(sel, p)
 	fx.marker(p, Color(0.4, 1.0, 0.5))
+	audio.unit_voice(sel[0], "move")
 
 
 func _group_move(list: Array, p: Vector3) -> void:
@@ -1517,6 +1581,8 @@ func select(list: Array) -> void:
 			e.set_selected(true)
 	if placing != "":
 		cancel_modes()
+	if not selection.is_empty() and not selection[0].is_building() and selection[0].team == 0 and running:
+		audio.unit_voice(selection[0], "select")
 	hud.selection_changed()
 
 

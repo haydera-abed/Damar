@@ -144,6 +144,7 @@ func capture(u: Unit) -> void:
 	_update_flag()
 	if u.team == 0:
 		main.hud.msg("سيطرتَ على بئر نفط: +$%d/ث" % int(data.income), Color(1.0, 0.85, 0.4))
+		main.audio.say("oil", true)
 	elif main.hostile(0, u.team) and team >= 0:
 		main.hud.msg("العدو سيطر على بئر نفط!", Color(1.0, 0.5, 0.4))
 

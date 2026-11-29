@@ -303,7 +303,7 @@ func heavy_shot(from: Vector3, to: Vector3, weapon: Dictionary, target, dmg: flo
 	if weapon.fx == "artillery":
 		var dir := (to - from).normalized()
 		_muzzle_blast(from, dir, 1.6)
-		sfx.play("cannon", from, 4.0, 0.8)
+		sfx.play("howitzer", from, 4.0)
 		var mi := MeshInstance3D.new()
 		mi.mesh = _tracer_mesh
 		mi.material_override = Models.mat(Color(1.0, 0.7, 0.3), 1.0, 0.0, 6.0, true)
@@ -362,6 +362,8 @@ func _impact(p: Vector3, target, size: float) -> void:
 	if Entity.valid(target):
 		metal = target.is_building() or target.is_vehicle
 	if metal:
+		if randf() < 0.3:
+			sfx.play("ricochet", p, -6.0)
 		_ps(p, _spark_mat, _spark_grad, 5, 0.35, Vector2(3.0, 7.0), Vector2(0.08, 0.16) * (1.0 + size), Vector3(0, -9.0, 0), 70.0)
 	else:
 		_ps(Vector3(p.x, main.ground_y(p.x, p.z) + 0.2, p.z), _dust_mat, _dust_grad, 3, 0.8, Vector2(0.5, 1.5), Vector2(0.4, 0.7), Vector3(0, 0.4, 0), 40.0)
@@ -568,6 +570,7 @@ func corpse(u: Unit) -> void:
 ## انهيار مبنى: سلسلة انفجارات، عمود دخان، أنقاض متفحمة مشتعلة
 func building_destroyed(b: Building) -> void:
 	var p := b.position
+	sfx.play("collapse", p, 6.0)
 	var half := Vector2(b.size) * Data.CELL * 0.4
 	explosion(p + Vector3(0, 1.5, 0), 2.2)
 	for i in 5:
@@ -619,6 +622,7 @@ func airstrike(team: int, target: Vector3) -> void:
 
 
 func artillery(team: int, target: Vector3) -> void:
+	sfx.play("whistle", target + Vector3(0, 10, 0), 6.0)
 	for i in 10:
 		var off := Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
 		var p := target + off

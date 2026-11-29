@@ -7,6 +7,27 @@ const RATE := 22050
 const POOL := 20
 
 static var enabled := true
+static var music_on := true
+
+## الأصوات الواقعية المولَّدة (assets/audio/sfx) تحل محل المركَّبة إن وُجدت
+const FILES := {
+	"explosion": ["explosion_big", "explosion_med"],
+	"explosion_small": ["explosion_small"],
+	"explosion_huge": ["nuke"],
+	"cannon": ["cannon"],
+	"howitzer": ["howitzer"],
+	"rifle": ["rifle"],
+	"mg": ["mg"],
+	"rocket": ["rocket"],
+	"flak": ["flak"],
+	"jet": ["jet"],
+	"collapse": ["collapse"],
+	"construction": ["construction"],
+	"ricochet": ["ricochet"],
+	"whistle": ["shell_whistle"],
+	"missile_launch": ["missile_launch"],
+}
+const UI_FILES := {"click": "click", "cash": "cash", "siren": "siren"}
 var streams := {}
 var players: Array[AudioStreamPlayer3D] = []
 var next := 0
@@ -25,6 +46,7 @@ func _ready() -> void:
 	streams["rocket"] = [_whoosh(rng, 1.1, true)]
 	streams["flak"] = [_shot(rng, 0.18, 0.12, 0.9), _shot(rng, 0.16, 0.14, 0.9)]
 	streams["jet"] = [_whoosh(rng, 3.2, false)]
+	_load_files()
 	for i in POOL:
 		var p := AudioStreamPlayer3D.new()
 		p.unit_size = 30.0
@@ -35,12 +57,42 @@ func _ready() -> void:
 		players.append(p)
 
 
+func _load_files() -> void:
+	for k in FILES:
+		var list: Array = []
+		for f in FILES[k]:
+			var path := "res://assets/audio/sfx/%s.ogg" % f
+			if ResourceLoader.exists(path):
+				list.append(load(path))
+		if not list.is_empty():
+			streams[k] = list
+	if not streams.has("howitzer") and streams.has("cannon"):
+		streams["howitzer"] = streams["cannon"]
+
+
+static func load_stream(path: String) -> AudioStream:
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+static var _loops := {}
+
+
+## صوت متكرر (محرك دبابة، مروحية) مشترك بين كل الوحدات
+static func loop_stream(name: String) -> AudioStream:
+	if not _loops.has(name):
+		var s := load_stream("res://assets/audio/sfx/%s.ogg" % name)
+		if s is AudioStreamOggVorbis:
+			(s as AudioStreamOggVorbis).loop = true
+		_loops[name] = s
+	return _loops[name]
+
+
 ## يشغّل صوتاً في موقع (مع حد لتكرار الصوت نفسه حتى لا يعلو الضجيج)
 func play(kind: String, at: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 	if not enabled or not streams.has(kind):
 		return
 	var now := Time.get_ticks_msec()
-	var gap := 45 if kind in ["rifle", "mg"] else 25
+	var gap := 110 if kind in ["rifle", "mg"] else (2800 if kind == "construction" else (300 if kind == "ricochet" else 25))
 	if now - int(last_play.get(kind, -1000)) < gap:
 		return
 	last_play[kind] = now

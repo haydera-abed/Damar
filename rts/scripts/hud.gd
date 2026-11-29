@@ -409,7 +409,7 @@ func _pick_diff(i: int) -> void:
 
 func _build_pause() -> void:
 	pause_panel = _modal()
-	var p := _center_panel(340, 400)
+	var p := _center_panel(340, 470)
 	pause_panel.add_child(p)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
@@ -423,11 +423,18 @@ func _build_pause() -> void:
 		q.text = "جودة الرسوم: " + ("عالية" if Game.high_quality else "منخفضة"))
 	vb.add_child(q)
 	var snd := _btn("", func() -> void: pass, Vector2(300, 54))
-	snd.text = "الصوت: " + ("تشغيل" if Sfx.enabled else "إيقاف")
+	snd.text = "المؤثرات والأصوات: " + ("تشغيل" if Sfx.enabled else "إيقاف")
 	snd.pressed.connect(func() -> void:
 		Sfx.enabled = not Sfx.enabled
-		snd.text = "الصوت: " + ("تشغيل" if Sfx.enabled else "إيقاف"))
+		snd.text = "المؤثرات والأصوات: " + ("تشغيل" if Sfx.enabled else "إيقاف"))
 	vb.add_child(snd)
+	var mus := _btn("", func() -> void: pass, Vector2(300, 54))
+	mus.text = "الموسيقى: " + ("تشغيل" if Sfx.music_on else "إيقاف")
+	mus.pressed.connect(func() -> void:
+		Sfx.music_on = not Sfx.music_on
+		main.audio.refresh_music_volume()
+		mus.text = "الموسيقى: " + ("تشغيل" if Sfx.music_on else "إيقاف"))
+	vb.add_child(mus)
 	vb.add_child(_btn("إعادة المعركة", func() -> void: main.restart(true), Vector2(300, 54)))
 	vb.add_child(_btn("القائمة الرئيسية", func() -> void: main.restart(false), Vector2(300, 54)))
 
@@ -566,6 +573,7 @@ func _has_unit(k: String) -> bool:
 func _on_cmd(id: String) -> void:
 	if id == "":
 		return
+	main.audio.ui_sound("click")
 	var parts := id.split(":")
 	var k := parts[1]
 	match parts[0]:
