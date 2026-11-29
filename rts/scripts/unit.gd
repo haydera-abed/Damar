@@ -304,7 +304,7 @@ func _fire() -> void:
 		if weapon.get("shots", 1) > 1:
 			var side: Vector3 = (target.position - position).cross(Vector3.UP).normalized() * 0.35
 			main.fx.shot(muzzle + side, target.aim_point(), weapon.fx, target, dmg, self)
-	if kind == "tank" or kind == "heavy_tank":
+	if kind in ["tank", "heavy_tank", "old_tank"]:
 		recoil = 0.25
 	if air:
 		# المروحية تطلق من الجناحين بالتناوب

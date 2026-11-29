@@ -33,6 +33,10 @@ const TURRET_SPLIT := {
 	# الدبابة الثقيلة: البرج يُحدَّد بمركز كل مثلث (جوانبه تلامس سطح الهيكل)
 	"heavy_tank": {"y": 0.075, "min_y": 0.045, "x0": -0.2, "x1": 0.52, "z": 0.34, "barrel_z": 0.08, "barrel_y": 0.1,
 		"pivot": Vector3(0.146, 0.0, -0.009), "muzzle": Vector3(-0.97, 0.227, -0.03)},
+	"old_tank": {"y": 0.11, "min_y": 0.08, "x0": -0.2, "x1": 0.5, "z": 0.3, "barrel_z": 0.08, "barrel_y": 0.1,
+		"pivot": Vector3(0.166, 0.0, 0.025), "muzzle": Vector3(-0.97, 0.178, 0.0)},
+	"flak_tank": {"y": -0.06, "min_y": -0.085, "x0": -0.3, "x1": 0.76, "z": 0.33, "barrel_z": 0.08, "barrel_y": -0.06,
+		"pivot": Vector3(0.208, 0.0, -0.034), "muzzle": Vector3(-0.97, 0.004, -0.02)},
 }
 static var _split_cache := {}
 

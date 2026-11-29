@@ -535,7 +535,7 @@ func wreck(u: Unit) -> void:
 		w.rotation.z = randf_range(-0.6, 0.6)
 		explosion(w.position + Vector3(0, 0.5, 0), 1.2)
 	# برج الدبابة يُقذف في الهواء
-	if u.turret and u.kind in ["tank", "heavy_tank"]:
+	if u.turret and u.kind in ["tank", "heavy_tank", "old_tank", "flak_tank"]:
 		var tur_path := u.body.get_path_to(u.turret)
 		var copy: Node3D = m.get_node_or_null(tur_path)
 		if copy:
