@@ -1,0 +1,74 @@
+class_name Fog
+extends RefCounted
+## ضباب الحرب للاعب: ما تراه وحداتك الآن، وما استكشفته سابقاً.
+## يُرسم في نسيج واحد: R = الرؤية، G = كثافة الموارد (لتلوين الأرض).
+
+var w: int
+var h: int
+var vis := PackedByteArray()
+var explored := PackedByteArray()
+var pixels := PackedByteArray()
+var img: Image
+var tex: ImageTexture
+var reveal_all := false
+var _stamps := {}
+
+
+func _init(width: int, height: int) -> void:
+	w = width
+	h = height
+	vis.resize(w * h)
+	explored.resize(w * h)
+	pixels.resize(w * h * 2)
+	img = Image.create_from_data(w, h, false, Image.FORMAT_RG8, pixels)
+	tex = ImageTexture.create_from_image(img)
+
+
+func _stamp_offsets(r: int) -> Array[Vector2i]:
+	if _stamps.has(r):
+		return _stamps[r]
+	var out: Array[Vector2i] = []
+	for y in range(-r, r + 1):
+		for x in range(-r, r + 1):
+			if x * x + y * y <= r * r + r:
+				out.append(Vector2i(x, y))
+	_stamps[r] = out
+	return out
+
+
+func update(main: Node, team: int) -> void:
+	vis.fill(0)
+	var g: MapGrid = main.grid
+	for list: Array in [main.units, main.buildings]:
+		for e in list:
+			if e.team != team or not e.alive:
+				continue
+			var c := g.to_cell(e.position)
+			var r := int(ceil(e.sight / Data.CELL))
+			for o in _stamp_offsets(r):
+				var p := c + o
+				if p.x >= 0 and p.y >= 0 and p.x < w and p.y < h:
+					vis[p.y * w + p.x] = 1
+	var n := w * h
+	for i in n:
+		var v := 255 if (vis[i] or reveal_all) else 0
+		if v:
+			explored[i] = 1
+		elif explored[i]:
+			v = 120
+		pixels[i * 2] = v
+		pixels[i * 2 + 1] = int(clampf(g.ore[i] / 700.0, 0.0, 1.0) * 255.0)
+	img.set_data(w, h, false, Image.FORMAT_RG8, pixels)
+	tex.update(img)
+
+
+func is_visible(c: Vector2i) -> bool:
+	if reveal_all:
+		return true
+	return c.x >= 0 and c.y >= 0 and c.x < w and c.y < h and vis[c.y * w + c.x] == 1
+
+
+func is_explored(c: Vector2i) -> bool:
+	if reveal_all:
+		return true
+	return c.x >= 0 and c.y >= 0 and c.x < w and c.y < h and explored[c.y * w + c.x] == 1
