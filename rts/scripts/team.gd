@@ -74,8 +74,49 @@ func has_all(reqs: Array) -> bool:
 	return true
 
 
+## القدرات المختارة بنقاط الجنرال
+var chosen: Array = ["supply"]
+
+
 func powers() -> Array:
-	return Data.FACTIONS[faction].powers
+	return chosen
+
+
+## نقاط الجنرال: نقطة لكل رتبة، ونقطة إضافية عند الرتبة الأعلى
+func points_total() -> int:
+	var r := rank()
+	return r + (1 if r >= 3 else 0)
+
+
+func points_left() -> int:
+	return points_total() - chosen.size()
+
+
+func can_choose(k: String) -> bool:
+	return not k in chosen and points_left() > 0 and rank() >= Data.POWERS[k].rank
+
+
+func choose(k: String) -> bool:
+	if not can_choose(k):
+		return false
+	chosen.append(k)
+	return true
+
+
+## اختيار تلقائي (للكمبيوتر): قدرات الجيش المميزة أولاً
+func auto_choose() -> void:
+	while points_left() > 0:
+		var pick := ""
+		for k in Data.FACTIONS[faction].powers:
+			if can_choose(k):
+				pick = k
+				break
+		if pick == "":
+			var opts: Array = Data.POWERS.keys().filter(func(x) -> bool: return can_choose(x))
+			if opts.is_empty():
+				return
+			pick = opts[randi() % opts.size()]
+		chosen.append(pick)
 
 
 func produces(producer: String) -> Array:

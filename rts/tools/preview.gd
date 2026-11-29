@@ -45,6 +45,10 @@ func _run() -> void:
 			d = ModelLib.instance(k, Color(0.2, 0.5, 1.0))
 		else:
 			d = ModelLib.instance(k, Color(0.2, 0.5, 1.0), Vector2(8, 8))
+		if d.is_empty() and Data.BUILDINGS.has(k):
+			var sz2: Vector2i = Data.BUILDINGS[k].size
+			var bmd: Dictionary = Models.building_model(k, sz2, Color(0.2, 0.5, 1.0))
+			d = {"root": bmd.root, "size": Vector3(sz2.x * Data.CELL, 3.0, sz2.y * Data.CELL)}
 		if d.is_empty():
 			continue
 		holder.add_child(d.root)

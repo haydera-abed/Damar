@@ -53,6 +53,7 @@ const WEAPONS := {
 	"mortar": {"damage": 48.0, "range": 22.0, "min_range": 6.0, "cooldown": 4.0, "mult": [1.0, 0.4, 0.8, 0.0],
 		"fx": "artillery", "splash": 3.0},
 	"flame": {"damage": 19.0, "range": 6.5, "cooldown": 0.35, "mult": [1.0, 0.35, 1.2, 0.0], "fx": "flame"},
+	"gatling": {"damage": 8.0, "range": 14.0, "cooldown": 0.12, "mult": [1.0, 0.25, 0.2, 0.9], "fx": "bullet"},
 	"td_gun": {"damage": 115.0, "range": 16.0, "cooldown": 2.6, "mult": [0.3, 1.0, 0.6, 0.0], "fx": "shell"},
 }
 
@@ -103,7 +104,7 @@ const UNITS := {
 	"sniper": {"name": "قنّاص", "cost": 300, "time": 6.0, "hp": 80.0, "armor": 0, "speed": 4.0,
 		"sight": 21.0, "radius": 0.5, "weapon": "sniper", "producer": "barracks", "requires": []},
 	"apc": {"name": "ناقلة جند مدرعة", "cost": 650, "time": 8.0, "hp": 620.0, "armor": 1, "speed": 9.0,
-		"sight": 17.0, "radius": 1.5, "weapon": "mg", "producer": "factory", "requires": []},
+		"sight": 17.0, "radius": 1.5, "weapon": "mg", "producer": "factory", "requires": [], "transport": 5},
 	"drone": {"name": "طائرة مسيّرة", "cost": 550, "time": 7.0, "hp": 170.0, "armor": 3, "speed": 14.0,
 		"sight": 24.0, "radius": 1.2, "weapon": "drone_missile", "producer": "airfield", "requires": [], "air": true},
 	"gunship": {"name": "مروحية حربية ثقيلة", "cost": 1700, "time": 16.0, "hp": 950.0, "armor": 3, "speed": 7.5,
@@ -128,30 +129,30 @@ const UNITS := {
 const FACTIONS := [
 	{"name": "جبهة الصقر", "desc": "جيش حديث متوازن: دبابات، عربات، ومروحيات هجومية.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "rocket"], "factory": ["jeep", "tank"], "airfield": ["heli"]},
-		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"],
+		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "gatling", "bunker", "wall", "silo"],
 		"powers": ["supply", "artillery", "airstrike"], "hp_mult": 1.0, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(1.0, 1.0, 1.0, 0.0), "super": {"id": "beam", "name": "مدفع الجسيمات", "weapon": "شعاع الجسيمات"}},
 	{"name": "الفيلق الحديدي", "desc": "قوة ثقيلة بطيئة: دبابات ضخمة، مدفعية بعيدة المدى وراجمات صواريخ.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "rocket"], "factory": ["heavy_tank", "flak_tank", "artillery", "mlrs"]},
-		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
+		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "gatling", "bunker", "wall", "silo"],
 		"powers": ["supply", "artillery", "carpet"], "hp_mult": 1.25, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(0.5, 0.56, 0.48, 0.6), "super": {"id": "nuke", "name": "منصة الصاروخ النووي", "weapon": "الصاروخ النووي"}},
 	{"name": "كتائب الصحراء", "desc": "مقاتلون سريعون رخيصون: سيارات مسلحة، عربات صواريخ، وكمائن. مبانيها تستهلك طاقة أقل.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["militia", "rpg_militia"], "factory": ["quad", "technical", "buggy", "old_tank"]},
-		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
+		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "gatling", "bunker", "wall", "silo"],
 		"powers": ["supply", "ambush", "artillery"], "hp_mult": 0.9, "cost_mult": 0.85, "power_mult": 0.5, "camo": Color(1.0, 0.82, 0.55, 0.5), "super": {"id": "scud", "name": "منصة عاصفة الصواريخ", "weapon": "عاصفة الصواريخ"}},
 	{"name": "سرب العقاب", "desc": "قوة جوية: مسيّرات ومروحيات حربية ثقيلة، قنّاصون، وإنزال مظلي خلف خطوط العدو. طائراتها أرخص بـ25%.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "sniper", "rocket"], "factory": ["apc", "jeep"],
 			"airfield": ["drone", "heli", "gunship"]},
-		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"],
+		"build": ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "gatling", "bunker", "wall", "silo"],
 		"powers": ["supply", "paradrop", "airstrike"], "hp_mult": 0.95, "cost_mult": 1.0, "power_mult": 1.0, "air_cost_mult": 0.75, "camo": Color(0.46, 0.52, 0.62, 0.65), "super": {"id": "bomber", "name": "مطار القاذفة الثقيلة", "weapon": "القاذفة الثقيلة"}},
 	{"name": "درع البرق", "desc": "سلاح متطور: دبابات ليزر، جنود الصاعقة الكهربائية، صواريخ موجّهة، ونبضة تشلّ مركبات العدو.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "shock_trooper", "rocket"],
 			"factory": ["jeep", "laser_tank", "missile_carrier"]},
-		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
+		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "gatling", "bunker", "wall", "silo"],
 		"powers": ["supply", "emp", "airstrike"], "hp_mult": 1.1, "cost_mult": 1.1, "power_mult": 1.0, "camo": Color(0.3, 0.42, 0.8, 0.65), "super": {"id": "storm", "name": "مولّد عاصفة البرق", "weapon": "عاصفة البرق"}},
 	{"name": "الحرس الجبلي", "desc": "مشاة أشداء ومدفعية خفيفة: فرق هاون، قاذفو لهب، مدمّرات دبابات، وتعزيزات سريعة. تمويه ثلجي أبيض.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "flamer", "mortar", "rocket"],
 			"factory": ["jeep", "tank_destroyer", "flak_tank"]},
-		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "silo"],
+		"build": ["power", "refinery", "barracks", "factory", "turret", "aa", "gatling", "bunker", "wall", "silo"],
 		"powers": ["supply", "artillery", "reinforce"], "hp_mult": 1.05, "cost_mult": 0.95, "power_mult": 1.0, "camo": Color(0.93, 0.95, 0.97, 0.65), "super": {"id": "barrage", "name": "مركز القصف الشامل", "weapon": "القصف الشامل"}},
 ]
 
@@ -179,11 +180,17 @@ const BUILDINGS := {
 		"power": -25, "sight": 16.0, "requires": ["barracks"], "height": 2.6, "weapon": "turret"},
 	"aa": {"name": "برج دفاع جوي", "cost": 650, "time": 8.0, "hp": 700.0, "size": Vector2i(2, 2),
 		"power": -25, "sight": 20.0, "requires": ["barracks"], "height": 2.8, "weapon": "flak"},
+	"gatling": {"name": "رشاش غاتلينغ", "cost": 800, "time": 10.0, "hp": 900.0, "size": Vector2i(2, 2),
+		"power": -30, "sight": 18.0, "requires": ["barracks"], "height": 2.8, "weapon": "gatling"},
+	"bunker": {"name": "مخبأ محصّن", "cost": 500, "time": 8.0, "hp": 1700.0, "size": Vector2i(2, 2),
+		"power": 0, "sight": 14.0, "requires": ["barracks"], "height": 2.0, "slots": 4},
+	"wall": {"name": "جدار خرساني", "cost": 100, "time": 2.5, "hp": 1500.0, "size": Vector2i(1, 1),
+		"power": 0, "sight": 3.0, "requires": [], "height": 2.2},
 	"silo": {"name": "منصة الصواريخ", "cost": 4500, "time": 30.0, "hp": 2200.0, "size": Vector2i(4, 4),
 		"power": -100, "sight": 10.0, "requires": ["factory", "refinery"], "height": 3.0, "charge": 240.0},
 }
 
-const BUILD_MENU := ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo"]
+const BUILD_MENU := ["power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "gatling", "bunker", "wall", "silo"]
 const PRODUCES := {
 	"hq": ["dozer", "harvester"],
 	"barracks": ["rifle", "rocket"],
@@ -227,6 +234,17 @@ static func item_time(k: String) -> float:
 		return UPGRADES[k.substr(1)].time
 	return UNITS[k].time
 
+
+const POWER_DESC := {
+	"supply": "صناديق إمداد تضيف 1500$",
+	"artillery": "10 قذائف مدفعية على منطقة",
+	"airstrike": "طائرة تُسقط 6 قنابل في خط",
+	"carpet": "18 قذيفة ثقيلة في خط طويل",
+	"ambush": "6 مقاتلين يخرجون من الغبار عند الهدف",
+	"paradrop": "طائرة نقل تُسقط 6 جنود بالمظلات",
+	"emp": "تشلّ مركبات العدو في المنطقة 10 ثوانٍ",
+	"reinforce": "مركبتان و4 جنود قرب مركز القيادة",
+}
 
 const COMMANDER_RANK_PTS := [0.0, 0.0, 4000.0, 11000.0]
 

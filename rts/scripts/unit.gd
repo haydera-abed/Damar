@@ -155,7 +155,7 @@ func cmd_build(b) -> void:
 
 ## دخول مبنى مدني أو السيطرة على بئر نفط
 func cmd_enter(s) -> void:
-	if not is_infantry():
+	if not is_infantry() or s == self:
 		return
 	enter_target = s
 	target = null
@@ -189,6 +189,103 @@ func _set_path(p: Vector3) -> void:
 
 # ------------------------------------------------------------------ التحديث
 
+# ------------------------------------------------------------------ الحراسة ونقاط المسار
+
+var guarding := false
+var guard_pos := Vector3.ZERO
+var waypoints: Array = []
+
+
+func cmd_guard(p: Vector3) -> void:
+	waypoints.clear()
+	guarding = true
+	guard_pos = Vector3(p.x, 0, p.z)
+	target = null
+	forced_target = false
+	attack_move = false
+	_set_path(guard_pos)
+	state = MOVE
+
+
+## يضيف نقطة لمسار الوحدة (أول نقطة تبدأ الحركة فوراً)
+func add_waypoint(p: Vector3) -> void:
+	guarding = false
+	if state == MOVE or (state == ATTACK and not waypoints.is_empty()):
+		waypoints.append(p)
+	else:
+		waypoints.clear()
+		cmd_move(p)
+
+
+# ------------------------------------------------------------------ ناقلة الجند
+
+var passengers: Array = []
+
+
+func capacity() -> int:
+	return data.get("transport", 0)
+
+
+func has_room() -> bool:
+	return passengers.size() < capacity()
+
+
+func load_unit(u: Unit) -> void:
+	if not has_room():
+		return
+	passengers.append(u)
+	main.units.erase(u)
+	if u in main.selection:
+		main.selection.erase(u)
+		u.set_selected(false)
+		main.hud.selection_changed()
+	u.visible = false
+	u.state = IDLE
+	u.path = PackedVector3Array()
+	u.garrison = self
+	if team == 0:
+		main.hud.msg("ركب الناقلة: %d/%d" % [passengers.size(), capacity()], Color(0.6, 1.0, 0.7))
+
+
+func unload(damage_frac := 0.0) -> void:
+	var g: MapGrid = main.grid
+	var cells := g.free_slots(g.to_cell(position - Vector3(sin(heading), 0, cos(heading)) * (radius + 1.5)), passengers.size())
+	for i in passengers.size():
+		var u: Unit = passengers[i]
+		if not is_instance_valid(u):
+			continue
+		u.garrison = null
+		u.visible = true
+		var c: Vector2i = cells[mini(i, cells.size() - 1)] if not cells.is_empty() else g.to_cell(position)
+		u.position = g.to_world(c)
+		u.position.y = main.ground_y(u.position.x, u.position.z)
+		main.units.append(u)
+		if damage_frac > 0.0:
+			u.take_damage(u.max_hp * damage_frac, null)
+	passengers.clear()
+
+
+## الركاب يطلقون النار من فتحات الناقلة
+func _passengers_fire(delta: float) -> void:
+	for u in passengers:
+		if not is_instance_valid(u) or u.weapon.is_empty():
+			continue
+		u.cooldown -= delta
+		if u.cooldown > 0.0:
+			continue
+		var t = main.find_enemy(position, team, u.weapon.range + 1.0, u.weapon)
+		if t == null:
+			u.cooldown = 0.4
+			continue
+		u.cooldown = u.weapon.cooldown
+		var from := position + Vector3(randf_range(-0.6, 0.6), 1.8, randf_range(-0.6, 0.6))
+		var dmg: float = u.weapon.damage * u.weapon.mult[t.armor] * u.damage_mult()
+		if u.weapon.has("splash"):
+			main.fx.heavy_shot(from, t.aim_point(), u.weapon, t, dmg, u)
+		else:
+			main.fx.shot(from, t.aim_point(), u.weapon.fx, t, dmg, u)
+
+
 ## شلل مؤقت بالنبضة الكهرومغناطيسية (المركبات فقط)
 func stun(t: float) -> void:
 	stun_t = maxf(stun_t, t)
@@ -204,18 +301,33 @@ func tick(delta: float) -> void:
 		return
 	if cooldown > 0.0:
 		cooldown -= delta
+	if not passengers.is_empty():
+		_passengers_fire(delta)
 	if rank >= 3 and hp < max_hp:
 		hp = minf(max_hp, hp + max_hp * 0.01 * delta)
 	moving = false
 	match state:
 		IDLE:
-			if can_attack():
+			if guarding:
+				# الحراسة: يهاجم ما يقترب من النقطة، ويعود إليها
+				if can_attack() and _scan(delta, weapon.range + 8.0):
+					pass
+				elif Vector2(position.x - guard_pos.x, position.z - guard_pos.z).length() > 3.0:
+					_set_path(guard_pos)
+					state = MOVE
+			elif can_attack():
 				_scan(delta, maxf(weapon.range, sight * 0.85))
 		MOVE:
 			if attack_move and can_attack() and _scan(delta, weapon.range + 2.0):
 				pass
 			elif _follow(delta):
 				state = IDLE
+				# نقاط المسار: ينتقل للنقطة التالية
+				if not waypoints.is_empty():
+					var nxt: Vector3 = waypoints.pop_front()
+					goal = nxt
+					_set_path(nxt)
+					state = MOVE
 		ATTACK:
 			_attack(delta)
 		GATHER_GO:
@@ -277,6 +389,10 @@ func _drop_target() -> void:
 
 func _attack(delta: float) -> void:
 	if not Entity.valid(target) or (team == 0 and not forced_target and not main.visible_to_player(target)):
+		_drop_target()
+		return
+	if guarding and not forced_target and Vector2(position.x - guard_pos.x, position.z - guard_pos.z).length() > 18.0:
+		# ابتعد كثيراً عن نقطة الحراسة: يترك الهدف ويعود
 		_drop_target()
 		return
 	var d: float = target.edge_distance(position)
@@ -450,7 +566,7 @@ func _on_damaged(attacker) -> void:
 # ------------------------------------------------------------------ البناء
 
 func _build(delta: float) -> void:
-	if not Entity.valid(site) or site.complete:
+	if not Entity.valid(site) or (site.complete and site.hp >= site.max_hp):
 		site = null
 		state = IDLE
 		return
@@ -461,7 +577,13 @@ func _build(delta: float) -> void:
 	path_i = path.size()
 	var to: Vector3 = site.position - position
 	heading = lerp_angle(heading, atan2(to.x, to.z), minf(1.0, delta * 5.0))
-	site.add_progress(delta * main.build_speed(team))
+	if site.complete:
+		# إصلاح مبنى متضرر (مجاناً كما في الألعاب الكلاسيكية)
+		site.hp = minf(site.max_hp, site.hp + site.max_hp * 0.04 * delta)
+		if visible and randf() < delta * 4.0:
+			main.fx.zap_spark(site.position + Vector3(randf_range(-1.5, 1.5), randf_range(1.0, 3.0), randf_range(-1.5, 1.5)))
+	else:
+		site.add_progress(delta * main.build_speed(team))
 	if visible:
 		main.fx.sfx.play("construction", site.position, -8.0)
 
@@ -612,6 +734,23 @@ func _enter(delta: float) -> void:
 	var s = enter_target
 	if s == null or not is_instance_valid(s) or not s.alive:
 		state = IDLE
+		return
+	if s is Unit or s is Building:
+		# ركوب ناقلة الجند أو دخول المخبأ
+		if not s.has_room() or main.hostile(s.team, team):
+			state = IDLE
+			return
+		var near: float = s.edge_distance(position) if s is Building else position.distance_to(s.position) - s.radius
+		if near < 2.0:
+			if s is Building:
+				s.enter(self)
+			else:
+				s.load_unit(self)
+			return
+		if _follow(delta) or repath_t <= 0.0:
+			repath_t = 0.8
+			_set_path(s.approach_point(position) if s is Building else s.position)
+		repath_t -= delta
 		return
 	if s.is_oil():
 		if s.edge_distance(position) < 2.5:

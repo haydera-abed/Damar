@@ -257,6 +257,16 @@ func _build_legend() -> void:
 
 func on_game_start() -> void:
 	_build_legend()
+	rebuild_powers()
+
+
+var pick_btn: CmdButton
+var pick_panel: Control
+var _pick_shown := -1
+
+
+## أزرار القدرات المختارة + زر «نقاط الجنرال» عند توفر نقطة
+func rebuild_powers() -> void:
 	for k in power_btns:
 		power_btns[k].queue_free()
 	power_btns.clear()
@@ -269,6 +279,60 @@ func on_game_start() -> void:
 		powers_box.move_child(b, i)
 		power_btns[k] = b
 		i += 1
+	if pick_btn == null:
+		pick_btn = CmdButton.new(Vector2(76, 76))
+		pick_btn.configure("pick", null, "نقاط الجنرال")
+		pick_btn.tapped.connect(func(_id: String) -> void: show_pick(true))
+		powers_box.add_child(pick_btn)
+	powers_box.move_child(pick_btn, i)
+
+
+func _choose_power(k: String) -> void:
+	if main.teams[0].choose(k):
+		msg("قدرة جديدة: " + Data.POWERS[k].name, Color(1.0, 0.85, 0.4))
+		rebuild_powers()
+		show_pick.call_deferred(main.teams[0].points_left() > 0)
+
+
+func show_pick(v: bool) -> void:
+	if pick_panel:
+		pick_panel.queue_free()
+		pick_panel = null
+	if not v:
+		return
+	var t: Team = main.teams[0]
+	pick_panel = _modal()
+	pick_panel.visible = true
+	var p := _center_panel(620, 440)
+	pick_panel.add_child(p)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	p.add_child(vb)
+	vb.add_child(_title("نقاط الجنرال: %d" % t.points_left(), 26, Color(1.0, 0.85, 0.35)))
+	vb.add_child(_title("اختر قدرة جديدة — كل رتبة تمنحك نقطة", 14, Color(0.85, 0.85, 0.85)))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	vb.add_child(grid)
+	for k in Data.POWERS:
+		var owned: bool = k in t.chosen
+		var need: int = Data.POWERS[k].rank
+		var txt: String = "%s\n%s" % [Data.POWERS[k].name, Data.POWER_DESC.get(k, "")]
+		if owned:
+			txt = "✓ " + txt
+		elif t.rank() < need:
+			txt += " (رتبة %d)" % need
+		var b := _btn(txt, _choose_power.bind(k), Vector2(296, 66))
+		b.add_theme_font_size_override("font_size", 14)
+		b.disabled = not t.can_choose(k)
+		if k in Data.FACTIONS[t.faction].powers and not owned:
+			b.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
+		grid.add_child(b)
+	var close := _btn("إغلاق", func() -> void: show_pick(false), Vector2(200, 48))
+	var cc := CenterContainer.new()
+	cc.add_child(close)
+	vb.add_child(cc)
 
 
 func _power_icon(k: String) -> Texture2D:
@@ -563,6 +627,8 @@ func blocks(p: Vector2) -> bool:
 	for c: Control in [top_bar, bottom, powers_box, place_bar, menu_panel, pause_panel, end_panel]:
 		if c.visible and c.get_global_rect().has_point(p):
 			return true
+	if pick_panel and pick_panel.visible:
+		return true
 	return false
 
 
@@ -602,6 +668,8 @@ func refresh_commands() -> void:
 					entries.append(["r:" + k, "", Data.UPGRADES[k].name, "$%d" % Data.UPGRADES[k].cost])
 		if b.kind == "silo" and b.complete:
 			entries.append(["c:launch", "launch", "إطلاق", ""])
+		if b.occupants.size() > 0:
+			entries.append(["c:eject", "", "إخلاء المخبأ", ""])
 		if b.kind != "hq":
 			entries.append(["c:sell", "", "بيع" if b.complete else "إلغاء البناء", ""])
 	else:
@@ -617,6 +685,12 @@ func refresh_commands() -> void:
 				entries.append(["b:" + k, k, Data.building_name(k, main.teams[0].faction), "$%d" % Data.BUILDINGS[k].cost])
 		if has_army:
 			entries.append(["c:amove", "", "هجوم وتقدّم", ""])
+			entries.append(["c:guard", "", "حراسة", ""])
+		entries.append(["c:wp", "", "نقاط مسار", ""])
+		for e in sel:
+			if e is Unit and not e.passengers.is_empty():
+				entries.append(["c:unload", "", "إنزال الركاب", ""])
+				break
 		entries.append(["c:stop", "", "توقف", ""])
 		if not has_dozer:
 			entries.append(["c:army", "", "كل الجيش", ""])
@@ -670,8 +744,17 @@ func _on_cmd(id: String) -> void:
 					main.player_launch()
 				"eject":
 					main.eject_selected()
+				"unload":
+					for e in main.selection:
+						if Entity.valid(e) and e is Unit and not e.passengers.is_empty():
+							e.unload()
+					refresh_commands()
 				"amove":
 					main.player_attack_move()
+				"guard":
+					main.player_guard()
+				"wp":
+					main.toggle_waypoints()
 
 
 func _on_cmd_long(id: String) -> void:
@@ -712,7 +795,12 @@ func _process(delta: float) -> void:
 		alert_lbl.text = "سلاح العدو الاستراتيجي: %d:%02d" % [int(eta) / 60, int(eta) % 60] if eta > 0.5 else "سلاح العدو الاستراتيجي جاهز!"
 	else:
 		alert_lbl.text = ""
-	# قدرات القائد
+	# قدرات القائد ونقاط الجنرال
+	if pick_btn:
+		var pl := t.points_left()
+		pick_btn.visible = pl > 0 and top_bar.visible
+		pick_btn.flash = pl > 0
+		pick_btn.sub = "%d" % pl
 	for k in power_btns:
 		var b: CmdButton = power_btns[k]
 		var need: int = Data.POWERS[k].rank
@@ -755,3 +843,7 @@ func _process(delta: float) -> void:
 					b.flash = s != null and s.silo_ready()
 				elif k == "amove":
 					b.flash = main.targeting == "amove"
+				elif k == "guard":
+					b.flash = main.targeting == "guard"
+				elif k == "wp":
+					b.flash = main.waypoint_mode

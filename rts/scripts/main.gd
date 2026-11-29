@@ -97,6 +97,10 @@ func _ready() -> void:
 			shot_base = true
 		elif a == "--shot-showcase":
 			shot_showcase = true
+		elif a == "--feature-test":
+			feature_test = true
+		elif a == "--shot-pick":
+			shot_pick = true
 		elif a == "--super-test":
 			super_test = true
 		elif a == "--shot-run":
@@ -906,6 +910,8 @@ func on_entity_died(e: Entity, attacker) -> void:
 		selection.erase(e)
 		hud.selection_changed()
 	if e.is_building():
+		if e is Building and not e.occupants.is_empty():
+			e.eject(0.5)
 		fx.building_destroyed(e)
 		_remove_building(e)
 		t.buildings_lost += 1
@@ -913,6 +919,8 @@ func on_entity_died(e: Entity, attacker) -> void:
 			hud.msg("فقدنا: " + e.data.name, Color(1, 0.5, 0.4))
 	else:
 		var u: Unit = e
+		if not u.passengers.is_empty():
+			u.unload(0.5)
 		if u.is_vehicle:
 			fx.explosion(e.position + Vector3(0, 0.8, 0), 1.0)
 			fx.wreck(u)
@@ -1326,7 +1334,7 @@ func _announcer_checks() -> void:
 	var rk := t.rank()
 	if rk > _rank_seen:
 		audio.say("rank_up", true)
-		hud.msg("ترقية رتبة القائد!", Color(1.0, 0.85, 0.3))
+		hud.msg("ترقية رتبة القائد! لديك نقطة جنرال — اختر قدرة جديدة", Color(1.0, 0.85, 0.3))
 	_rank_seen = rk
 	for k in t.powers():
 		var ready := t.power_available(k, time)
@@ -1515,6 +1523,15 @@ func on_tap(sp: Vector2, dbl: bool) -> void:
 	if targeting != "":
 		_use_target(p)
 		return
+	if waypoint_mode:
+		var us: Array = selection.filter(func(e) -> bool: return Entity.valid(e) and e.team == 0 and e is Unit)
+		if us.is_empty():
+			waypoint_mode = false
+		else:
+			for i in us.size():
+				us[i].add_waypoint(p + Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * (0.8 + i * 0.3))
+			fx.marker(p, Color(0.6, 0.9, 1.0))
+			return
 	var hit = pick_entity(p)
 	if hit is Structure:
 		var inf: Array = selection.filter(func(e) -> bool: return Entity.valid(e) and e.team == 0 and not e.is_building() and e.is_infantry())
@@ -1532,8 +1549,16 @@ func on_tap(sp: Vector2, dbl: bool) -> void:
 			select([hit])
 			return
 	if hit and hit.team == 0:
+		# مشاة يدخلون المخبأ أو يركبون ناقلة الجند
+		if (hit is Unit or (hit is Building and hit.complete)) and hit.capacity() > 0:
+			var riders: Array = selection.filter(func(e) -> bool: return Entity.valid(e) and e != hit and not e.is_building() and e.is_infantry())
+			if not riders.is_empty():
+				for i in mini(hit.capacity() - hit.passengers.size(), riders.size()):
+					riders[i].cmd_enter(hit)
+				fx.marker(hit.position, Color(0.5, 1.0, 0.6))
+				return
 		var dozers_sel := selection.filter(func(e) -> bool: return Entity.valid(e) and not e.is_building() and e.is_dozer())
-		if hit.is_building() and not hit.complete and not dozers_sel.is_empty():
+		if hit.is_building() and (not hit.complete or hit.hp < hit.max_hp) and not dozers_sel.is_empty():
 			for d in dozers_sel:
 				d.cmd_build(hit)
 			fx.marker(hit.position, Color(1.0, 0.85, 0.3))
@@ -1560,8 +1585,18 @@ func _use_target(p: Vector3) -> void:
 		"amove":
 			var sel := selection.filter(func(e) -> bool: return Entity.valid(e) and not e.is_building() and e.can_attack())
 			for u in sel:
+				u.guarding = false
+				u.waypoints.clear()
 				u.cmd_move(p + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)), true)
 			fx.marker(p, Color(1, 0.4, 0.3))
+		"guard":
+			var sel := selection.filter(func(e) -> bool: return Entity.valid(e) and e.team == 0 and not e.is_building() and e.can_attack())
+			for i in sel.size():
+				var off := Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * (1.2 + i * 0.35)
+				sel[i].cmd_guard(p + off)
+			fx.marker(p, Color(0.5, 0.8, 1.0))
+			if not sel.is_empty():
+				audio.unit_voice(sel[0], "move")
 		_:
 			use_power(0, k, p)
 	hud.refresh_commands()
@@ -1579,6 +1614,11 @@ func on_command(sp: Vector2) -> void:
 
 func _command(p: Vector3, hit) -> void:
 	var sel: Array = selection.filter(func(e) -> bool: return Entity.valid(e) and e.team == 0)
+	# أمر جديد من اللاعب يلغي الحراسة والمسار السابق
+	for e in sel:
+		if e is Unit:
+			e.guarding = false
+			e.waypoints.clear()
 	if sel.is_empty():
 		if hit:
 			select([hit])
@@ -1662,12 +1702,13 @@ func pick_entity(p: Vector3):
 
 func eject_selected() -> void:
 	for e in selection:
-		if e is Structure and e.team == 0:
+		if (e is Structure or e is Building) and e.team == 0:
 			e.eject()
 	select([])
 
 
 func select(list: Array) -> void:
+	waypoint_mode = false
 	for e in selection:
 		if Entity.valid(e):
 			e.set_selected(false)
@@ -1725,9 +1766,29 @@ func select_kind(kind: String) -> void:
 
 
 func stop_selected() -> void:
+	waypoint_mode = false
 	for e in selection:
 		if Entity.valid(e) and not e.is_building():
+			e.guarding = false
+			e.waypoints.clear()
 			e.cmd_stop()
+
+
+var waypoint_mode := false
+
+
+func player_guard() -> void:
+	cancel_modes()
+	targeting = "guard"
+	hud.msg("انقر النقطة التي تحرسها الوحدات", Color(0.6, 0.9, 1.0))
+
+
+func toggle_waypoints() -> void:
+	cancel_modes()
+	waypoint_mode = not waypoint_mode
+	hud.msg("وضع نقاط المسار: انقر الأرض لإضافة نقاط بالترتيب" if waypoint_mode else "انتهى وضع نقاط المسار",
+		Color(0.6, 0.9, 1.0))
+	hud.refresh_commands()
 
 
 func sell_selected() -> void:
@@ -1760,7 +1821,67 @@ var super_test := false
 var _super_i := 0
 
 
+var feature_test := false
+var _ft := {}
+
+
+## اختبار الميزات: ركوب الناقلة وإصلاح المباني
+func _feature_step() -> void:
+	var hq = null
+	for b in buildings:
+		if b.team == 0 and b.kind == "hq":
+			hq = b
+	if hq == null:
+		return
+	if time > 12.0 and not _ft.has("spawn"):
+		_ft.spawn = true
+		var base: Vector3 = hq.dock_point() + Vector3(8, 0, 6)
+		_ft.apc = spawn_at(0, "apc", base)
+		_ft.inf = []
+		for i in 3:
+			var r := spawn_at(0, "rifle", base + Vector3(-4 - i, 0, 3))
+			r.cmd_enter(_ft.apc)
+			_ft.inf.append(r)
+		var bk := Building.new()
+		var bc: Vector2i = grid.to_cell(hq.dock_point() + Vector3(-10, 0, 8))
+		_ft.bunker = bk
+		bk.setup(self, 0, "bunker", bc, ground_y(bc.x * Data.CELL, bc.y * Data.CELL))
+		world.add_child(bk)
+		buildings.append(bk)
+		bk.complete = true
+		bk.hp = bk.max_hp
+		for i in 2:
+			var r2 := spawn_at(0, "rifle", base + Vector3(-12, 0, 6 + i))
+			r2.cmd_enter(bk)
+		hq.take_damage(hq.max_hp * 0.5, null)
+		_ft.hp0 = hq.hp
+		for u in units:
+			if u.team == 0 and u.is_dozer():
+				u.cmd_build(hq)
+	if time > 44.0 and _ft.has("check") and not _ft.has("check2"):
+		_ft.check2 = true
+		var g0: Unit = _ft.inf[0]
+		var w0: Unit = _ft.inf[1]
+		print("FEATURE guard_dist=%.1f guarding=%s wp_dist=%.1f wps_left=%d" % [
+			Vector2(g0.position.x - _ft.guard_p.x, g0.position.z - _ft.guard_p.z).length(), g0.guarding,
+			Vector2(w0.position.x - _ft.wp_end.x, w0.position.z - _ft.wp_end.z).length(), w0.waypoints.size()])
+	if time > 30.0 and not _ft.has("check"):
+		_ft.check = true
+		print("FEATURE apc_passengers=%d hq_hp %.0f -> %.0f bunker=%d" % [_ft.apc.passengers.size(), _ft.hp0, hq.hp, _ft.bunker.occupants.size()])
+		_ft.apc.unload()
+		var g0: Unit = _ft.inf[0]
+		g0.cmd_guard(g0.position + Vector3(6, 0, 0))
+		_ft.guard_p = g0.guard_pos
+		var w0: Unit = _ft.inf[1]
+		w0.add_waypoint(w0.position + Vector3(8, 0, 0))
+		w0.add_waypoint(w0.position + Vector3(8, 0, 8))
+		_ft.wp_end = w0.position + Vector3(8, 0, 8)
+		print("FEATURE after_unload=%d units_has=%s" % [_ft.apc.passengers.size(), _ft.inf[0] in units])
+
+
 func _autotest_step(delta: float) -> void:
+	if feature_test:
+		_feature_step()
 	# اختبار الأسلحة الاستراتيجية: يطلق كل سلاح على قاعدة الخصم بالتتابع
 	if super_test and time > 20.0 + _super_i * 12.0 and _super_i < Data.FACTIONS.size():
 		var tgt := Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL * 0.5
@@ -1778,8 +1899,15 @@ func _autotest_step(delta: float) -> void:
 		get_tree().quit(0)
 
 
+var shot_pick := false
+
+
 func _frame_battle() -> void:
 	ais.clear()
+	if shot_pick:
+		teams[0].cmd_points = 11000.0
+		hud.rebuild_powers()
+		hud.show_pick(true)
 	if shot_at.x >= 0.0:
 		input_ctrl.center_on(Vector3(shot_at.x, 0, shot_at.y))
 		input_ctrl.dist = shot_dist
@@ -1902,6 +2030,6 @@ func _print_report() -> void:
 			if u.team == t.id:
 				n += 1
 				kinds[u.kind] = kinds.get(u.kind, 0) + 1
-		print("t=%4.0f team%d money=%5d power=%d/%d rank=%d buildings=%s units=%d %s built=%d lost=%d kills=%d harvested=%d ups=%s" % [
+		print("t=%4.0f team%d money=%5d power=%d/%d rank=%d buildings=%s units=%d %s built=%d lost=%d kills=%d harvested=%d ups=%s pw=%s" % [
 			time, t.id, int(t.money), t.power_used, t.power_made, t.rank(), t.counts, n, kinds, t.units_built,
-			t.units_lost, t.kills, int(t.harvested), t.upgrades.keys()])
+			t.units_lost, t.kills, int(t.harvested), t.upgrades.keys(), t.chosen])

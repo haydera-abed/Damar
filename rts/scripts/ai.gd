@@ -12,7 +12,7 @@ var think_every := 1.0
 var wave_size := 6
 var wave_max := 18
 var build_list := ["power", "refinery", "barracks", "power", "factory", "turret", "aa", "power",
-	"refinery", "airfield", "turret", "power", "barracks", "factory", "aa", "power", "silo", "turret", "power", "turret"]
+	"refinery", "airfield", "turret", "gatling", "power", "barracks", "factory", "aa", "power", "silo", "turret", "gatling", "power", "turret"]
 var waves_sent := 0
 
 
@@ -128,6 +128,11 @@ func _build() -> void:
 	var idle: Array = dozers.filter(func(d) -> bool: return d.state == Unit.IDLE)
 	if idle.is_empty():
 		return
+	# إصلاح مبنى متضرر بجرافة خاملة
+	for b in main.buildings:
+		if b.team == team and b.complete and b.hp < b.max_hp * 0.6 and main.time - b.last_damaged > 4.0:
+			idle[0].cmd_build(b)
+			return
 	var k := _next_building()
 	if k == "" or not main.can_build(team, k) or t.money < Data.BUILDINGS[k].cost:
 		return
@@ -241,7 +246,7 @@ func _produce() -> void:
 	for kk in saving_for.values():
 		saving = kk
 	# أبحاث وترقيات عند توفر المال
-	if t.money > 1800.0 + reserve and randf() < 0.12:
+	if main.time > 180.0 and t.money > 1800.0 + reserve and randf() < 0.12:
 		var ups: Array = Data.UPGRADES.keys()
 		ups.shuffle()
 		for k in ups:
@@ -282,7 +287,7 @@ func _structures() -> void:
 		return
 	var inf: Array = []
 	for u in main.units:
-		if u.team == team and u.is_infantry() and u.state == Unit.IDLE and u.can_attack():
+		if u.team == team and u.is_infantry() and u.state == Unit.IDLE and u.can_attack() and not u.guarding:
 			inf.append(u)
 	if inf.is_empty():
 		return
@@ -312,7 +317,7 @@ func _army() -> void:
 		return
 	var army: Array = []
 	for u in main.units:
-		if u.team == team and u.alive and u.can_attack():
+		if u.team == team and u.alive and u.can_attack() and not u.guarding:
 			army.append(u)
 	var dir := (_enemy_base() - hq.position).normalized()
 	var gather := hq.position + dir * 16.0
@@ -390,6 +395,7 @@ func _best_cluster():
 
 
 func _powers() -> void:
+	t.auto_choose()
 	if t.power_available("supply", main.time) and t.money < 2000.0:
 		main.use_power(team, "supply", Vector3.ZERO)
 	for k in t.powers():

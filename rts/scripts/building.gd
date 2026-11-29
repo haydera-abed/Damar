@@ -68,6 +68,81 @@ func is_producer() -> bool:
 	return Data.PRODUCES.has(kind)
 
 
+# ------------------------------------------------------------------ المخبأ: يدخله المشاة ويطلقون منه
+
+var occupants: Array = []
+
+
+func is_oil() -> bool:
+	return false
+
+
+func capacity() -> int:
+	return data.get("slots", 0) if complete else 0
+
+
+func has_room() -> bool:
+	return occupants.size() < capacity()
+
+
+func enter(u) -> void:
+	if not has_room() or main.hostile(team, u.team):
+		return
+	occupants.append(u)
+	main.units.erase(u)
+	if u in main.selection:
+		main.selection.erase(u)
+		u.set_selected(false)
+		main.hud.selection_changed()
+	u.visible = false
+	u.state = Unit.IDLE
+	u.garrison = self
+	if team == 0:
+		main.hud.msg("دخل المخبأ: %d/%d" % [occupants.size(), capacity()], Color(0.6, 1.0, 0.7))
+
+
+func eject(damage_frac := 0.0) -> void:
+	var g: MapGrid = main.grid
+	var cells := g.free_slots(g.to_cell(dock_point()), occupants.size())
+	for i in occupants.size():
+		var u: Unit = occupants[i]
+		if not is_instance_valid(u):
+			continue
+		u.garrison = null
+		u.visible = true
+		var c: Vector2i = cells[mini(i, cells.size() - 1)] if not cells.is_empty() else g.to_cell(dock_point())
+		u.position = g.to_world(c)
+		u.position.y = main.ground_y(u.position.x, u.position.z)
+		main.units.append(u)
+		if damage_frac > 0.0:
+			u.take_damage(u.max_hp * damage_frac, null)
+	occupants.clear()
+
+
+func _occupants_fire(delta: float) -> void:
+	for u in occupants:
+		if not is_instance_valid(u) or u.weapon.is_empty():
+			continue
+		u.cooldown -= delta
+		if u.cooldown > 0.0:
+			continue
+		var t = main.find_enemy(position, team, u.weapon.range + 3.0 + radius, u.weapon)
+		if t == null:
+			u.cooldown = 0.4
+			continue
+		u.cooldown = u.weapon.cooldown
+		var dir: Vector3 = (t.position - position)
+		dir.y = 0.0
+		dir = dir.normalized()
+		var from := position + dir * radius * 0.8 + Vector3(0, 1.1, 0)
+		# الجدران الخرسانية تحمي، والسلاح أقوى قليلاً من المخبأ
+		var dmg: float = u.weapon.damage * u.weapon.mult[t.armor] * 1.25 * u.damage_mult()
+		if u.weapon.has("splash"):
+			main.fx.heavy_shot(from, t.aim_point(), u.weapon, t, dmg, u)
+		else:
+			main.fx.shot(from, t.aim_point(), u.weapon.fx, t, dmg, u)
+
+
 ## الترقيات المتاحة للبحث في هذا المبنى
 func upgrades_here() -> Array:
 	var out: Array = []
@@ -157,6 +232,8 @@ func tick(delta: float) -> void:
 				main.on_unit_produced(self, k)
 	if kind == "silo":
 		_tick_silo(delta, low)
+	if not occupants.is_empty():
+		_occupants_fire(delta)
 	if weapon.is_empty():
 		return
 	if cooldown > 0.0:

@@ -31,6 +31,8 @@ func _state_text(e) -> String:
 	if e.is_building():
 		if not e.complete:
 			return "قيد البناء %d%%" % int(e.progress * 100)
+		if e.capacity() > 0:
+			return "بداخله %d/%d من المشاة — اختر مشاة ثم انقره" % [e.occupants.size(), e.capacity()]
 		if e.kind == "silo":
 			return "الشحن: %d%%" % int(e.charge / e.data.charge * 100)
 		if e.queue.size() > 0:
@@ -40,6 +42,11 @@ func _state_text(e) -> String:
 		if e.is_producer():
 			return "انقر الأرض لتحديد نقطة التجمع"
 		return ""
+	if e.capacity() > 0 and e.team == 0:
+		var load_txt := "الركاب: %d/%d" % [e.passengers.size(), e.capacity()]
+		if e.state == Unit.MOVE:
+			return "يتحرك — " + load_txt
+		return load_txt + (" — اختر مشاة ثم انقر الناقلة" if e.passengers.is_empty() else "")
 	match e.state:
 		Unit.MOVE:
 			return "يتحرك"

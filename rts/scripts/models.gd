@@ -513,6 +513,30 @@ static func building_model(kind: String, size: Vector2i, tc: Color) -> Dictionar
 			d.turret = tur
 			d.muzzle = Vector3(0, 0.45, 3.1)
 			sandbags(root, Vector3(-1.8, 0, 1.8), Vector3(1.8, 0, 1.8))
+		"gatling":
+			add(root, cyl_mesh(1.2, 1.5, 0.9, 10), concrete(), Vector3(0, 0.45, 0))
+			add(root, cyl_mesh(1.25, 1.25, 0.14, 10), trim, Vector3(0, 0.95, 0))
+			var tur := pivot(root, Vector3(0, 1.05, 0))
+			var tp := paint(vehicle_color(tc))
+			bx(tur, Vector3(1.0, 0.8, 1.2), Vector3(0, 0.4, 0), tp)
+			for i in 6:
+				var a := i * TAU / 6.0
+				cy(tur, 0.05, 1.6, Vector3(cos(a) * 0.14, 0.5 + sin(a) * 0.14, 1.3), mat(DARK, 0.5, 0.5), Vector3(PI / 2, 0, 0), -1.0, 6)
+			cy(tur, 0.24, 0.2, Vector3(0, 0.5, 0.65), steel, Vector3(PI / 2, 0, 0))
+			d.turret = tur
+			d.muzzle = Vector3(0, 0.5, 2.1)
+			sandbags(root, Vector3(-1.6, 0, 1.6), Vector3(1.6, 0, 1.6))
+		"bunker":
+			bx(root, Vector3(w * 0.86, 1.5, dd * 0.86), Vector3(0, 0.75, 0), wall)
+			bx(root, Vector3(w * 0.92, 0.35, dd * 0.92), Vector3(0, 1.65, 0), wall_dark)
+			for sx in [-1, 1]:
+				bx(root, Vector3(w * 0.5, 0.18, 0.08), Vector3(0, 1.1, sx * dd * 0.43), mat(Color(0.05, 0.05, 0.05)))
+				bx(root, Vector3(0.08, 0.18, dd * 0.5), Vector3(sx * w * 0.43, 1.1, 0), mat(Color(0.05, 0.05, 0.05)))
+			sandbags(root, Vector3(-1.9, 0, 1.9), Vector3(1.9, 0, 1.9))
+			sandbags(root, Vector3(-1.9, 0, -1.9), Vector3(1.9, 0, -1.9))
+		"wall":
+			bx(root, Vector3(w, 2.2, dd), Vector3(0, 1.1, 0), wall)
+			bx(root, Vector3(w + 0.1, 0.2, dd + 0.1), Vector3(0, 2.25, 0), wall_dark)
 		"aa":
 			add(root, cyl_mesh(1.1, 1.5, 0.9, 10), concrete(), Vector3(0, 0.45, 0))
 			add(root, cyl_mesh(1.2, 1.2, 0.14, 10), trim, Vector3(0, 0.95, 0))
@@ -818,7 +842,7 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	model.position.y = 0.0
 	root.add_child(model)
 	var gs: Vector3 = g.size
-	if kind == "turret" or kind == "aa":
+	if kind == "turret" or kind == "aa" or kind == "gatling":
 		d.turret = model
 		d.muzzle = Vector3(0, gs.y * 0.75, gs.z * 0.5)
 	if kind == "silo":
@@ -828,7 +852,7 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 		missile.visible = false
 		d.missile = missile
 	# علم الفريق عند الزاوية
-	if kind != "turret" and kind != "aa":
+	if not kind in ["turret", "aa", "gatling", "bunker"]:
 		var steel := tmat("metal_plate", METAL, 0.8, 0.6)
 		cy(root, 0.05, 4.5, Vector3(w * 0.45, 2.25, dd * 0.45), steel, Vector3.ZERO, -1.0, 6)
 		d.glow = bx(root, Vector3(0.05, 1.1, 1.8), Vector3(w * 0.45, 3.9, dd * 0.45 - 0.9), mat(tc, 0.6, 0.1, 0.8))
