@@ -57,6 +57,8 @@ func aim_point() -> Vector3:
 func take_damage(amount: float, attacker) -> void:
 	if not alive:
 		return
+	if team >= 0 and main and team < main.teams.size() and main.teams[team].stance_on("defense"):
+		amount *= 0.8
 	hp -= amount
 	last_damaged = main.time
 	if valid(attacker):

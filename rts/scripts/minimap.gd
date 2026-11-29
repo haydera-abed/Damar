@@ -73,6 +73,16 @@ func _draw() -> void:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size).grow(2), Color(0, 0, 0, 0.8))
 	draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
+	# بلا رادار (أو مع نقص الطاقة): الأرض فقط بلا وحدات ولا مبانٍ
+	var t0: Team = main.teams[0]
+	var radar: bool = (t0.count("radar") > 0 and not t0.low_power()) or main.fog.reveal_all
+	if not radar:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
+		var font := get_theme_font("font")
+		draw_string(font, Vector2(0, size.y * 0.5), "ابنِ محطة رادار" if t0.count("radar") == 0 else "الرادار متوقف: الطاقة منخفضة",
+			HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, Color(1.0, 0.8, 0.5))
+		_draw_view_frame()
+		return
 	for b in main.buildings:
 		if not main.allied(b.team, 0) and not (b.seen or main.fog.reveal_all):
 			continue
@@ -101,6 +111,10 @@ func _draw() -> void:
 		if u.selected:
 			c = Color(0.6, 1.0, 0.6)
 		draw_rect(Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), c)
+	_draw_view_frame()
+
+
+func _draw_view_frame() -> void:
 	# إطار الكاميرا
 	var ic: InputCtrl = main.input_ctrl
 	var vs := get_viewport().get_visible_rect().size

@@ -155,7 +155,10 @@ func cmd_build(b) -> void:
 
 ## دخول مبنى مدني أو السيطرة على بئر نفط
 func cmd_enter(s) -> void:
-	if not is_infantry() or s == self:
+	if s == self:
+		return
+	var tunnel: bool = s is Building and s.kind == "tunnel"
+	if not is_infantry() and not (tunnel and not air and not is_dozer() and not is_harvester()):
 		return
 	enter_target = s
 	target = null
@@ -464,7 +467,7 @@ func _follow(delta: float) -> bool:
 	var to := tgt - position
 	to.y = 0.0
 	var d := to.length()
-	var step := speed * delta
+	var step := speed * delta * (1.2 if main.teams[team].stance_on("scout") else 1.0)
 	var last := path_i == path.size() - 1
 	if d <= maxf(step, 0.25) or (not last and d < 1.2):
 		path_i += 1

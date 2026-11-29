@@ -56,6 +56,8 @@ func weapon_mult_for(e) -> float:
 		m *= 1.25
 	if fx in ["bullet", "shell", "snipe", "flak"] and has_up("ap_rounds"):
 		m *= 1.2
+	if stance_on("attack"):
+		m *= 1.2
 	return m
 
 
@@ -72,6 +74,19 @@ func has_all(reqs: Array) -> bool:
 		if count(r) <= 0:
 			return false
 	return true
+
+
+## شبكة الأنفاق: الوحدات بداخلها مشتركة بين كل المداخل
+var tunnel_pool: Array = []
+const TUNNEL_CAP := 10
+
+
+## وضعية مركز الاستراتيجية (فعّالة فقط إن كان المركز مكتملاً)
+var stance := "attack"
+
+
+func stance_on(k: String) -> bool:
+	return stance == k and count("strategy") > 0
 
 
 ## القدرات المختارة بنقاط الجنرال

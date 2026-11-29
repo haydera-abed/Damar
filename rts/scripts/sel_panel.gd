@@ -35,8 +35,12 @@ func _state_text(e) -> String:
 	if e.is_building():
 		if not e.complete:
 			return "قيد البناء %d%%" % int(e.progress * 100)
+		if e.kind == "tunnel" and e.complete:
+			return "في الأنفاق: %d/%d — اختر وحدات ثم انقره" % [main.teams[e.team].tunnel_pool.size(), Team.TUNNEL_CAP]
 		if e.capacity() > 0:
 			return "بداخله %d/%d من المشاة — اختر مشاة ثم انقره" % [e.occupants.size(), e.capacity()]
+		if e.data.has("income") and e.complete:
+			return "دخل: $%d/ث" % int(e.data.income)
 		if e.kind == "silo":
 			return "الشحن: %d%%" % int(e.charge / e.data.charge * 100)
 		if e.queue.size() > 0:

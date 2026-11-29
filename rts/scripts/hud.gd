@@ -35,6 +35,7 @@ var diff_btns: Array[Button] = []
 var msg_t := 0.0
 var shown_money := 0.0
 var ctx_src = null
+var build_page := 0
 var legend: PanelContainer
 var legend_rows: Array = []
 var intro_lbl: Label
@@ -670,6 +671,11 @@ func refresh_commands() -> void:
 			entries.append(["c:launch", "launch", "إطلاق", ""])
 		if b.occupants.size() > 0:
 			entries.append(["c:eject", "", "إخلاء المخبأ", ""])
+		if b.kind == "tunnel" and b.complete and not main.teams[0].tunnel_pool.is_empty():
+			entries.append(["c:tunnel_exit", "", "إخراج هنا (%d)" % main.teams[0].tunnel_pool.size(), ""])
+		if b.kind == "strategy" and b.complete:
+			for k in Data.STANCES:
+				entries.append(["c:st_" + k, "", Data.STANCES[k].name, "✓" if main.teams[0].stance == k else ""])
 		if b.kind != "hq":
 			entries.append(["c:sell", "", "بيع" if b.complete else "إلغاء البناء", ""])
 	else:
@@ -681,8 +687,12 @@ func refresh_commands() -> void:
 			if e.can_attack():
 				has_army = true
 		if has_dozer:
+			# صفحتان: المباني الأساسية، والدفاعات
+			const DEF := ["turret", "aa", "gatling", "bunker", "wall"]
 			for k in main.teams[0].build_menu():
-				entries.append(["b:" + k, k, Data.building_name(k, main.teams[0].faction), "$%d" % Data.BUILDINGS[k].cost])
+				if (k in DEF) == (build_page == 1):
+					entries.append(["b:" + k, k, Data.building_name(k, main.teams[0].faction), "$%d" % Data.BUILDINGS[k].cost])
+			entries.append(["c:page", "", "الدفاعات ←" if build_page == 0 else "المباني ←", ""])
 		if has_army:
 			entries.append(["c:amove", "", "هجوم وتقدّم", ""])
 			entries.append(["c:guard", "", "حراسة", ""])
@@ -753,6 +763,18 @@ func _on_cmd(id: String) -> void:
 					main.player_attack_move()
 				"guard":
 					main.player_guard()
+				"page":
+					build_page = 1 - build_page
+					refresh_commands()
+				"tunnel_exit":
+					if Entity.valid(ctx_src) and ctx_src.kind == "tunnel":
+						ctx_src.tunnel_exit()
+					refresh_commands()
+				"st_attack", "st_defense", "st_scout":
+					var sk: String = k.substr(3)
+					main.teams[0].stance = sk
+					msg("وضعية الجيش: %s — %s" % [Data.STANCES[sk].name, Data.STANCES[sk].desc], Color(1.0, 0.85, 0.4))
+					refresh_commands()
 				"wp":
 					main.toggle_waypoints()
 
@@ -845,5 +867,7 @@ func _process(delta: float) -> void:
 					b.flash = main.targeting == "amove"
 				elif k == "guard":
 					b.flash = main.targeting == "guard"
+				elif k.begins_with("st_"):
+					b.flash = main.teams[0].stance == k.substr(3)
 				elif k == "wp":
 					b.flash = main.waypoint_mode

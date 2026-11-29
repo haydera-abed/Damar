@@ -914,6 +914,17 @@ func on_entity_died(e: Entity, attacker) -> void:
 	if e.is_building():
 		if e is Building and not e.occupants.is_empty():
 			e.eject(0.5)
+		# آخر مدخل للأنفاق: تضيع الوحدات بداخلها
+		if e is Building and e.kind == "tunnel":
+			var left := 0
+			for b2 in buildings:
+				if b2 != e and b2.team == e.team and b2.kind == "tunnel" and b2.alive:
+					left += 1
+			if left == 0:
+				for lu in t.tunnel_pool:
+					if is_instance_valid(lu):
+						lu.queue_free()
+				t.tunnel_pool.clear()
 		fx.building_destroyed(e)
 		_remove_building(e)
 		t.buildings_lost += 1
@@ -1551,11 +1562,13 @@ func on_tap(sp: Vector2, dbl: bool) -> void:
 			select([hit])
 			return
 	if hit and hit.team == 0:
-		# مشاة يدخلون المخبأ أو يركبون ناقلة الجند
+		# مشاة يدخلون المخبأ أو يركبون ناقلة الجند (والمركبات تدخل الأنفاق)
 		if (hit is Unit or (hit is Building and hit.complete)) and hit.capacity() > 0:
-			var riders: Array = selection.filter(func(e) -> bool: return Entity.valid(e) and e != hit and not e.is_building() and e.is_infantry())
+			var tun: bool = hit is Building and hit.kind == "tunnel"
+			var riders: Array = selection.filter(func(e) -> bool: return Entity.valid(e) and e != hit and not e.is_building() and (e.is_infantry() or (tun and e.is_vehicle and not e.air and not e.is_dozer() and not e.is_harvester())))
 			if not riders.is_empty():
-				for i in mini(hit.capacity() - hit.passengers.size(), riders.size()):
+				var room: int = (Team.TUNNEL_CAP - teams[0].tunnel_pool.size()) if tun else (hit.capacity() - (hit.passengers.size() if hit is Unit else hit.occupants.size()))
+				for i in mini(room, riders.size()):
 					riders[i].cmd_enter(hit)
 				fx.marker(hit.position, Color(0.5, 1.0, 0.6))
 				return
@@ -1855,6 +1868,21 @@ func _feature_step() -> void:
 		for i in 2:
 			var r2 := spawn_at(0, "rifle", base + Vector3(-12, 0, 6 + i))
 			r2.cmd_enter(bk)
+		var tns: Array = []
+		for off in [Vector2i(-6, 12), Vector2i(10, -14)]:
+			var tc: Vector2i = grid.to_cell(hq.position) + off
+			var tb := Building.new()
+			tb.setup(self, 0, "tunnel", tc, ground_y(tc.x * Data.CELL, tc.y * Data.CELL))
+			world.add_child(tb)
+			buildings.append(tb)
+			tb.complete = true
+			tns.append(tb)
+		_ft.tunnels = tns
+		var tk := spawn_at(0, "tank", tns[0].dock_point() + Vector3(2, 0, 2))
+		tk.cmd_enter(tns[0])
+		_ft.tk = tk
+		teams[0].stance = "defense"
+		teams[0].counts["strategy"] = 1
 		hq.take_damage(hq.max_hp * 0.5, null)
 		_ft.hp0 = hq.hp
 		for u in units:
@@ -1879,6 +1907,9 @@ func _feature_step() -> void:
 		w0.add_waypoint(w0.position + Vector3(8, 0, 8))
 		_ft.wp_end = w0.position + Vector3(8, 0, 8)
 		print("FEATURE after_unload=%d units_has=%s" % [_ft.apc.passengers.size(), _ft.inf[0] in units])
+		print("FEATURE tunnel_pool=%d stance_def=%s" % [teams[0].tunnel_pool.size(), teams[0].stance_on("defense")])
+		_ft.tunnels[1].tunnel_exit()
+		print("FEATURE tunnel_exit pool=%d tank_at_exit=%.1f" % [teams[0].tunnel_pool.size(), _ft.tk.position.distance_to(_ft.tunnels[1].position)])
 
 
 func _tech_owned(tm: int) -> Array:
@@ -1938,8 +1969,8 @@ func _frame_battle() -> void:
 				hq0 = b
 		var c0: Vector2i = grid.to_cell(hq0.position) + Vector2i(6, -8)
 		var i := 0
-		for k in ["bunker", "gatling", "wall", "wall", "wall", "turret"]:
-			var o: Vector2i = c0 + Vector2i([0, 3, 6, 7, 8, 10][i], 0)
+		for k in ["radar", "tunnel", "hacker", "strategy"]:
+			var o: Vector2i = c0 + Vector2i([0, 3, 6, 10][i], 0)
 			var bk := place_site(0, k, o)
 			bk.add_progress(999.0)
 			i += 1

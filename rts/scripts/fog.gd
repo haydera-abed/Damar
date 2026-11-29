@@ -44,7 +44,7 @@ func update(main: Node, team: int) -> void:
 			if not e.alive or not main.allied(e.team, team):
 				continue
 			var c := g.to_cell(e.position)
-			var r := int(ceil(e.sight / Data.CELL))
+			var r := int(ceil(e.sight * (1.25 if main.teams[e.team].stance_on("scout") else 1.0) / Data.CELL))
 			for o in _stamp_offsets(r):
 				var p := c + o
 				if p.x >= 0 and p.y >= 0 and p.x < w and p.y < h:

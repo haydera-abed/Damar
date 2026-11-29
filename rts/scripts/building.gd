@@ -78,17 +78,32 @@ func is_oil() -> bool:
 
 
 func capacity() -> int:
+	if kind == "tunnel":
+		return Team.TUNNEL_CAP if complete else 0
 	return data.get("slots", 0) if complete else 0
 
 
 func has_room() -> bool:
+	if kind == "tunnel":
+		return complete and main.teams[team].tunnel_pool.size() < Team.TUNNEL_CAP
 	return occupants.size() < capacity()
+
+
+## الأنفاق: تخرج كل الوحدات المخزنة من هذا المدخل
+func tunnel_exit() -> void:
+	var pool: Array = main.teams[team].tunnel_pool
+	occupants = pool.duplicate()
+	pool.clear()
+	eject()
 
 
 func enter(u) -> void:
 	if not has_room() or main.hostile(team, u.team):
 		return
-	occupants.append(u)
+	if kind == "tunnel":
+		main.teams[team].tunnel_pool.append(u)
+	else:
+		occupants.append(u)
 	main.units.erase(u)
 	if u in main.selection:
 		main.selection.erase(u)
@@ -98,7 +113,10 @@ func enter(u) -> void:
 	u.state = Unit.IDLE
 	u.garrison = self
 	if team == 0:
-		main.hud.msg("دخل المخبأ: %d/%d" % [occupants.size(), capacity()], Color(0.6, 1.0, 0.7))
+		if kind == "tunnel":
+			main.hud.msg("دخل الأنفاق: %d/%d — اختر أي مدخل لإخراجها" % [main.teams[team].tunnel_pool.size(), Team.TUNNEL_CAP], Color(0.6, 1.0, 0.7))
+		else:
+			main.hud.msg("دخل المخبأ: %d/%d" % [occupants.size(), capacity()], Color(0.6, 1.0, 0.7))
 
 
 func eject(damage_frac := 0.0) -> void:
@@ -234,6 +252,8 @@ func tick(delta: float) -> void:
 		_tick_silo(delta, low)
 	if not occupants.is_empty():
 		_occupants_fire(delta)
+	if data.has("income") and complete:
+		main.teams[team].money += data.income * delta * main.teams[team].income_mult * (0.5 if low else 1.0)
 	if weapon.is_empty():
 		return
 	if cooldown > 0.0:

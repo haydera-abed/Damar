@@ -534,6 +534,15 @@ static func building_model(kind: String, size: Vector2i, tc: Color) -> Dictionar
 				bx(root, Vector3(0.08, 0.18, dd * 0.5), Vector3(sx * w * 0.43, 1.1, 0), mat(Color(0.05, 0.05, 0.05)))
 			sandbags(root, Vector3(-1.9, 0, 1.9), Vector3(1.9, 0, 1.9))
 			sandbags(root, Vector3(-1.9, 0, -1.9), Vector3(1.9, 0, -1.9))
+		"radar", "tunnel", "hacker", "strategy":
+			# نموذج بسيط احتياطي (النموذج الواقعي يُحمَّل إن وُجد)
+			var hh: float = Data.BUILDINGS[kind].height * 0.7
+			bx(root, Vector3(w * 0.8, hh, dd * 0.8), Vector3(0, hh * 0.5, 0), wall)
+			bx(root, Vector3(w * 0.84, 0.2, dd * 0.84), Vector3(0, hh + 0.1, 0), rf)
+			if kind == "radar":
+				cy(root, 0.08, 2.5, Vector3(0, hh + 1.2, 0), steel)
+				d.spinner = pivot(root, Vector3(0, hh + 2.5, 0))
+				bx(d.spinner, Vector3(2.4, 1.0, 0.1), Vector3.ZERO, steel)
 		"wall":
 			bx(root, Vector3(w, 2.2, dd), Vector3(0, 1.1, 0), wall)
 			bx(root, Vector3(w + 0.1, 0.2, dd + 0.1), Vector3(0, 2.25, 0), wall_dark)

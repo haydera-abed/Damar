@@ -11,8 +11,8 @@ var think_t := 2.0
 var think_every := 1.0
 var wave_size := 6
 var wave_max := 18
-var build_list := ["power", "refinery", "barracks", "power", "factory", "turret", "aa", "power",
-	"refinery", "airfield", "turret", "bunker", "gatling", "power", "barracks", "factory", "aa", "power", "silo", "turret", "gatling", "power", "turret"]
+var build_list := ["power", "refinery", "barracks", "power", "factory", "hacker", "turret", "aa", "power",
+	"refinery", "airfield", "turret", "bunker", "gatling", "power", "barracks", "factory", "aa", "power", "silo", "turret", "gatling", "strategy", "power", "turret"]
 var waves_sent := 0
 
 
