@@ -330,6 +330,18 @@ func _animate(delta: float) -> void:
 			model.legs[0].rotation.x = lerpf(model.legs[0].rotation.x, 0.0, delta * 8.0)
 			model.legs[1].rotation.x = lerpf(model.legs[1].rotation.x, 0.0, delta * 8.0)
 			body.position.y = 0.0
+	var ap: AnimationPlayer = model.get("anim")
+	if ap:
+		if moving:
+			if not ap.is_playing():
+				var names := ap.get_animation_list()
+				for n in names:
+					if n != "RESET":
+						ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+						ap.play(n)
+						break
+		elif ap.is_playing():
+			ap.pause()
 	if model.rotor:
 		model.rotor.rotate_y(delta * 28.0)
 		model.tail_rotor.rotate_x(delta * 40.0)

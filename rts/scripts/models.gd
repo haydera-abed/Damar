@@ -209,9 +209,12 @@ static func rect_ring(w: float, d: float) -> Node3D:
 
 ## يعيد {root, turret, muzzle, height, legs, load, rotor, tail_rotor}
 static func unit_model(kind: String, tc: Color) -> Dictionary:
+	var gen := _generated_unit(kind, tc)
+	if not gen.is_empty():
+		return gen
 	var root := Node3D.new()
 	var d := {"root": root, "turret": null, "muzzle": Vector3(0, 1.2, 0.8), "height": 2.0, "legs": [],
-		"load": null, "rotor": null, "tail_rotor": null, "blade": null}
+		"load": null, "rotor": null, "tail_rotor": null, "blade": null, "anim": null}
 	var vc := vehicle_color(tc)
 	var pm := paint(vc)
 	var pm_dark := paint(vc.darkened(0.25))
@@ -375,6 +378,9 @@ static func building_model(kind: String, size: Vector2i, tc: Color) -> Dictionar
 	var root := Node3D.new()
 	var w := size.x * Data.CELL
 	var dd := size.y * Data.CELL
+	var gen := _generated_building(kind, size, tc)
+	if not gen.is_empty():
+		return gen
 	var d := {"root": root, "turret": null, "spinner": null, "muzzle": Vector3.ZERO, "glow": null,
 		"doors": [], "missile": null}
 	var wall := concrete(CONCRETE.lerp(tc, 0.12))
@@ -627,3 +633,68 @@ static func missile_model(tc: Color) -> Node3D:
 	for i in 4:
 		bx(n, Vector3(0.06, 1.0, 0.9), Vector3(0, 0.6, 0), mat(DARK.lightened(0.2)), Vector3(0, i * PI / 2, 0)).position = Vector3(cos(i * PI / 2) * 0.6, 0.6, sin(i * PI / 2) * 0.6)
 	return n
+
+
+
+# ------------------------------------------------------------------ النماذج الواقعية المولَّدة
+
+static func _generated_unit(kind: String, tc: Color) -> Dictionary:
+	var g := ModelLib.instance(kind, tc)
+	if g.is_empty():
+		return {}
+	var size: Vector3 = g.size
+	var root: Node3D = g.root
+	var d := {"root": root, "turret": null, "muzzle": Vector3(0, size.y * 0.6, size.z * 0.5), "height": size.y,
+		"legs": [], "load": null, "rotor": null, "tail_rotor": null, "blade": null, "anim": g.anim}
+	if kind == "rifle" or kind == "rocket":
+		d.muzzle = Vector3(0.15, size.y * 0.7, 0.6)
+	if kind == "heli":
+		# مروحة دوّارة فوق النموذج (النموذج المولَّد ثابت)
+		var rotor := pivot(root, Vector3(0, size.y * 0.98, 0))
+		var blade_m := mat(Color(0.08, 0.08, 0.08), 0.6, 0.3)
+		for i in 2:
+			bx(rotor, Vector3(0.22, 0.04, size.z * 0.95), Vector3.ZERO, blade_m, Vector3(0, i * PI / 2, 0))
+		var disc := add(rotor, cyl_mesh(size.z * 0.48, size.z * 0.48, 0.02, 24), mat(Color(0.1, 0.1, 0.1, 0.18), 1.0, 0.0, 0.0, true), Vector3.ZERO)
+		disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tail := pivot(root, Vector3(0.3, size.y * 0.6, -size.z * 0.46))
+		for i in 2:
+			bx(tail, Vector3(0.03, 1.1, 0.12), Vector3.ZERO, blade_m, Vector3(i * PI / 2, 0, 0))
+		d.rotor = rotor
+		d.tail_rotor = tail
+		d.muzzle = Vector3(size.x * 0.3, size.y * 0.3, size.z * 0.3)
+	# علامة الفريق: شريط ملوّن صغير فوق الوحدة يسهّل التمييز
+	var tag := bx(root, Vector3(0.5, 0.06, 0.5) if not (kind == "rifle" or kind == "rocket") else Vector3(0.2, 0.04, 0.2),
+		Vector3(0, size.y + 0.05, -size.z * 0.15), mat(tc, 0.6, 0.0, 1.2))
+	tag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return d
+
+
+static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dictionary:
+	var w := size.x * Data.CELL
+	var dd := size.y * Data.CELL
+	var g := ModelLib.instance(kind, tc, Vector2(w, dd) * 0.96)
+	if g.is_empty():
+		return {}
+	var root := Node3D.new()
+	var d := {"root": root, "turret": null, "spinner": null, "muzzle": Vector3.ZERO, "glow": null,
+		"doors": [], "missile": null}
+	bx(root, Vector3(w - 0.1, 1.6, dd - 0.1), Vector3(0, -0.55, 0), concrete(CONCRETE.darkened(0.35)))
+	var model: Node3D = g.root
+	model.position.y = 0.25
+	root.add_child(model)
+	var gs: Vector3 = g.size
+	if kind == "turret" or kind == "aa":
+		d.turret = model
+		d.muzzle = Vector3(0, gs.y * 0.75, gs.z * 0.5)
+	if kind == "silo":
+		var missile := pivot(root, Vector3(0, -6.0, 0))
+		cy(missile, 0.55, 6.5, Vector3(0, 3.25, 0), mat(Color(0.9, 0.9, 0.88), 0.4, 0.3))
+		add(missile, cyl_mesh(0.0, 0.55, 1.4, 12), mat(tc, 0.4, 0.2, 0.3), Vector3(0, 7.2, 0))
+		missile.visible = false
+		d.missile = missile
+	# علم الفريق عند الزاوية
+	if kind != "turret" and kind != "aa":
+		var steel := tmat("metal_plate", METAL, 0.8, 0.6)
+		cy(root, 0.05, 4.5, Vector3(w * 0.45, 2.25, dd * 0.45), steel, Vector3.ZERO, -1.0, 6)
+		d.glow = bx(root, Vector3(0.04, 0.7, 1.1), Vector3(w * 0.45, 4.1, dd * 0.45 - 0.55), mat(tc, 0.6, 0.1, 0.8))
+	return d
