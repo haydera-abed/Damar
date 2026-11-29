@@ -66,6 +66,7 @@ var shot_base := false
 var shot_dist := 40.0
 var shot_showcase := false
 var shot_lay: Array = []
+var shot_run := false
 var shot_fx := false
 var shot_at := Vector2(-1, -1)
 var shot_frames := 40
@@ -96,6 +97,8 @@ func _ready() -> void:
 			shot_base = true
 		elif a == "--shot-showcase":
 			shot_showcase = true
+		elif a == "--shot-run":
+			shot_run = true
 		elif a.begins_with("--shot-lay="):
 			shot_showcase = true
 			shot_lay = Array(a.split("=")[1].split(","))
@@ -1764,6 +1767,9 @@ func _frame_battle() -> void:
 		for u in units:
 			if not u in made:
 				u.cmd_stop()
+		if shot_run:
+			for u in made:
+				u.cmd_move(u.position + Vector3(-40, 0, -6))
 		input_ctrl.center_on(c + Vector3(0, 0, 1.5))
 		input_ctrl.dist = shot_dist
 		input_ctrl._apply()

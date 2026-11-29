@@ -626,6 +626,22 @@ func corpse(u: Unit) -> void:
 	var m: Node3D = u.body.duplicate()
 	m.transform = Transform3D.IDENTITY
 	w.add_child(m)
+	# الجندي يسقط بحركة واقعية (للأمام أو للخلف) ويسقط سلاحه أرضاً
+	var ap := ModelLib.find_anim(m) as AnimationPlayer
+	if ap and ap.has_animation("rig/die_b"):
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		ap.speed_scale = randf_range(0.95, 1.15)
+		ap.play("rig/die_f" if randf() < 0.45 else "rig/die_b", 0.1)
+		var wpn := m.find_child("Weapon", true, false) as Node3D
+		if wpn:
+			var lay := wpn.position
+			lay.y = 0.08
+			lay += Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
+			var tw := create_tween()
+			tw.tween_property(wpn, "position", lay, 0.5).set_ease(Tween.EASE_IN)
+			tw.parallel().tween_property(wpn, "rotation", Vector3(0, randf() * TAU, PI / 2), 0.5)
+		temps.append([w, 9.0, "sink", 9.0])
+		return
 	temps.append([w, 7.0, "fall", 7.0])
 
 

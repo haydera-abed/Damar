@@ -674,13 +674,18 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 		var rig := SoldierRig.setup(skel) if skel else {}
 		if not rig.is_empty():
 			var w := SoldierRig.launcher_model() if kind in LAUNCHERS else SoldierRig.rifle_model()
+			(w.node as Node3D).name = "Weapon"
 			root.add_child(w.node)
 			d.skel = skel
 			d.rig = rig
 			d.weapon_node = w.node
 			d.tip = w.tip
 			if g.anim:
-				(g.anim as AnimationPlayer).callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+				var ap: AnimationPlayer = g.anim
+				ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+				var lib := SoldierRig.library()
+				if lib.has_animation("run") and not ap.has_animation_library("rig"):
+					ap.add_animation_library("rig", lib)
 	if kind in ["heli", "gunship"]:
 		# مروحة دوّارة فوق النموذج (النموذج المولَّد ثابت)
 		var rotor := pivot(root, Vector3(0, size.y * 0.98, 0))

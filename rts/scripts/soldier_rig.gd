@@ -13,6 +13,33 @@ const POSES := {
 }
 
 
+## حركات واقعية مشتركة لكل الجنود (نفس الهيكل العظمي): ركض بالسلاح، وقوف، وقفة قتال، سقوط
+const CLIPS := {"run": true, "idle": true, "aim": true, "die_b": false, "die_f": false}
+static var _lib: AnimationLibrary
+
+
+static func library() -> AnimationLibrary:
+	if _lib:
+		return _lib
+	_lib = AnimationLibrary.new()
+	for k in CLIPS:
+		var path := "res://assets/anims/%s.glb" % k
+		if not ResourceLoader.exists(path):
+			continue
+		var inst: Node = (load(path) as PackedScene).instantiate()
+		var ap := ModelLib.find_anim(inst) as AnimationPlayer
+		if ap:
+			for n in ap.get_animation_list():
+				if n == "RESET":
+					continue
+				var a: Animation = ap.get_animation(n).duplicate()
+				a.loop_mode = Animation.LOOP_LINEAR if CLIPS[k] else Animation.LOOP_NONE
+				_lib.add_animation(k, a)
+				break
+		inst.free()
+	return _lib
+
+
 static func find_skeleton(n: Node) -> Skeleton3D:
 	if n is Skeleton3D:
 		return n

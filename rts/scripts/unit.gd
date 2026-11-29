@@ -541,11 +541,36 @@ func _return(delta: float) -> void:
 
 
 
-## الجندي المولَّد: المشي من الحركة المسجلة، والذراعان في وضعية حمل السلاح دائماً
+## الجندي المولَّد: ركض واقعي بالسلاح، وقوف يتنفس، ووقفة قتال عند الاشتباك.
+## الذراعان تمسكان السلاح من الحركة نفسها أثناء الركض، وفي وضعية تصويب ثابتة عند الوقوف.
+var clip := ""
+var anim_acc := 0.0
+
+
 func _animate_soldier(delta: float, skel: Skeleton3D, ap: AnimationPlayer) -> void:
 	if not visible:
 		return
-	if ap:
+	var rigged: bool = ap != null and ap.has_animation("rig/run")
+	if rigged:
+		var want := "rig/idle"
+		if moving:
+			want = "rig/run"
+		elif state == ATTACK and Entity.valid(target):
+			want = "rig/aim"
+		if want != clip:
+			clip = want
+			ap.play(want, 0.25)
+			if want == "rig/idle":
+				ap.seek(randf() * 3.0, true)
+		ap.speed_scale = clampf(speed / 4.6, 0.75, 1.3) if moving else 1.0
+		# الجنود البعيدون عن الكاميرا تُحدَّث حركتهم أقل (توفير لموارد الهاتف)
+		anim_acc += delta
+		var far: bool = Vector2(position.x - main.input_ctrl.focus.x, position.z - main.input_ctrl.focus.z).length() > 60.0
+		if far and anim_acc < 0.15:
+			return
+		ap.advance(anim_acc)
+		anim_acc = 0.0
+	elif ap:
 		if moving:
 			if not ap.is_playing():
 				for n in ap.get_animation_list():
@@ -557,16 +582,25 @@ func _animate_soldier(delta: float, skel: Skeleton3D, ap: AnimationPlayer) -> vo
 		elif ap.is_playing():
 			ap.stop()
 			skel.reset_bone_poses()
-	SoldierRig.apply(model.rig, skel, body, kind)
 	var ids: Dictionary = model.rig.ids
 	var w: Node3D = model.weapon_node
-	if kind in Models.LAUNCHERS:
+	var launcher: bool = kind in Models.LAUNCHERS
+	if rigged and clip == "rig/run" and not launcher:
+		# السلاح بين اليدين كما في حركة الركض
+		var rh := SoldierRig.bone_pos(skel, body, ids.RightHand)
+		var lh := SoldierRig.bone_pos(skel, body, ids.LeftHand)
+		var dir := lh - rh
+		if dir.length_squared() > 0.0004:
+			w.basis = Basis.looking_at(dir.normalized(), Vector3.UP, true)
+		w.position = rh
+		return
+	SoldierRig.apply(model.rig, skel, body, kind)
+	if launcher:
 		w.position = SoldierRig.bone_pos(skel, body, ids.RightShoulder) + Vector3(0, 0.12, 0.05)
 		w.rotation = Vector3.ZERO
 	else:
 		w.position = SoldierRig.bone_pos(skel, body, ids.RightHand)
 		w.rotation = Vector3(0.08, 0, 0)
-
 
 
 func _enter(delta: float) -> void:
