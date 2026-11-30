@@ -33,7 +33,9 @@
 #define COPYPROTECTION_H
 
 // Comment out the following line to disable copy protection checks
+#ifdef _WIN32 // GZH_PORT: the launcher it talks to only exists on Windows
 #define DO_COPY_PROTECTION
+#endif
 
 #ifdef DO_COPY_PROTECTION
 

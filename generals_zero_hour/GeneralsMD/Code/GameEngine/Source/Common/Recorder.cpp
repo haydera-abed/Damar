@@ -25,6 +25,17 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/Recorder.h"
+
+// GZH_PORT: replay files store names as 16-bit text; fputwc writes a 32-bit
+// wchar_t (through the locale) outside Windows, so write the terminator directly.
+static void writeWideNul(FILE *f)
+{
+#ifdef _WIN32
+	fputwc(0, f);
+#else
+	fputc(0, f); fputc(0, f);
+#endif
+}
 #include "Common/FileSystem.h"
 #include "Common/PlayerList.h"
 #include "Common/Player.h"
@@ -576,7 +587,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	UnicodeString replayName;
 	replayName = TheGameText->fetch("GUI:LastReplay");
 	fwprintf(m_file, WSTR("%ws"), replayName.str());
-	fputwc(0, m_file);
+	writeWideNul(m_file);
 
 	// Date and Time
 	SYSTEMTIME systemTime;
@@ -588,9 +599,9 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	UnicodeString versionTimeString = TheVersion->getUnicodeBuildTime();
 	UnsignedInt versionNumber = TheVersion->getVersionNumber();
 	fwprintf(m_file, WSTR("%ws"), versionString.str());
-	fputwc(0, m_file);
+	writeWideNul(m_file);
 	fwprintf(m_file, WSTR("%ws"), versionTimeString.str());
-	fputwc(0, m_file);
+	writeWideNul(m_file);
 	fwrite(&versionNumber, sizeof(UnsignedInt), 1, m_file);
 	fwrite(&(TheGlobalData->m_exeCRC), sizeof(UnsignedInt), 1, m_file);
 	fwrite(&(TheGlobalData->m_iniCRC), sizeof(UnsignedInt), 1, m_file);
@@ -660,10 +671,10 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 		}
 		UnicodeString name = player->getPlayerDisplayName();
 		fwprintf(m_file, WSTR("%s"), name.str());
-		fputwc(0, m_file);
+		writeWideNul(m_file);
 		UnicodeString faction = player->getFaction()->getFactionDisplayName();
 		fwprintf(m_file, WSTR("%s"), faction.str());
-		fputwc(0, m_file);
+		writeWideNul(m_file);
 		Int color = player->getColor()->getAsInt();
 		fwrite(&color, sizeof(color), 1, m_file);
 		Int team = 0;
@@ -1165,7 +1176,7 @@ Bool RecorderClass::playbackFile(AsciiString filename)
  * Read a unicode string from the current file position. The string is assumed to be 0-terminated.
  */
 UnicodeString RecorderClass::readUnicodeString() {
-	UnsignedShort str[1024] = WSTR("");
+	UnsignedShort str[1024] = {0};
 	Int index = 0;
 
 	Int c = fgetwc(m_file);

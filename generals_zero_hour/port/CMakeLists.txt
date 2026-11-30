@@ -51,6 +51,9 @@ endif()
 # Crash stack dumps: portable implementation instead of the Windows debug-help one.
 list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/Common/System/StackDump\\.cpp$")
 list(APPEND GAMEENGINE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/stackdump_posix.cpp")
+# Windows Input Method Editor: replaced by a manager that never composes.
+list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/GameClient/GUI/IMEManager\\.cpp$")
+list(APPEND GAMEENGINE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/ime_offline.cpp")
 # The embedded web browser (Windows ActiveX) has no counterpart on other platforms.
 list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/GameNetwork/WOLBrowser/")
 gzh_library(GAMEENGINE ${GAMEENGINE_EXTRA_INCLUDES} ${WW_COMMON} ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngine/Include/Precompiled)

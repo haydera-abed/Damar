@@ -35,6 +35,15 @@
 #include "GameClient/Display.h"
 #include "GameClient/GraphDraw.h"
 
+#if !defined(_WIN32) || defined(_WIN64)
+// GZH_PORT: nanosecond monotonic clock instead of rdtsc (also exists on ARM).
+#include <time.h>
+__forceinline void ProfileGetTime(__int64 &t)
+{
+  timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+  t = (__int64)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+#else
 __forceinline void ProfileGetTime(__int64 &t)
 {
   _asm
@@ -49,6 +58,7 @@ __forceinline void ProfileGetTime(__int64 &t)
     pop eax
   };
 }
+#endif
 
 #ifdef _INTERNAL
 // for occasional debugging...

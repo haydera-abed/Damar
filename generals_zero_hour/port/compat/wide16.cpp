@@ -74,6 +74,14 @@ int WideCharToMultiByte(UINT cp, unsigned long, const char16_t* src, int srclen,
   int n = (int)out.size() < dstlen ? (int)out.size() : dstlen;
   memcpy(dst, out.data(), n); return n;
 }
+int fwprintf(FILE* f, const char16_t* fmt, ...) {
+  va_list ap, ap2; va_start(ap, fmt); va_copy(ap2, ap);
+  int n = vswprintf((char16_t*)0, 0, fmt, ap); va_end(ap);
+  std::u16string buf((size_t)n + 1, u'\0');
+  vswprintf(&buf[0], buf.size(), fmt, ap2); va_end(ap2);
+  for (int i = 0; i < n; ++i) { unsigned c = buf[i]; fputc((int)(c & 0xFF), f); fputc((int)(c >> 8), f); }  // UTF-16LE
+  return n;
+}
 int swscanf(const char16_t* str, const char16_t* fmt, ...) {
   // Narrow both strings (non-ASCII becomes 0x7f, which never matches a numeric
   // conversion) and defer to vsscanf. %s/%c targets would be narrow buffers; the
@@ -116,6 +124,7 @@ int vswprintf(char16_t* buf, size_t n, const char16_t* fmt, va_list ap) {
       if (*p == u'h') { len = (len == L_H) ? L_HH : L_H; ++p; }
       else if (*p == u'l') { len = (len == L_L) ? L_LL : L_L; ++p; }
       else if (*p == u'L') { len = L_BIGL; ++p; }
+      else if (*p == u'w') { len = L_L; ++p; }   // MSVC: %ws / %wc = wide
       else if (*p == u'z' || *p == u'j' || *p == u't') { len = L_Z; ++p; }
       else if (*p == u'I' && p[1] == u'6' && p[2] == u'4') { len = L_LL; p += 3; }
       else if (*p == u'I' && p[1] == u'3' && p[2] == u'2') { len = L_NONE; p += 3; }

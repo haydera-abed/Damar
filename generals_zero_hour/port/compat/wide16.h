@@ -39,6 +39,11 @@ int swprintf(char16_t* buf, size_t n, const char16_t* fmt, ...);
 int swprintf(char16_t* buf, const char16_t* fmt, ...);
 int vswprintf(char16_t* buf, const char16_t* fmt, va_list ap);
 
+// fwprintf writing 16-bit units, as the Windows build does (replay files store
+// player and map names this way). Returns the number of characters written.
+#include <cstdio>
+int fwprintf(FILE* f, const char16_t* fmt, ...);
+
 // sscanf over 16-bit text; the game only scans ASCII (numbers, addresses).
 int swscanf(const char16_t* str, const char16_t* fmt, ...);
 

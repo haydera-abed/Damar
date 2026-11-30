@@ -649,3 +649,17 @@ inline int MessageBoxW(HWND, const char16_t* text, const char16_t* caption, UINT
   fputc('\n', stderr); return 1;
 }
 #endif
+
+#ifndef _WIN32
+// ---- batch 7 ---------------------------------------------------------------------
+typedef void* HKL;
+inline HKL GetKeyboardLayout(DWORD) { return (HKL)(uintptr_t)0x0409; }   // en-US
+#define HWND_TOP ((HWND)0)
+#define HWND_TOPMOST ((HWND)(intptr_t)-1)
+#define HWND_NOTOPMOST ((HWND)(intptr_t)-2)
+#define SWP_NOSIZE 0x1
+#define SWP_NOMOVE 0x2
+#define SWP_NOZORDER 0x4
+#define SWP_SHOWWINDOW 0x40
+inline BOOL SetWindowPos(HWND, HWND, int, int, int, int, UINT) { return TRUE; }
+#endif
