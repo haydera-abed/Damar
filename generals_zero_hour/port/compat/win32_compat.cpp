@@ -248,6 +248,21 @@ static int widen_out(const char* tmp, int n, char16_t* buf, int size) {
 }
 int GetDateFormatW(DWORD, DWORD flags, const SYSTEMTIME* t, const char16_t*, char16_t* buf, int size) { char tmp[64]; int n = fmt_date(flags, t, tmp, sizeof tmp); return widen_out(tmp, n, buf, size); }
 int GetTimeFormatW(DWORD, DWORD flags, const SYSTEMTIME* t, const char16_t*, char16_t* buf, int size) { char tmp[64]; int n = fmt_time(flags, t, tmp, sizeof tmp); return widen_out(tmp, n, buf, size); }
+unsigned int _controlfp(unsigned int newval, unsigned int mask) {
+  if (mask & _MCW_RC) {
+    unsigned int rc = newval & _MCW_RC;
+    fesetround(rc == _RC_DOWN ? FE_DOWNWARD : rc == _RC_UP ? FE_UPWARD : rc == _RC_CHOP ? FE_TOWARDZERO : FE_TONEAREST);
+  }
+  int r = fegetround();
+  return r == FE_DOWNWARD ? _RC_DOWN : r == FE_UPWARD ? _RC_UP : r == FE_TOWARDZERO ? _RC_CHOP : _RC_NEAR;
+}
+// "My Documents" equivalent: $XDG_DATA_HOME or ~/.local/share (Android: set HOME to app storage).
+BOOL SHGetSpecialFolderPath(HWND, char* path, int, BOOL create) {
+  const char* x = getenv("XDG_DATA_HOME"); const char* h = getenv("HOME");
+  if (x && *x) snprintf(path, MAX_PATH, "%s", x); else snprintf(path, MAX_PATH, "%s/.local/share", h ? h : ".");
+  if (create) mkdir(path, 0755);
+  return TRUE;
+}
 UINT GetDoubleClickTime() { return 500; }
 DWORD FormatMessage(DWORD, const void*, DWORD id, DWORD, char* buf, DWORD size, va_list*) { snprintf(buf, size, "error %u", (unsigned)id); return (DWORD)strlen(buf); }
 

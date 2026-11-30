@@ -606,3 +606,46 @@ int GetTimeFormat(DWORD locale, DWORD flags, const SYSTEMTIME* t, const char* fm
 int GetDateFormatW(DWORD locale, DWORD flags, const SYSTEMTIME* t, const char16_t* fmt, char16_t* buf, int size);
 int GetTimeFormatW(DWORD locale, DWORD flags, const SYSTEMTIME* t, const char16_t* fmt, char16_t* buf, int size);
 #endif
+
+#ifndef _WIN32
+// ---- batch 5 ---------------------------------------------------------------------
+// FPU control. x87 precision control has no equivalent on ARM/x86-64 SSE; only the
+// rounding mode is honoured. (Matters for lockstep multiplayer determinism; see README.)
+#include <fenv.h>
+#define _MCW_RC 0x00000300u
+#define _RC_NEAR 0x00000000u
+#define _RC_DOWN 0x00000100u
+#define _RC_UP 0x00000200u
+#define _RC_CHOP 0x00000300u
+#define _MCW_PC 0x00030000u
+#define _PC_24 0x00020000u
+#define _PC_53 0x00010000u
+#define _PC_64 0x00000000u
+#define _MCW_EM 0x0008001Fu
+unsigned int _controlfp(unsigned int newval, unsigned int mask);
+inline unsigned int _statusfp() { return 0; }
+inline unsigned int _clearfp() { return 0; }
+inline void _fpreset() { fesetround(FE_TONEAREST); }
+// Launching external tools (WorldBuilder) is not supported.
+#define _P_WAIT 0
+#define _P_NOWAIT 1
+inline intptr_t _spawnl(int, const char*, const char*, ...) { return -1; }
+// Shell folders: report failure so callers fall back to their defaults.
+typedef void* LPITEMIDLIST;
+#define CSIDL_DESKTOPDIRECTORY 0x10
+#define CSIDL_PERSONAL 0x05
+inline HRESULT SHGetSpecialFolderLocation(HWND, int, LPITEMIDLIST* p) { if (p) *p = 0; return E_FAIL; }
+inline BOOL SHGetPathFromIDList(LPITEMIDLIST, char* path) { if (path) path[0] = 0; return FALSE; }
+BOOL SHGetSpecialFolderPath(HWND, char* path, int csidl, BOOL create);
+#endif
+
+#ifndef _WIN32
+// ---- batch 6 ---------------------------------------------------------------------
+typedef struct _EXCEPTION_POINTERS { void* ExceptionRecord; void* ContextRecord; } EXCEPTION_POINTERS, *PEXCEPTION_POINTERS;
+inline int MessageBoxW(HWND, const char16_t* text, const char16_t* caption, UINT) {
+  for (const char16_t* p = caption; p && *p; ++p) fputc(*p < 0x80 ? (int)*p : '?', stderr);
+  fputs(": ", stderr);
+  for (const char16_t* p = text; p && *p; ++p) fputc(*p < 0x80 ? (int)*p : '?', stderr);
+  fputc('\n', stderr); return 1;
+}
+#endif

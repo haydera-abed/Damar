@@ -30,7 +30,9 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#if !defined(GZH_PORT) || defined(GZH_ENABLE_GAMESPY)
 #include "GameSpy/ghttp/ghttp.h"
+#endif
 
 #include "Common/AudioAffect.h"
 #include "Common/AudioSettings.h"
@@ -1144,7 +1146,9 @@ static void saveOptions( void )
 		AsciiString aStr;
 		aStr.translate(uStr);
 		SetStringInRegistry("", "Proxy", aStr.str());
+#if !defined(GZH_PORT) || defined(GZH_ENABLE_GAMESPY)
 		ghttpSetProxy(aStr.str());
+#endif
 	}
 
 	//-------------------------------------------------------------------------------------------------
@@ -1585,7 +1589,8 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	AsciiString selectedAliasingMode = (*pref)["AntiAliasing"];
 	GadgetComboBoxReset(comboBoxAntiAliasing);
 	AsciiString temp;
-	for (Int i=0; i < NUM_ALIASING_MODES; ++i)
+	Int i; // GZH_PORT: MSVC6 for-scope
+	for (i=0; i < NUM_ALIASING_MODES; ++i)
 	{
 		temp.format("GUI:AntiAliasing%d", i);
 		str = TheGameText->fetch( temp );

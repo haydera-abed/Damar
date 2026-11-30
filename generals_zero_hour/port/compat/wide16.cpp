@@ -74,6 +74,13 @@ int WideCharToMultiByte(UINT cp, unsigned long, const char16_t* src, int srclen,
   int n = (int)out.size() < dstlen ? (int)out.size() : dstlen;
   memcpy(dst, out.data(), n); return n;
 }
+int swscanf(const char16_t* str, const char16_t* fmt, ...) {
+  // Narrow both strings (non-ASCII becomes 0x7f, which never matches a numeric
+  // conversion) and defer to vsscanf. %s/%c targets would be narrow buffers; the
+  // game does not use them with this function.
+  std::string s = narrow(str), f = narrow(fmt);
+  va_list ap; va_start(ap, fmt); int r = vsscanf(s.c_str(), f.c_str(), ap); va_end(ap); return r;
+}
 int _wtoi(const char16_t* s) { return (int)wcstol(s, 0, 10); }
 double _wtof(const char16_t* s) { return wcstod(s, 0); }
 

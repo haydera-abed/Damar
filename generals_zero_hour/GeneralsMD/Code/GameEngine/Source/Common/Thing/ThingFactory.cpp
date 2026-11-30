@@ -111,7 +111,11 @@ ThingFactory::ThingFactory()
 	m_firstTemplate = NULL;
 	m_nextTemplateID = 1;	// not zero!
 
+#ifdef _WIN32
 	m_templateHashMap.resize( TEMPLATE_HASH_SIZE );
+#else
+	m_templateHashMap.reserve( TEMPLATE_HASH_SIZE ); // GZH_PORT: unordered_map has no resize()
+#endif
 }  // end ThingFactory
 
 //-------------------------------------------------------------------------------------------------

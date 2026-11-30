@@ -39,6 +39,9 @@ int swprintf(char16_t* buf, size_t n, const char16_t* fmt, ...);
 int swprintf(char16_t* buf, const char16_t* fmt, ...);
 int vswprintf(char16_t* buf, const char16_t* fmt, va_list ap);
 
+// sscanf over 16-bit text; the game only scans ASCII (numbers, addresses).
+int swscanf(const char16_t* str, const char16_t* fmt, ...);
+
 // Win32 APIs that take WideChar text (see win32_compat.cpp).
 typedef unsigned int UINT;
 int MultiByteToWideChar(UINT cp, unsigned long flags, const char* src, int srclen, char16_t* dst, int dstlen);

@@ -12,7 +12,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/sources.cmake)
 add_compile_options(-fpermissive -w -fno-strict-aliasing -fmax-errors=100)
 # The sources are Windows-1252 text (accented characters inside string literals).
 add_compile_options(-finput-charset=CP1252)
-add_compile_definitions(NDEBUG _RELEASE GZH_PORT)
+add_compile_definitions(NDEBUG _RELEASE GZH_PORT IG_DEBUG_STACKTRACE)
 add_compile_options("SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/compat/win32_compat.h")
 
 # Compatibility layer replacing Win32/MSVC headers (see compat/README.md).
@@ -37,18 +37,23 @@ gzh_library(WWMATH ${WW_COMMON})
 gzh_library(WWSAVELOAD ${WW_COMMON})
 gzh_library(WWUTIL ${WW_COMMON})
 gzh_library(COMPRESSION ${GZH_CODE}/Libraries/Source/Compression ${GZH_CODE}/Libraries/Include ${WWV}/WWLib)
-# Online services (GameSpy, WOL browser) are shut down and their SDKs were not
-# released. These files are online-only and are left out; core files that still
-# reference GameSpy are being guarded one by one (see README.md).
+# Online services: GameSpy shut down and its SDK was not released. The game-side
+# GameSpy implementation is left out; compat/gamespy supplies the few plain types
+# its headers mention, and gamespy_offline.cpp stands in for the game-side entry
+# points that the rest of the engine calls (everything reports "offline").
 option(GZH_ENABLE_GAMESPY "Build the GameSpy online code (needs the GameSpy SDK)" OFF)
 if(NOT GZH_ENABLE_GAMESPY)
-  # ThreadUtils.cpp only holds a UTF-8 helper that core code (GameInfo.cpp) uses.
-  list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/GameNetwork/GameSpy/|/GameNetwork/GameSpy[A-Za-z]*\\.cpp$|/GameNetwork/WOLBrowser/|/Menus/WOL[A-Za-z]*\\.cpp$|/Menus/PopupLadderSelect\\.cpp$|/Menus/PopupPlayerInfo\\.cpp$|/INI/INIWebpageURL\\.cpp$")
+  list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/GameNetwork/GameSpy/|/GameNetwork/GameSpy[A-Za-z]*\\.cpp$|/Menus/WOL[A-Za-z]*\\.cpp$|/Menus/PopupLadderSelect\\.cpp$|/Menus/PopupPlayerInfo\\.cpp$|/INI/INIWebpageURL\\.cpp$")
+  list(APPEND GAMEENGINE_EXTRA_INCLUDES "${GZH_COMPAT}/gamespy")
+  list(APPEND GAMEENGINE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/gamespy/gamespy_offline.cpp"
+                                 "${GZH_CODE}/GameEngine/Source/GameNetwork/GameSpy/Thread/ThreadUtils.cpp")
 endif()
-if(NOT GZH_ENABLE_GAMESPY)
-  list(APPEND GAMEENGINE_SOURCES "${GZH_CODE}/GameEngine/Source/GameNetwork/GameSpy/Thread/ThreadUtils.cpp")
-endif()
-gzh_library(GAMEENGINE ${WW_COMMON} ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngine/Include/Precompiled)
+# Crash stack dumps: portable implementation instead of the Windows debug-help one.
+list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/Common/System/StackDump\\.cpp$")
+list(APPEND GAMEENGINE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/stackdump_posix.cpp")
+# The embedded web browser (Windows ActiveX) has no counterpart on other platforms.
+list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/GameNetwork/WOLBrowser/")
+gzh_library(GAMEENGINE ${GAMEENGINE_EXTRA_INCLUDES} ${WW_COMMON} ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngine/Include/Precompiled)
 
 # Platform-dependent layers (DirectX 8 / Win32 / Miles). Expected to fail until replaced.
 option(GZH_BUILD_DEVICE "Also try the DirectX/Win32 device layers" OFF)
