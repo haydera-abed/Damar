@@ -17,6 +17,7 @@
 #endif
 
 static thread_local DWORD g_lastError = 0;
+HINSTANCE ProgramInstance = 0;
 DWORD GetLastError() { return g_lastError; }
 
 // ---- time ------------------------------------------------------------------
@@ -279,18 +280,93 @@ uintptr_t _beginthreadex(void*, unsigned stack, unsigned (*fn)(void*), void* arg
   int r = pthread_create(&t, &a, thread_tramp, new ThreadStart{0, fn, arg}); pthread_attr_destroy(&a);
   if (r) return 0; if (id) *id = (unsigned)(uintptr_t)t; pthread_detach(t); return (uintptr_t)t;
 }
-// Named mutexes are used only to detect a second running instance; one process
-// per device on Android makes that moot, so they behave as process-local mutexes.
+// Kernel sync objects. Named mutexes are used only to detect a second running
+// instance; one process per device on Android makes that moot, so names are ignored.
+// Every object is a SyncObj so WaitForSingleObject can tell mutexes and events apart.
+namespace {
+struct SyncObj {
+  enum Kind { MUTEX = 0x4D555458, EVENT = 0x45564E54 } kind;
+  pthread_mutex_t m; pthread_cond_t c;
+  bool signaled, manualReset;        // events
+  pthread_t owner; int depth;        // mutexes (recursive, like Win32)
+};
+SyncObj* sync_new(SyncObj::Kind k) {
+  SyncObj* o = new SyncObj(); o->kind = k;
+  pthread_mutex_init(&o->m, 0); pthread_cond_init(&o->c, 0); return o;
+}
+bool is_sync(HANDLE h) { if (!h || (intptr_t)h < 4096) return false; SyncObj* o = (SyncObj*)h; return o->kind == SyncObj::MUTEX || o->kind == SyncObj::EVENT; }
+bool try_take(SyncObj* o) {   // call with o->m held
+  if (o->kind == SyncObj::EVENT) { if (!o->signaled) return false; if (!o->manualReset) o->signaled = false; return true; }
+  if (o->depth == 0 || pthread_equal(o->owner, pthread_self())) { o->owner = pthread_self(); ++o->depth; return true; }
+  return false;
+}
+}
 HANDLE CreateMutex(void*, BOOL owner, const char*) {
-  CRITICAL_SECTION* cs = new CRITICAL_SECTION; InitializeCriticalSection(cs); if (owner) EnterCriticalSection(cs); g_lastError = 0; return cs;
+  SyncObj* o = sync_new(SyncObj::MUTEX); if (owner) { o->owner = pthread_self(); o->depth = 1; } g_lastError = 0; return o;
 }
-BOOL ReleaseMutex(HANDLE h) { LeaveCriticalSection((CRITICAL_SECTION*)h); return TRUE; }
+BOOL ReleaseMutex(HANDLE h) {
+  if (!is_sync(h)) return FALSE; SyncObj* o = (SyncObj*)h;
+  pthread_mutex_lock(&o->m);
+  BOOL ok = o->depth > 0 && pthread_equal(o->owner, pthread_self());
+  if (ok && --o->depth == 0) pthread_cond_broadcast(&o->c);
+  pthread_mutex_unlock(&o->m); return ok;
+}
+HANDLE CreateEvent(void*, BOOL manualReset, BOOL initialState, const char*) {
+  SyncObj* o = sync_new(SyncObj::EVENT); o->manualReset = manualReset; o->signaled = initialState; g_lastError = 0; return o;
+}
+HANDLE OpenEvent(DWORD, BOOL, const char*) { g_lastError = ERROR_FILE_NOT_FOUND; return 0; }   // no cross-process events
+BOOL SetEvent(HANDLE h) { if (!is_sync(h)) return FALSE; SyncObj* o = (SyncObj*)h; pthread_mutex_lock(&o->m); o->signaled = true; pthread_cond_broadcast(&o->c); pthread_mutex_unlock(&o->m); return TRUE; }
+BOOL ResetEvent(HANDLE h) { if (!is_sync(h)) return FALSE; SyncObj* o = (SyncObj*)h; pthread_mutex_lock(&o->m); o->signaled = false; pthread_mutex_unlock(&o->m); return TRUE; }
 DWORD WaitForSingleObject(HANDLE h, DWORD ms) {
-  CRITICAL_SECTION* cs = (CRITICAL_SECTION*)h;
-  if (ms == INFINITE) { EnterCriticalSection(cs); return WAIT_OBJECT_0; }
-  DWORD end = timeGetTime() + ms;
-  do { if (TryEnterCriticalSection(cs)) return WAIT_OBJECT_0; usleep(1000); } while ((int32_t)(end - timeGetTime()) > 0);
-  return WAIT_TIMEOUT;
+  if (!is_sync(h)) return WAIT_FAILED;
+  SyncObj* o = (SyncObj*)h;
+  pthread_mutex_lock(&o->m);
+  timespec deadline; clock_gettime(CLOCK_REALTIME, &deadline);
+  deadline.tv_sec += ms / 1000; deadline.tv_nsec += (long)(ms % 1000) * 1000000L;
+  if (deadline.tv_nsec >= 1000000000L) { deadline.tv_sec++; deadline.tv_nsec -= 1000000000L; }
+  DWORD r = WAIT_OBJECT_0;
+  while (!try_take(o)) {
+    if (ms == 0) { r = WAIT_TIMEOUT; break; }
+    if (ms == INFINITE) pthread_cond_wait(&o->c, &o->m);
+    else if (pthread_cond_timedwait(&o->c, &o->m, &deadline) == ETIMEDOUT) { if (!try_take(o)) r = WAIT_TIMEOUT; break; }
+  }
+  pthread_mutex_unlock(&o->m); return r;
 }
-BOOL CloseHandle(HANDLE h) { if (!h || h == INVALID_HANDLE_VALUE) return FALSE; if ((intptr_t)h < 4096) return close(handle_fd(h)) == 0; return TRUE; }
+BOOL CloseHandle(HANDLE h) {
+  if (!h || h == INVALID_HANDLE_VALUE) return FALSE;
+  if ((intptr_t)h < 4096) return close(handle_fd(h)) == 0;          // file handle (fd + 1)
+  if (is_sync(h)) { SyncObj* o = (SyncObj*)h; o->kind = (SyncObj::Kind)0; pthread_mutex_destroy(&o->m); pthread_cond_destroy(&o->c); delete o; }
+  return TRUE;
+}
+// ---- file information ----------------------------------------------------------
+BOOL GetFileInformationByHandle(HANDLE h, BY_HANDLE_FILE_INFORMATION* info) {
+  struct stat s; if (fstat(handle_fd(h), &s) != 0) return FALSE;
+  memset(info, 0, sizeof(*info));
+  info->dwFileAttributes = S_ISDIR(s.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+  info->ftCreationTime = to_filetime(s.st_mtime); info->ftLastAccessTime = to_filetime(s.st_atime); info->ftLastWriteTime = to_filetime(s.st_mtime);
+  info->nFileSizeLow = (DWORD)s.st_size; info->nFileSizeHigh = (DWORD)((uint64_t)s.st_size >> 32); info->nNumberOfLinks = (DWORD)s.st_nlink;
+  return TRUE;
+}
+BOOL SetFileTime(HANDLE h, const FILETIME*, const FILETIME* access, const FILETIME* write) {
+  timespec ts[2];
+  const FILETIME* f[2] = { access, write };
+  for (int i = 0; i < 2; ++i) {
+    if (!f[i]) { ts[i].tv_sec = 0; ts[i].tv_nsec = UTIME_OMIT; continue; }
+    uint64_t v = ft64(f[i]) - EPOCH_DIFF; ts[i].tv_sec = (time_t)(v / 10000000ull); ts[i].tv_nsec = (long)(v % 10000000ull) * 100;
+  }
+  return futimens(handle_fd(h), ts) == 0;
+}
+// MS-DOS date/time: date = (year-1980)<<9 | month<<5 | day ; time = hour<<11 | min<<5 | sec/2 (local time).
+BOOL FileTimeToDosDateTime(const FILETIME* f, WORD* date, WORD* tm) {
+  time_t sec = (time_t)((ft64(f) - EPOCH_DIFF) / 10000000ull); struct tm t; localtime_r(&sec, &t);
+  if (t.tm_year < 80) return FALSE;
+  *date = (WORD)(((t.tm_year - 80) << 9) | ((t.tm_mon + 1) << 5) | t.tm_mday);
+  *tm = (WORD)((t.tm_hour << 11) | (t.tm_min << 5) | (t.tm_sec / 2)); return TRUE;
+}
+BOOL DosDateTimeToFileTime(WORD date, WORD tm, FILETIME* f) {
+  struct tm t; memset(&t, 0, sizeof t);
+  t.tm_year = ((date >> 9) & 0x7F) + 80; t.tm_mon = ((date >> 5) & 0xF) - 1; t.tm_mday = date & 0x1F;
+  t.tm_hour = (tm >> 11) & 0x1F; t.tm_min = (tm >> 5) & 0x3F; t.tm_sec = (tm & 0x1F) * 2; t.tm_isdst = -1;
+  time_t sec = mktime(&t); if (sec == (time_t)-1) return FALSE; *f = to_filetime(sec); return TRUE;
+}
 #endif

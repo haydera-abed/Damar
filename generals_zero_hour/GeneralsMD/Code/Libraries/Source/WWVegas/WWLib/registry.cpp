@@ -155,7 +155,7 @@ int RegistryClass::Get_Bin_Size( const char * name )
 {
 	assert( IsValid );
 
-	unsigned long size = 0;
+	DWORD size = 0;
 	::RegQueryValueEx( (HKEY)Key, name, NULL, NULL, NULL, &size );
 	return size;
 }
@@ -167,7 +167,7 @@ void RegistryClass::Get_Bin( const char * name, void *buffer, int buffer_size )
 	assert( buffer != NULL );
 	assert( buffer_size > 0 );
 
-	unsigned long size = buffer_size;
+	DWORD size = buffer_size;
 	::RegQueryValueEx( (HKEY)Key, name, NULL, NULL, (LPBYTE)buffer, &size );
 	return ;
 }
@@ -249,7 +249,7 @@ void	RegistryClass::Get_Value_List( DynamicVectorClass<StringClass> &list )
 	//	Simply enumerate all the values in this key
 	//
 	int index = 0;
-	unsigned long sizeof_name = sizeof (value_name);
+	DWORD sizeof_name = sizeof (value_name);
 	while (::RegEnumValue ((HKEY)Key, index ++,
 					value_name, &sizeof_name, 0, NULL, NULL, NULL) == ERROR_SUCCESS)
 	{
@@ -370,11 +370,11 @@ void RegistryClass::Save_Registry_Values(HKEY key, char *path, INIClass *ini)
 	char save_name[512];
 
 	while (result == ERROR_SUCCESS) {
-		unsigned long type = 0;
+		DWORD type = 0;
 		unsigned char data[8192];
-		unsigned long data_size = sizeof(data);
+		DWORD data_size = sizeof(data);
 		char value_name[256];
-		unsigned long value_name_size = sizeof(value_name);
+		DWORD value_name_size = sizeof(value_name);
 
 		result = RegEnumValue(key, index, value_name, &value_name_size, 0, &type, data, &data_size);
 
@@ -387,7 +387,7 @@ void RegistryClass::Save_Registry_Values(HKEY key, char *path, INIClass *ini)
 				case REG_DWORD:
 					strcpy(save_name, "DWORD_");
 					strcat(save_name, value_name);
-					ini->Put_Int(path, save_name, *((unsigned long*)data));
+					ini->Put_Int(path, save_name, *((DWORD*)data));
 					break;
 
 				/*
@@ -445,9 +445,9 @@ void RegistryClass::Save_Registry_Tree(char *path, INIClass *ini)
 	HKEY sub_key;
 	int index = 0;
 	char name[256];
-	unsigned long name_size = sizeof(name);
+	DWORD name_size = sizeof(name);
 	char class_name[256];
-	unsigned long class_name_size = sizeof(class_name);
+	DWORD class_name_size = sizeof(class_name);
 	FILETIME file_time;
 	memset(&file_time, 0, sizeof(file_time));
 
@@ -474,8 +474,8 @@ void RegistryClass::Save_Registry_Tree(char *path, INIClass *ini)
 				strcat(new_key_path, "\\");
 				strcat(new_key_path, name);
 
-				unsigned long num_subs = 0;
-				unsigned long num_values = 0;
+				DWORD num_subs = 0;
+				DWORD num_values = 0;
 
 				long new_result = RegOpenKeyEx(HKEY_LOCAL_MACHINE, new_key_path, 0, KEY_ALL_ACCESS, &sub_key);
 				if (new_result == ERROR_SUCCESS) {
@@ -631,11 +631,11 @@ void RegistryClass::Delete_Registry_Values(HKEY key)
 	long result = ERROR_SUCCESS;
 
 	while (result == ERROR_SUCCESS) {
-		unsigned long type = 0;
+		DWORD type = 0;
 		unsigned char data[8192];
-		unsigned long data_size = sizeof(data);
+		DWORD data_size = sizeof(data);
 		char value_name[256];
-		unsigned long value_name_size = sizeof(value_name);
+		DWORD value_name_size = sizeof(value_name);
 
 		result = RegEnumValue(key, index, value_name, &value_name_size, 0, &type, data, &data_size);
 
@@ -669,9 +669,9 @@ void RegistryClass::Delete_Registry_Tree(char *path)
 		HKEY sub_key;
 		int index = 0;
 		char name[256];
-		unsigned long name_size = sizeof(name);
+		DWORD name_size = sizeof(name);
 		char class_name[256];
-		unsigned long class_name_size = sizeof(class_name);
+		DWORD class_name_size = sizeof(class_name);
 		FILETIME file_time;
 		memset(&file_time, 0, sizeof(file_time));
 		int max_times = 1000;
@@ -697,8 +697,8 @@ void RegistryClass::Delete_Registry_Tree(char *path)
 					strcat(new_key_path, "\\");
 					strcat(new_key_path, name);
 
-					unsigned long num_subs = 0;
-					unsigned long num_values = 0;
+					DWORD num_subs = 0;
+					DWORD num_values = 0;
 
 					long new_result = RegOpenKeyEx(HKEY_LOCAL_MACHINE, new_key_path, 0, KEY_ALL_ACCESS, &sub_key);
 					if (new_result == ERROR_SUCCESS) {

@@ -78,7 +78,11 @@ unsigned WWProfile_Get_System_Time()
 WWINLINE double WWProfile_Get_Inv_Processor_Ticks_Per_Second(void) 
 {
 #ifdef WIN32
+#ifndef _WIN32
+	return 1.0e-9;	// GZH_PORT: ticks are nanoseconds (see WWProfile_Get_Ticks)
+#else
 	return CPUDetectClass::Get_Inv_Processor_Ticks_Per_Second();
+#endif
 #elif defined (_UNIX)
 	return 0.001;
 #endif
@@ -98,7 +102,11 @@ WWINLINE double WWProfile_Get_Inv_Processor_Ticks_Per_Second(void)
  *=============================================================================================*/
 inline void WWProfile_Get_Ticks(_int64 * ticks)
 {
-#ifdef _UNIX
+#if !defined(_WIN32)
+	// GZH_PORT: nanoseconds; see WWProfile_Get_Inv_Processor_Ticks_Per_Second
+	timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+	*ticks = (_int64)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+#elif defined(_UNIX)
        *ticks = TIMEGETTIME();
 #else
 	__asm

@@ -37,4 +37,24 @@ inline D3DXVECTOR4* D3DXVec4Transform(D3DXVECTOR4* out, const D3DXVECTOR4* v, co
   *out = r;
   return out;
 }
+
+// General 4x4 inverse (Gauss-Jordan with partial pivoting). Returns NULL if singular.
+inline D3DXMATRIX* D3DXMatrixInverse(D3DXMATRIX* out, float* determinant, const D3DXMATRIX* in) {
+  double a[4][8];
+  for (int r = 0; r < 4; ++r)
+    for (int c = 0; c < 8; ++c) a[r][c] = c < 4 ? in->m[r][c] : (c - 4 == r ? 1.0 : 0.0);
+  double det = 1.0;
+  for (int col = 0; col < 4; ++col) {
+    int piv = col;
+    for (int r = col + 1; r < 4; ++r) if ((a[r][col] < 0 ? -a[r][col] : a[r][col]) > (a[piv][col] < 0 ? -a[piv][col] : a[piv][col])) piv = r;
+    if (a[piv][col] == 0.0) { if (determinant) *determinant = 0.0f; return 0; }
+    if (piv != col) { for (int c = 0; c < 8; ++c) { double t = a[col][c]; a[col][c] = a[piv][c]; a[piv][c] = t; } det = -det; }
+    double p = a[col][col]; det *= p;
+    for (int c = 0; c < 8; ++c) a[col][c] /= p;
+    for (int r = 0; r < 4; ++r) if (r != col) { double f = a[r][col]; if (f != 0.0) for (int c = 0; c < 8; ++c) a[r][c] -= f * a[col][c]; }
+  }
+  for (int r = 0; r < 4; ++r) for (int c = 0; c < 4; ++c) out->m[r][c] = (float)a[r][c + 4];
+  if (determinant) *determinant = (float)det;
+  return out;
+}
 #endif

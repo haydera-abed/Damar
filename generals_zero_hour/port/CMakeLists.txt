@@ -32,10 +32,17 @@ set(WWV "${GZH_CODE}/Libraries/Source/WWVegas")
 set(WW_COMMON ${WWV} ${WWV}/WWLib ${WWV}/WWDebug ${WWV}/WWMath ${WWV}/WWSaveLoad ${GZH_CODE}/Libraries/Include)
 
 gzh_library(WWDEBUG ${WW_COMMON})
+# Windows-only parts of WWLib (DirectDraw surfaces, COM helpers, launching a browser,
+# reading executable version info, Win32 keyboard messages, rdtsc CPU timing).
+# Nothing in the game engine is known to need them; the link step will tell.
+list(FILTER WWLIB_SOURCES EXCLUDE REGEX "/WWLib/(ddraw|convert|dsurface|WWCOMUtil|LaunchWeb|verchk|keyboard|mpu)\\.cpp$")
 gzh_library(WWLIB ${WW_COMMON})
 gzh_library(WWMATH ${WW_COMMON})
 gzh_library(WWSAVELOAD ${WW_COMMON})
 gzh_library(WWUTIL ${WW_COMMON})
+# LZH-Light (used only by the NOXLZH method) was not released: stand-in reports failure.
+list(FILTER COMPRESSION_SOURCES EXCLUDE REGEX "/LZHCompress/NoxCompress\\.cpp$")
+list(APPEND COMPRESSION_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/nox_lzh_unavailable.cpp")
 gzh_library(COMPRESSION ${GZH_CODE}/Libraries/Source/Compression ${GZH_CODE}/Libraries/Include ${WWV}/WWLib)
 # Online services: GameSpy shut down and its SDK was not released. The game-side
 # GameSpy implementation is left out; compat/gamespy supplies the few plain types

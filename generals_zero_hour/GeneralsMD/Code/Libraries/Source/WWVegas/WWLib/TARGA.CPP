@@ -825,6 +825,7 @@ void Targa::XFlip(void)
 *
 ****************************************************************************/
 
+#if defined(_WIN32) && !defined(_WIN64)
 static __forceinline void _swapBytes(char *p1, char *p2, unsigned count)
 {
   _asm
@@ -866,6 +867,13 @@ static __forceinline void _swapBytes(char *p1, char *p2, unsigned count)
   done:
   }
 }
+#else
+// GZH_PORT: portable version of the asm row swap above.
+static inline void _swapBytes(char *p1, char *p2, unsigned count)
+{
+  while (count--) { char t = *p1; *p1++ = *p2; *p2++ = t; }
+}
+#endif
 
 void Targa::YFlip(void)
 {

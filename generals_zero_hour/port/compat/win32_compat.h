@@ -663,3 +663,47 @@ inline HKL GetKeyboardLayout(DWORD) { return (HKL)(uintptr_t)0x0409; }   // en-U
 #define SWP_SHOWWINDOW 0x40
 inline BOOL SetWindowPos(HWND, HWND, int, int, int, int, UINT) { return TRUE; }
 #endif
+
+#ifndef _WIN32
+// ---- batch 8: events, file information ------------------------------------------------
+HANDLE CreateEvent(void* sec, BOOL manualReset, BOOL initialState, const char* name);
+HANDLE OpenEvent(DWORD access, BOOL inherit, const char* name);
+BOOL SetEvent(HANDLE h);
+BOOL ResetEvent(HANDLE h);
+#define EVENT_MODIFY_STATE 0x0002
+#define EVENT_ALL_ACCESS 0x1F0003
+// A running thread cannot be killed safely with pthreads; callers fall back to waiting.
+inline BOOL TerminateThread(HANDLE, DWORD) { return FALSE; }
+inline int GetThreadPriority(HANDLE) { return THREAD_PRIORITY_NORMAL; }
+typedef struct _BY_HANDLE_FILE_INFORMATION {
+  DWORD dwFileAttributes; FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime;
+  DWORD dwVolumeSerialNumber, nFileSizeHigh, nFileSizeLow, nNumberOfLinks, nFileIndexHigh, nFileIndexLow;
+} BY_HANDLE_FILE_INFORMATION, *LPBY_HANDLE_FILE_INFORMATION;
+BOOL GetFileInformationByHandle(HANDLE h, BY_HANDLE_FILE_INFORMATION* info);
+BOOL SetFileTime(HANDLE h, const FILETIME* creation, const FILETIME* access, const FILETIME* write);
+BOOL FileTimeToDosDateTime(const FILETIME* f, WORD* date, WORD* time);
+BOOL DosDateTimeToFileTime(WORD date, WORD time, FILETIME* f);
+typedef BYTE* PBYTE;
+#endif
+
+#ifndef _WIN32
+// ---- batch 9 ---------------------------------------------------------------------
+// Executable (PE) header: only referenced by disabled code; the type is enough.
+typedef struct _IMAGE_FILE_HEADER {
+  WORD Machine, NumberOfSections; DWORD TimeDateStamp, PointerToSymbolTable, NumberOfSymbols;
+  WORD SizeOfOptionalHeader, Characteristics;
+} IMAGE_FILE_HEADER, *PIMAGE_FILE_HEADER;
+// String resources live in the Windows executable; none exist here.
+inline int LoadString(HINSTANCE, UINT, char* buf, int size) { if (size > 0) buf[0] = 0; return 0; }
+#endif
+
+#ifndef _WIN32
+// ---- batch 10 --------------------------------------------------------------------
+extern HINSTANCE ProgramInstance;   // WWLib's module handle; always NULL here
+inline LONG RegEnumValue(HKEY, DWORD, char*, DWORD*, DWORD*, DWORD*, BYTE*, DWORD*) { return ERROR_FILE_NOT_FOUND; }
+// Wide registry names come as wchar_t (WWLib) or char16_t (game code).
+template <class C> inline LONG RegQueryValueExW(HKEY, const C*, DWORD*, DWORD*, BYTE*, DWORD*) { return ERROR_FILE_NOT_FOUND; }
+template <class C> inline LONG RegSetValueExW(HKEY, const C*, DWORD, DWORD, const BYTE*, DWORD) { return ERROR_FILE_NOT_FOUND; }
+inline LONG RegQueryInfoKey(HKEY, char*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, FILETIME*) { return ERROR_FILE_NOT_FOUND; }
+#define ERROR_NO_MORE_ITEMS 259
+#endif
