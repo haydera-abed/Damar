@@ -58,7 +58,7 @@ const TURRET_SPLIT := {
 }
 static var _split_cache := {}
 
-const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy"]
+const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control"]
 ## دوران النماذج المولَّدة للمباني حتى تتجه فوهاتها إلى +Z
 const BUILDING_YAW := {}
 
@@ -158,6 +158,10 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 	if fit != Vector2.ZERO:
 		# المبنى: يملأ مساحته على الأرض
 		s = minf(fit.x / maxf(box.size.x, 0.01), fit.y / maxf(box.size.z, 0.01))
+		# النماذج النحيلة (برج المراقبة) لا تتضخم إلى ارتفاع غير منطقي
+		var mh: float = float(Data.BUILDINGS.get(kind, {}).get("height", 0.0)) * 1.7
+		if mh > 0.0 and box.size.y * s > mh:
+			s = mh / box.size.y
 	elif UNITS[kind].has("height"):
 		s = UNITS[kind].height / maxf(box.size.y, 0.01)
 	else:
