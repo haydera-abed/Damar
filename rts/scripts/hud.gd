@@ -550,6 +550,8 @@ func _build_menu() -> void:
 	var mrow := _row(vb, "الخريطة")
 	for i in Maps.LIST.size():
 		var md: Dictionary = Maps.LIST[i]
+		if i > 0 and md.get("size", 96) > 96 and Maps.LIST[i - 1].get("size", 96) <= 96:
+			mrow = _row(vb, "خرائط كبيرة")
 		var b := _btn("%s\n%d لاعبين" % [md.name, md.players] if md.players > 2 else "%s\nلاعبان" % md.name, _pick_map.bind(i), Vector2(160, 62))
 		b.toggle_mode = true
 		b.add_theme_font_size_override("font_size", 15)

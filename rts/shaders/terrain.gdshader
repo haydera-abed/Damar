@@ -13,6 +13,8 @@ uniform sampler2D mask_tex : filter_linear_mipmap;
 uniform sampler2D fog_tex : filter_linear;
 uniform vec2 map_size = vec2(192.0, 192.0);
 uniform float rock_tint = 0.7;
+uniform vec3 ground_tint = vec3(1.0);
+uniform vec3 dry_tint = vec3(1.0);
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -30,7 +32,8 @@ void fragment() {
 	vec3 sand = texture(sand_d, uv * 0.11).rgb;
 	vec3 sand_far = texture(sand_d, uv * 0.023).rgb;
 	sand = mix(sand, sand_far, 0.35);
-	vec3 dry = texture(dry_d, uv * 0.075).rgb;
+	sand *= ground_tint;
+	vec3 dry = texture(dry_d, uv * 0.075).rgb * dry_tint;
 	vec3 col = mix(sand, dry, smoothstep(0.45, 0.68, n) * 0.85);
 	vec3 nrm = texture(sand_n, uv * 0.11).rgb;
 

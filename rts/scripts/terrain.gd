@@ -14,6 +14,7 @@ var roads: Array = []             # [[Vector2 a, Vector2 b], ...] بالمتر
 var keep_zones: Array = []        # [[Vector2 center, radius]] مناطق مسطحة (قواعد، موارد)
 var river: Array = []             # نقاط مجرى النهر (بالمتر)
 var bridges: Array = []           # مراكز الجسور (بالمتر)
+var lakes: Array = []             # [[Vector2 مركز, نصف القطر]] بالمتر
 var mountains := 0.12             # كلما زاد كثرت الجبال
 var theme: Dictionary = {}
 const RIVER_W := 7.0
@@ -48,6 +49,14 @@ func river_dist(p: Vector2) -> float:
 		var ab := b - a
 		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
+## المسافة إلى حافة أقرب بحيرة (سالبة داخلها)
+func lake_dist(p: Vector2) -> float:
+	var best := INF
+	for l in lakes:
+		best = minf(best, p.distance_to(l[0]) - float(l[1]))
 	return best
 
 
@@ -108,6 +117,12 @@ func generate(seed_value: int) -> void:
 					m = 0.0
 				else:
 					h = maxf(h, -0.5)
+			if not lakes.is_empty():
+				var ld := lake_dist(p)
+				if ld < 7.0:
+					var k := 1.0 - smoothstep(-4.0, 7.0, ld)
+					h = lerpf(h, -2.4, k)
+					m *= 1.0 - k
 			heights[j * n + i] = h
 			ridge[j * n + i] = m
 
@@ -150,6 +165,7 @@ func mark_blocked(grid: MapGrid) -> void:
 				r = maxf(r, ridge_at(w.x + o.x, w.z + o.y))
 			var slope := 1.0 - normal(w.x, w.z).y
 			var wet := not river.is_empty() and river_dist(Vector2(w.x, w.z)) < RIVER_W + 1.5 and not on_bridge(Vector2(w.x, w.z))
+			wet = wet or (not lakes.is_empty() and lake_dist(Vector2(w.x, w.z)) < 1.5)
 			if r > 0.3 or slope > 0.28 or wet:
 				grid.set_block(c, MapGrid.TERRAIN)
 
@@ -275,6 +291,8 @@ func build_mesh(fog_tex: Texture2D) -> Node3D:
 	material.set_shader_parameter("rock_d", load(T + th.rock + "/diff.jpg"))
 	material.set_shader_parameter("rock_n", load(T + th.rock + "/nor.jpg"))
 	material.set_shader_parameter("rock_tint", th.get("rock_tint", 0.7))
+	material.set_shader_parameter("ground_tint", th.get("ground_tint", Vector3.ONE))
+	material.set_shader_parameter("dry_tint", th.get("dry_tint", Vector3.ONE))
 	material.set_shader_parameter("burn_d", load(T + "burned_ground_01/diff.jpg"))
 	var nt := NoiseTexture2D.new()
 	var noise := FastNoiseLite.new()

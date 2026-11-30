@@ -146,6 +146,7 @@ var shot_done := false
 var shot_base := false
 var shot_dist := 40.0
 var shot_showcase := false
+var reveal_map := false
 var shot_lay: Array = []
 var shot_run := false
 var shot_fx := false
@@ -179,6 +180,8 @@ func _ready() -> void:
 			shot_base = true
 		elif a == "--shot-showcase":
 			shot_showcase = true
+		elif a == "--reveal":
+			reveal_map = true
 		elif a == "--jet-test":
 			jet_test = true
 		elif a == "--tutorial":
@@ -216,6 +219,8 @@ func _ready() -> void:
 	player_faction = saved_faction
 	team_mode = saved_teams and map_def.players == 4
 	base_cells = map_def.bases.duplicate()
+	Data.MAP_W = map_def.get("size", 96)
+	Data.MAP_H = map_def.get("size", 96)
 	_build_environment()
 	grid = MapGrid.new(Data.MAP_W, Data.MAP_H, C)
 	fog = Fog.new(Data.MAP_W, Data.MAP_H)
@@ -255,6 +260,8 @@ func _ready() -> void:
 	add_child(hud)
 	icons.finished.connect(hud.on_icons_ready)
 	icons.build()
+	if reveal_map:
+		fog.reveal_all = true
 	fog.update(self, 0)
 	_apply_visibility()
 	if not pending_load.is_empty():
@@ -457,6 +464,7 @@ func _generate_map() -> void:
 	terrain.theme = Maps.THEMES[map_def.theme]
 	terrain.river = map_def.get("river", [])
 	terrain.bridges = map_def.get("bridges", [])
+	terrain.lakes = map_def.get("lakes", [])
 	var center := size * 0.5
 	for bc in base_cells:
 		var bp := Vector2(bc) * C
@@ -471,7 +479,7 @@ func _generate_map() -> void:
 	terrain.mark_blocked(grid)
 	terrain.build_mask()
 	world.add_child(terrain.build_mesh(fog.tex))
-	if not terrain.river.is_empty():
+	if not terrain.river.is_empty() or not terrain.lakes.is_empty():
 		_build_river()
 	# حقول الموارد
 	for f in fields:
@@ -491,8 +499,9 @@ func _generate_map() -> void:
 		_place_structure(st[0], st[1])
 	for c in map_def.get("oil", []):
 		_place_structure("oil", c)
-	if map_def.get("palms", false):
+	if map_def.get("palms", false) and not ResourceLoader.exists("res://assets/trees/palm.glb"):
 		_place_palms(rng)
+	_place_trees(rng)
 	for i in range(1, base_cells.size()):
 		if not grid.connected(base_cells[0] + Vector2i(0, 0), base_cells[i]):
 			push_warning("map %s: base %d not connected" % [map_def.name, i])
@@ -501,7 +510,8 @@ func _generate_map() -> void:
 	var rock_xf: Array = []
 	var rock_col: Array = []
 	var tries := 0
-	while rock_xf.size() < 420 and tries < 6000:
+	var rock_n := int(420 * Data.MAP_W * Data.MAP_H / (96.0 * 96.0))
+	while rock_xf.size() < rock_n and tries < rock_n * 15:
 		tries += 1
 		var x := rng.randf_range(4, size.x - 4)
 		var z := rng.randf_range(4, size.y - 4)
@@ -511,6 +521,8 @@ func _generate_map() -> void:
 			continue
 		var c := grid.to_cell(Vector3(x, 0, z))
 		if not big and (not grid.is_free(c) or grid.ore_at(c) > 0.0 or _near_base(c, 18)):
+			continue
+		if not terrain.lakes.is_empty() and terrain.lake_dist(Vector2(x, z)) < 1.0:
 			continue
 		var s := rng.randf_range(1.2, 3.2) if big else rng.randf_range(0.3, 0.7)
 		var sc := Vector3(s * rng.randf_range(0.8, 1.3), s * rng.randf_range(0.5, 1.0), s * rng.randf_range(0.8, 1.3))
@@ -593,6 +605,8 @@ func _build_river() -> void:
 	wm.shader = load("res://shaders/water.gdshader")
 	wm.set_shader_parameter("fog_tex", fog.tex)
 	wm.set_shader_parameter("map_size", size)
+	if map_def.get("ice", false):
+		wm.set_shader_parameter("ice", true)
 	water.material_override = wm
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(water)
@@ -619,8 +633,8 @@ func _place_palms(rng: RandomNumberGenerator) -> void:
 	var tries := 0
 	while trunks.size() < 70 and tries < 3000:
 		tries += 1
-		var p := Vector2(rng.randf_range(6, 186), rng.randf_range(6, 186))
-		var rd := terrain.river_dist(p)
+		var p := Vector2(rng.randf_range(6, terrain.size.x - 6), rng.randf_range(6, terrain.size.y - 6))
+		var rd := minf(terrain.river_dist(p), terrain.lake_dist(p) + Terrain.RIVER_W)
 		if rd < Terrain.RIVER_W + 2.0 or rd > 26.0 or terrain.on_bridge(p):
 			continue
 		var c := grid.to_cell(Vector3(p.x, 0, p.y))
@@ -646,6 +660,163 @@ func _place_palms(rng: RandomNumberGenerator) -> void:
 	lm.roughness = 0.8
 	lm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_multimesh(Models.box_mesh(Vector3(0.7, 0.05, 2.8)), lm, leaves, leaf_col)
+
+
+## الأشجار: غابات كثيفة لا تُعبر (تحجب الخلايا) وأشجار متفرقة للزينة، بنماذج حقيقية حسب البيئة
+const TREE_HEIGHT := {"pine": 11.0, "snow_pine": 10.0, "oak": 8.5, "palm": 8.0, "dead_tree": 6.5, "bush": 1.6}
+const THEME_TREES := {"desert": ["dead_tree", "bush"], "oasis": ["palm", "bush"], "city": ["oak", "bush", "dead_tree"],
+	"snow": ["snow_pine", "dead_tree"]}
+var tree_count := 0
+
+
+func _tree_asset(kind: String) -> Dictionary:
+	var path := "res://assets/trees/%s.glb" % kind
+	if not ResourceLoader.exists(path):
+		return {}
+	var root: Node3D = (load(path) as PackedScene).instantiate()
+	var mi: MeshInstance3D = null
+	var stack: Array = [root]
+	while not stack.is_empty() and mi == null:
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+			mi = n
+		stack.append_array(n.get_children())
+	if mi == null:
+		root.free()
+		return {}
+	var mesh: Mesh = mi.mesh
+	var xf := Models._rel_xform(mi, root)
+	var aabb := xf * mesh.get_aabb()
+	var mats: Array = []
+	for i in mesh.get_surface_count():
+		var src := mi.get_active_material(i)
+		var sm := ShaderMaterial.new()
+		sm.shader = preload("res://shaders/tree.gdshader")
+		sm.set_shader_parameter("fog_tex", fog.tex)
+		sm.set_shader_parameter("map_size", terrain.size)
+		if src is BaseMaterial3D:
+			var b := src as BaseMaterial3D
+			sm.set_shader_parameter("albedo_tex", b.albedo_texture)
+			sm.set_shader_parameter("tint", b.albedo_color)
+			if b.normal_enabled and b.normal_texture:
+				sm.set_shader_parameter("normal_tex", b.normal_texture)
+				sm.set_shader_parameter("use_normal", true)
+		sm.set_shader_parameter("sway", 0.0 if kind == "dead_tree" else 1.0)
+		sm.set_shader_parameter("height", TREE_HEIGHT.get(kind, 8.0))
+		mats.append(sm)
+	root.free()
+	if mesh is ArrayMesh:
+		mesh = mesh.duplicate()
+		for i in mats.size():
+			(mesh as ArrayMesh).surface_set_material(i, mats[i])
+	var h := maxf(aabb.size.y, 0.01)
+	var s: float = TREE_HEIGHT.get(kind, 8.0) / h
+	# تحويل يجعل قاعدة الشجرة عند الأصل وبالارتفاع المطلوب
+	var c := aabb.get_center()
+	var norm := Transform3D(Basis().scaled(Vector3.ONE * s), Vector3(-c.x, -aabb.position.y, -c.z) * s) * xf
+	return {"mesh": mesh, "mats": mats, "norm": norm}
+
+
+func _tree_ok(p: Vector2, kind: String, dense: bool) -> bool:
+	var size := terrain.size
+	if p.x < 6 or p.y < 6 or p.x > size.x - 6 or p.y > size.y - 6:
+		return false
+	var cell := grid.to_cell(Vector3(p.x, 0, p.y))
+	if not grid.is_free(cell) or grid.ore_at(cell) > 0.0 or _near_base(cell, 22 if dense else 14):
+		return false
+	if terrain._road_dist(p) < (6.0 if kind != "bush" else 4.0) or terrain.on_bridge(p):
+		return false
+	if not terrain.river.is_empty() and terrain.river_dist(p) < Terrain.RIVER_W + 2.5:
+		return false
+	if not terrain.lakes.is_empty() and terrain.lake_dist(p) < 2.5:
+		return false
+	if terrain.ridge_at(p.x, p.y) > 0.5:
+		return false
+	for z in terrain.keep_zones:
+		if p.distance_to(z[0]) < float(z[1]) * (0.8 if dense else 0.55):
+			return false
+	return true
+
+
+func _place_trees(rng: RandomNumberGenerator) -> void:
+	var th: Dictionary = Maps.THEMES[map_def.theme]
+	var kinds: Array = th.get("trees", THEME_TREES.get(map_def.theme, []))
+	var assets := {}
+	for k in kinds:
+		var a := _tree_asset(k)
+		if not a.is_empty():
+			assets[k] = a
+	if assets.is_empty():
+		return
+	var tall: Array = assets.keys().filter(func(k) -> bool: return k != "bush")
+	if tall.is_empty():
+		tall = assets.keys()
+	var xfs := {}
+	for k in assets:
+		xfs[k] = []
+	var blocked := {}
+	var size := terrain.size
+	var plan: Array = []   # [p, kind, dense]
+	# الغابات الكثيفة
+	for f in map_def.get("forests", []):
+		var ctr: Vector2 = f[0]
+		var r: float = f[1]
+		var count := int(r * r * PI / 18.0 * float(f[2]))
+		for i in count:
+			var a := rng.randf() * TAU
+			var d := sqrt(rng.randf()) * r
+			var p := ctr + Vector2(cos(a), sin(a) * 0.85) * d
+			var kind: String = tall[rng.randi() % tall.size()]
+			if assets.has("bush") and rng.randf() < 0.2:
+				kind = "bush"
+			plan.append([p, kind, true])
+	# أشجار متفرقة في مجموعات صغيرة
+	var scatter := int(float(map_def.get("scatter_trees", 40)) * Data.MAP_W * Data.MAP_H / (96.0 * 96.0))
+	var keys: Array = assets.keys()
+	for i in scatter:
+		var p := Vector2(rng.randf_range(6, size.x - 6), rng.randf_range(6, size.y - 6))
+		var kind: String = keys[rng.randi() % keys.size()]
+		if kind == "palm" and (not terrain.river.is_empty() or not terrain.lakes.is_empty()) \
+				and minf(terrain.river_dist(p) - Terrain.RIVER_W, terrain.lake_dist(p)) > 26.0:
+			continue
+		for k in rng.randi_range(1, 3):
+			plan.append([p + Vector2(rng.randf_range(-4, 4), rng.randf_range(-4, 4)), kind, false])
+	for e in plan:
+		var p: Vector2 = e[0]
+		var kind: String = e[1]
+		if not _tree_ok(p, kind, e[2]):
+			continue
+		var s := rng.randf_range(0.75, 1.25)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.1), s))
+		var y := terrain.height(p.x, p.y) - 0.15
+		xfs[kind].append(Transform3D(b, Vector3(p.x, y, p.y)) * assets[kind].norm)
+		if e[2] and kind != "bush":
+			blocked[grid.to_cell(Vector3(p.x, 0, p.y))] = true
+	# الأشجار الكثيفة تحجب الحركة، مع إبقاء القواعد متصلة
+	for cell in blocked:
+		grid.set_block(cell, MapGrid.TERRAIN)
+	for i in range(1, base_cells.size()):
+		if not grid.connected(base_cells[0], base_cells[i]):
+			push_warning("trees cut base %d; unblocking forests" % i)
+			for cell in blocked:
+				grid.set_block(cell, MapGrid.FREE)
+			break
+	for k in assets:
+		var list: Array = xfs[k]
+		if list.is_empty():
+			continue
+		var a: Dictionary = assets[k]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = a.mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		world.add_child(mi)
+		tree_count += list.size()
+	print("trees: %d (%d blocking)" % [tree_count, blocked.size()])
 
 
 func _near_base(c: Vector2i, r: float) -> bool:
@@ -707,8 +878,14 @@ func _place_vegetation(rng: RandomNumberGenerator) -> void:
 	var cfg := {"desert": [2200, Color(0.78, 0.66, 0.42), Color(0.62, 0.55, 0.36)],
 		"oasis": [5200, Color(0.42, 0.55, 0.22), Color(0.6, 0.62, 0.3)],
 		"city": [1100, Color(0.55, 0.55, 0.32), Color(0.68, 0.6, 0.4)],
-		"snow": [700, Color(0.7, 0.62, 0.45), Color(0.55, 0.5, 0.4)]}
-	var c: Array = cfg.get(theme, cfg.desert)
+		"snow": [700, Color(0.7, 0.62, 0.45), Color(0.55, 0.5, 0.4)],
+		"forest": [6500, Color(0.3, 0.42, 0.16), Color(0.46, 0.5, 0.22)],
+		"grassland": [7500, Color(0.42, 0.56, 0.2), Color(0.62, 0.62, 0.28)],
+		"dunes": [900, Color(0.8, 0.68, 0.44), Color(0.64, 0.56, 0.36)],
+		"alpine": [500, Color(0.68, 0.62, 0.48), Color(0.52, 0.5, 0.42)]}
+	var c: Array = cfg.get(theme, cfg.desert).duplicate()
+	# الكثافة نفسها على الخرائط الكبيرة
+	c[0] = int(c[0] * Data.MAP_W * Data.MAP_H / (96.0 * 96.0))
 	var xfs: Array = []
 	var cols: Array = []
 	var pebbles: Array = []

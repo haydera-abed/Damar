@@ -3,8 +3,9 @@ extends RefCounted
 ## كل أرقام التوازن في مكان واحد: الوحدات، المباني، الأسلحة، قدرات القائد.
 
 const CELL := 2.0
-const MAP_W := 96
-const MAP_H := 96
+## مقاس الخريطة بالخلايا (يتغير حسب الخريطة المختارة)
+static var MAP_W := 96
+static var MAP_H := 96
 const BUILD_RADIUS := 16.0        # أقصى بعد (متر) لمبنى جديد عن مبانيك المكتملة
 const HARVEST_CAP := 300.0
 const HARVEST_RATE := 25.0

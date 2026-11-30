@@ -25,6 +25,12 @@ TEXTURES = [
     "snow_field_aerial",  # خريطة الجبال المثلجة
     "aerial_grass_rock",  # عشب الواحة
     "asphalt_02",         # شوارع المدينة
+    "forest_ground_04",   # أرض الغابة
+    "sparse_grass",       # المراعي الخضراء
+    "aerial_sand",        # كثبان الصحراء الكبرى
+    "muddy_tracks",       # طرق الغابة الموحلة
+    "snow_02",            # ثلج الجبال
+    "mossy_rock",         # صخور الغابة
 ]
 MAPS = {"diff": "Diffuse", "nor": "nor_gl", "arm": "arm"}
 # الأرض لا تحتاج خريطة الخشونة؛ المواد (معدن، خرسانة، صفيح) تحتاج الثلاث
