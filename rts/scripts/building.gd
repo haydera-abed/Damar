@@ -65,6 +65,27 @@ func is_building() -> bool:
 	return true
 
 
+func stealthed() -> bool:
+	return complete and super()
+
+
+var mine_t := 0.0
+
+
+## حقل الألغام: ينفجر عند مرور عدو أرضي فوقه
+func _tick_mine(delta: float) -> void:
+	mine_t -= delta
+	if mine_t > 0.0:
+		return
+	mine_t = 0.2
+	for u in main.units:
+		if u.alive and not u.air and main.hostile(u.team, team) and Vector2(u.position.x - position.x, u.position.z - position.z).length() < 2.8:
+			main.fx.explosion(position + Vector3(0, 0.3, 0), 1.4)
+			main.area_damage(position, 3.8, 480.0, team)
+			take_damage(max_hp * 10.0, null)
+			return
+
+
 func is_producer() -> bool:
 	return Data.PRODUCES.has(kind)
 
@@ -252,6 +273,8 @@ func tick(delta: float) -> void:
 				main.on_unit_produced(self, k)
 	if kind == "silo":
 		_tick_silo(delta, low)
+	if data.get("mine", false) and complete:
+		_tick_mine(delta)
 	if not occupants.is_empty():
 		_occupants_fire(delta)
 	if data.has("income") and complete:

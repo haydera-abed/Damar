@@ -19,6 +19,12 @@ var last_attacker = null
 var bar_height := 2.0
 var xp := 0.0
 var rank := 0
+var reveal_until := -100.0
+
+
+## خفيّ عن الأعداء (وحدات التخفي والألغام) ما لم يُطلق النار مؤخراً
+func stealthed() -> bool:
+	return data.get("stealth", false) and main != null and main.time > reveal_until
 
 
 static func valid(e) -> bool:

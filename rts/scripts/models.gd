@@ -216,7 +216,18 @@ const FALLBACK := {"heavy_tank": "tank", "artillery": "tank", "flak_tank": "tank
 	"tank_destroyer": "tank"}
 
 
+static func base_kind(kind: String) -> String:
+	return Data.UNITS.get(kind, {}).get("model", kind)
+
+
 static func unit_model(kind: String, tc: Color) -> Dictionary:
+	var ud: Dictionary = Data.UNITS.get(kind, {})
+	if ud.has("model"):
+		var hd := unit_model(ud.model, tc)
+		(hd.root as Node3D).scale *= float(ud.get("scale", 1.0))
+		hd.height = float(hd.get("height", 2.0)) * float(ud.get("scale", 1.0))
+		hd.muzzle = (hd.get("muzzle", Vector3.ZERO) as Vector3)
+		return hd
 	var gen := _generated_unit(kind, tc)
 	if not gen.is_empty():
 		return gen
@@ -551,6 +562,15 @@ static func building_model(kind: String, size: Vector2i, tc: Color) -> Dictionar
 				cy(root, 0.08, 2.5, Vector3(0, hh + 1.2, 0), steel)
 				d.spinner = pivot(root, Vector3(0, hh + 2.5, 0))
 				bx(d.spinner, Vector3(2.4, 1.0, 0.1), Vector3.ZERO, steel)
+		"minefield":
+			# ألغام مدفونة: أقراص معدنية صغيرة نصف ظاهرة، ولافتة تحذير صغيرة
+			var mm := mat(Color(0.32, 0.34, 0.26), 0.6, 0.4)
+			for i in 6:
+				var a := i * TAU / 6.0 + 0.4
+				cy(root, 0.26, 0.08, Vector3(cos(a) * w * 0.28, 0.03, sin(a) * dd * 0.28), mm, Vector3.ZERO, -1.0, 10)
+				cy(root, 0.06, 0.04, Vector3(cos(a) * w * 0.28, 0.08, sin(a) * dd * 0.28), mat(tc, 0.5), Vector3.ZERO, -1.0, 6)
+			cy(root, 0.03, 0.8, Vector3(w * 0.4, 0.4, dd * 0.4), mat(DARK, 0.6))
+			bx(root, Vector3(0.45, 0.32, 0.03), Vector3(w * 0.4, 0.75, dd * 0.4), mat(Color(0.9, 0.75, 0.15), 0.6))
 		"wall":
 			# جدار خرساني متين يتصل بجيرانه في كل الاتجاهات: قاعدة عريضة، جسم مشطوف، غطاء وحلقات رفع
 			var cw := concrete(Color(0.72, 0.7, 0.66))

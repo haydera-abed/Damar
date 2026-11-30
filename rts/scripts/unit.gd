@@ -83,7 +83,7 @@ func setup(m: Node, t: int, k: String) -> void:
 	Models.cur_faction = m.teams[t].faction
 	model = Models.unit_model(k, Data.TEAM_COLORS[t])
 	# تمويه الجيش للمركبات، وتوحيد التشبّع لكل النماذج (والجنود بلا تمويه)
-	var camo: Color = Data.FACTIONS[m.teams[t].faction].camo if not k in Models.SOLDIERS else Color(1, 1, 1, 0)
+	var camo: Color = Data.FACTIONS[m.teams[t].faction].camo if not Models.base_kind(k) in Models.SOLDIERS else Color(1, 1, 1, 0)
 	if is_vehicle:
 		# لون الفريق: البرج كله، وشريطان على هيكل المركبة
 		var tc: Color = Data.TEAM_COLORS[t]
@@ -575,6 +575,8 @@ func _attack(delta: float) -> void:
 		return
 	var d: float = target.edge_distance(position)
 	var rng: float = weapon.range
+	if data.get("c4", false) and target.is_building():
+		rng = 1.6       # يقترب ليزرع العبوة الناسفة
 	var min_r: float = weapon.get("min_range", 0.0)
 	if d < min_r:
 		# قريب جداً للمدفعية: نتراجع قليلاً
@@ -616,6 +618,16 @@ func _aim(delta: float, p: Vector3, rotate_body: bool) -> bool:
 
 func _fire() -> void:
 	cooldown = weapon.cooldown * randf_range(0.92, 1.08)
+	reveal_until = main.time + 2.0    # إطلاق النار يكشف الوحدة الخفية
+	if data.get("c4", false) and target.is_building():
+		if not target.has_meta("c4"):
+			target.set_meta("c4", true)
+			main.fx.marker(target.position + Vector3(0, 1.0, 0), Color(1.0, 0.3, 0.2))
+			if team == 0:
+				main.hud.msg("زُرعت عبوة ناسفة! تنفجر خلال 4 ثوانٍ", Color(1.0, 0.6, 0.3))
+			get_tree().create_timer(4.0).timeout.connect(_c4_blast.bind(target))
+		cooldown = 1.0
+		return
 	fire_kick = 1.0
 	var src: Node3D = turret if turret else body
 	var muzzle: Vector3 = src.global_transform * (model.muzzle as Vector3)
@@ -634,6 +646,13 @@ func _fire() -> void:
 	if air:
 		# المروحية تطلق من الجناحين بالتناوب
 		model.muzzle = Vector3(-(model.muzzle as Vector3).x, (model.muzzle as Vector3).y, (model.muzzle as Vector3).z)
+
+
+func _c4_blast(b) -> void:
+	if Entity.valid(b):
+		b.remove_meta("c4")
+		main.fx.explosion(b.position + Vector3(0, 1.0, 0), 2.6)
+		b.take_damage(b.max_hp * 0.7 + 1200.0, self if is_instance_valid(self) else null)
 
 
 func _follow(delta: float) -> bool:

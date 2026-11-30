@@ -1527,7 +1527,7 @@ func resolve_move(from: Vector3, to: Vector3) -> Vector3:
 func _apply_visibility() -> void:
 	for u in units:
 		if not allied(u.team, 0):
-			u.visible = fog.is_visible(grid.to_cell(u.position))
+			u.visible = fog.is_visible(grid.to_cell(u.position)) and (not u.stealthed() or detected(u, 0))
 			if not u.visible and u.selected:
 				selection.erase(u)
 				u.set_selected(false)
@@ -1543,6 +1543,8 @@ func _apply_visibility() -> void:
 						if fog.is_visible(b.origin + Vector2i(x, y)):
 							b.seen = true
 			b.visible = b.seen or fog.reveal_all
+			if b.stealthed():
+				b.visible = detected(b, 0)
 	for i in range(props.size() - 1, -1, -1):
 		var p: Array = props[i]
 		if not is_instance_valid(p[0]):
@@ -1562,6 +1564,22 @@ func visible_to_player(e: Entity) -> bool:
 
 # ------------------------------------------------------------------ الاستعلامات
 
+## هل يكشف الفريق هذا الكيان الخفيّ؟ (رادار، وحدات استطلاع، أو قرب شديد)
+func detected(e: Entity, team: int) -> bool:
+	var p := e.position
+	for b in buildings:
+		var dr: float = b.data.get("detector", 0.0)
+		if dr > 0.0 and b.complete and allied(b.team, team) and b.position.distance_to(p) < dr:
+			return true
+	for u in units:
+		if not u.alive or not allied(u.team, team):
+			continue
+		var r: float = u.data.get("detector", 0.0) if not u.stealthed() else 0.0
+		if Vector2(u.position.x - p.x, u.position.z - p.z).length() < maxf(r, 2.2):
+			return true
+	return false
+
+
 func find_enemy(p: Vector3, team: int, r: float, weapon: Dictionary):
 	var best = null
 	var best_score := INF
@@ -1576,6 +1594,8 @@ func find_enemy(p: Vector3, team: int, r: float, weapon: Dictionary):
 			for u in buckets[k]:
 				if not hostile(u.team, team) or not u.alive or not u.hittable_by(weapon):
 					continue
+				if u.stealthed() and not detected(u, team):
+					continue
 				var d: float = u.edge_distance(p)
 				if d > r or d < min_r:
 					continue
@@ -1586,6 +1606,8 @@ func find_enemy(p: Vector3, team: int, r: float, weapon: Dictionary):
 	if weapon.mult[Data.ARMOR_BUILDING] > 0.0:
 		for b in buildings:
 			if not hostile(b.team, team) or not b.alive:
+				continue
+			if b.stealthed() and not detected(b, team):
 				continue
 			var d: float = b.edge_distance(p)
 			if d > r or d < min_r:
@@ -1939,6 +1961,14 @@ func order_build(team: int, kind: String, o: Vector2i, dozers: Array) -> Buildin
 func can_queue(team: int, kind: String) -> bool:
 	var d: Dictionary = Data.UNITS[kind]
 	var t := teams[team]
+	if d.get("hero", false):
+		# بطل واحد فقط في كل مرة
+		for u in units:
+			if u.alive and u.team == team and u.kind == kind:
+				return false
+		for b in buildings:
+			if b.team == team and b.alive and kind in b.queue:
+				return false
 	return kind in t.produces(d.producer) and t.count(d.producer) > 0 and t.has_all(d.requires)
 
 
