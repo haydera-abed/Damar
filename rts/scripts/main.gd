@@ -198,6 +198,9 @@ func _ready() -> void:
 			shot_fxt_t = float(kv[1])
 		elif a == "--shot-preview":
 			shot_preview = true
+		elif a.begins_with("--difficulty="):
+			saved_difficulty = int(a.split("=")[1])
+			difficulty = saved_difficulty
 		elif a.begins_with("--campaign="):
 			campaign_mission = int(a.split("=")[1])
 		elif a == "--reveal":

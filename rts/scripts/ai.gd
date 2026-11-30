@@ -14,6 +14,10 @@ var wave_max := 18
 var build_list := ["power", "refinery", "barracks", "power", "factory", "hacker", "turret", "aa", "power",
 	"refinery", "airfield", "turret", "bunker", "gatling", "power", "barracks", "factory", "aa", "power", "silo", "turret", "gatling", "strategy", "power", "turret"]
 var waves_sent := 0
+## مهلة قبل أول هجوم وفاصل أدنى بين الموجات (حسب الصعوبة) ليتمكن اللاعب من بناء قاعدته
+const FIRST_ATTACK := [420.0, 270.0, 170.0]
+const WAVE_GAP := [170.0, 120.0, 85.0]
+var next_wave_t := 270.0
 
 
 func _init(m: Node, team_id: int, diff: int) -> void:
@@ -25,6 +29,7 @@ func _init(m: Node, team_id: int, diff: int) -> void:
 	if t.produces("airfield").size() > 1:
 		build_list.erase("airfield")
 		build_list.insert(build_list.find("factory") + 1, "airfield")
+	next_wave_t = FIRST_ATTACK[clampi(diff, 0, 2)]
 	match diff:
 		0:
 			wave_size = 8
@@ -404,11 +409,14 @@ func _army() -> void:
 			continue
 		if u.position.distance_to(hq.position) < 40.0:
 			idle_home.append(u)
-		else:
+		elif main.time >= next_wave_t:
 			var nt = _nearest_enemy_building(u.position)
 			if nt:
 				u.cmd_move(nt.position, true)
-	if idle_home.size() >= wave_size:
+		else:
+			# قبل موعد الهجوم: الوحدات البعيدة تعود إلى نقطة التجمع
+			u.cmd_move(gather + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
+	if idle_home.size() >= wave_size and main.time >= next_wave_t:
 		var target = _nearest_enemy_building(hq.position)
 		if target:
 			for u in idle_home:
@@ -416,6 +424,9 @@ func _army() -> void:
 				u.cmd_move(target.position + off, true)
 			waves_sent += 1
 			wave_size = mini(wave_size + 2, wave_max)
+			next_wave_t = main.time + WAVE_GAP[clampi(difficulty, 0, 2)]
+			if main.autotest:
+				print("AIWAVE team=%d t=%.0f size=%d diff=%d" % [team, main.time, idle_home.size(), difficulty])
 			if main.hostile(team, 0):
 				main.notify_enemy_wave()
 
