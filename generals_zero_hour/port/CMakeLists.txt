@@ -5,6 +5,8 @@ project(GeneralsZH_Port CXX C)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# On Android the game is a shared library loaded by the Java activity.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(GZH_CODE "${CMAKE_CURRENT_SOURCE_DIR}/../GeneralsMD/Code")
 include(${CMAKE_CURRENT_SOURCE_DIR}/sources.cmake)
 

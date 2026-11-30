@@ -17,7 +17,6 @@
 #endif
 
 static thread_local DWORD g_lastError = 0;
-HINSTANCE ProgramInstance = 0;
 DWORD GetLastError() { return g_lastError; }
 
 // ---- time ------------------------------------------------------------------
