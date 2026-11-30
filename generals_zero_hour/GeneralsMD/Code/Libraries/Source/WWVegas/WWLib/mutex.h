@@ -131,6 +131,7 @@ public:
 		{
 		  unsigned& nFlag=cs.Flag;
 
+#if defined(_WIN32) && !defined(_WIN64)
 		  #define ts_lock _emit 0xF0
 		  assert(((unsigned)&nFlag % 4) == 0);
 
@@ -159,11 +160,16 @@ public:
 
       BitSet:
         ;
+#else
+		  // GZH_PORT: portable atomic test-and-set spin lock.
+		  while (__atomic_fetch_or(&nFlag, 1u, __ATOMIC_ACQUIRE) & 1u)
+		    ThreadClass::Switch_Thread();
+#endif
 		}
 
 		~LockClass()
 		{
-      cs.Flag=0;
+      __atomic_store_n(&cs.Flag, 0u, __ATOMIC_RELEASE);
 		}
     
 	private:

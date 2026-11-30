@@ -37,7 +37,7 @@
 
 #ifdef COPY_PROTECT
 
-#include "BFish.h"
+#include "BFISH.H"
 #include <Support\UString.h>
 #include <Support\RefPtr.h>
 #include <Storage\File.h>

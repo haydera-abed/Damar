@@ -85,6 +85,7 @@ public:
     }
     */
 
+#if defined(_WIN32) && !defined(_WIN64)
     // ASM version, verified by comparing resulting data with C++ version data
     unsigned *crcPtr=&crc;
     _asm
@@ -104,6 +105,13 @@ public:
       jns lp
       mov dword ptr [edi],ebx
     };
+#else
+    // GZH_PORT: portable equivalent of the asm loop above (must stay bit-identical
+    // for multiplayer sync and replays).
+    const unsigned char *p = (const unsigned char *)buf;
+    for (; len > 0; --len, ++p)
+      crc = ((crc << 1) | (crc >> 31)) + *p;
+#endif
   }
 
   /// Clears the CRC to 0

@@ -64,13 +64,23 @@ class STLSpecialAlloc;
 
 // FORWARD DECLARATIONS
 class Object;
-enum NameKeyType;
-enum ObjectID;
-enum DrawableID;
+enum NameKeyType : int;
+enum ObjectID : int;
+enum DrawableID : int;
 
 #include <algorithm>
 #include <bitset>
+#ifdef _WIN32
 #include <hash_map>
+#else
+// GZH_PORT: STLport's hash_map maps onto std::unordered_map.
+#include <unordered_map>
+#include <string_view>
+namespace std {
+	template <class K, class V, class H = std::hash<K>, class E = std::equal_to<K>, class A = std::allocator<std::pair<const K, V> > >
+	using hash_map = std::unordered_map<K, V, H, E, A>;
+}
+#endif
 #include <list>
 #include <map>
 #include <queue>
@@ -192,8 +202,13 @@ namespace rts
 	{
 		size_t operator()(AsciiString ast) const
 		{ 
+#ifdef _WIN32
 			std::hash<const char *> tmp;
 			return tmp((const char *) ast.str());
+#else
+			// GZH_PORT: hash the string contents, as STLport did.
+			return std::hash<std::string_view>()(std::string_view(ast.str()));
+#endif
 		}
 	};
 

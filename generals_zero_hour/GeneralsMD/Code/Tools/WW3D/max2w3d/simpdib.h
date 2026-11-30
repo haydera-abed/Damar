@@ -48,7 +48,7 @@
 #endif
 
 #ifndef PALETTE_H
-#include "palette.h"
+#include "PALETTE.H"
 #endif
 
 class SimpleDIBClass

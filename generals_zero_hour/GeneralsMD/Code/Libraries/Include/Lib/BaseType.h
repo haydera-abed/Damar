@@ -97,12 +97,20 @@
 //#define abs(x) (((x) < 0) ? -(x) : (x))
 //#endif
 
+#ifdef _WIN32
 #ifndef min
 #define min(x,y) (((x)<(y)) ? (x) : (y))
 #endif
 
 #ifndef max
 #define max(x,y) (((x)>(y)) ? (x) : (y))
+#endif
+#else
+// GZH_PORT: function templates instead of macros, so standard headers that use
+// std::min/std::max or numeric_limits<T>::max() keep working.
+#include <type_traits>
+template <class A, class B> inline typename std::common_type<A, B>::type min(A x, B y) { return (x < y) ? x : y; }
+template <class A, class B> inline typename std::common_type<A, B>::type max(A x, B y) { return (x > y) ? x : y; }
 #endif
 
 #ifndef TRUE
@@ -134,7 +142,7 @@ typedef bool							Bool;							//
 typedef __int64						Int64;							// 8 bytes 
 typedef unsigned __int64	UnsignedInt64;	  	// 8 bytes 
 
-#include "Lib/Trig.h"
+#include "Lib/trig.h"
 
 //-----------------------------------------------------------------------------
 typedef wchar_t WideChar;  ///< multi-byte character representations
@@ -179,6 +187,7 @@ inline Real deg2rad(Real rad) { return rad * (PI/180); }
 // note, this function depends on the cpu rounding mode, which we set to CHOP every frame, 
 // but apparently tends to be left in unpredictable modes by various system bits of
 // code, so use this function with caution -- it might not round in the way you want.
+#if defined(_WIN32) && !defined(_WIN64)
 __forceinline long fast_float2long_round(float f)
 {
 	long i;
@@ -208,6 +217,11 @@ __forceinline float fast_float_trunc(float f)
   }
   return f;
 }
+#else
+// GZH_PORT: portable versions of the x86 assembly helpers above.
+__forceinline long fast_float2long_round(float f) { return (long)lrintf(f); }
+__forceinline float fast_float_trunc(float f) { return truncf(f); }
+#endif
 
 // same here, fast floor function
 __forceinline float fast_float_floor(float f)

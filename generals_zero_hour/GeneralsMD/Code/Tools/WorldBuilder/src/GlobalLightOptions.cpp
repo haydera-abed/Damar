@@ -21,10 +21,10 @@
 
 #include "stdafx.h"
 #include "resource.h"
-#include "Lib\BaseType.h"
+#include "Lib/BaseType.h"
 #include "GlobalLightOptions.h"
 #include "WorldBuilderDoc.h"
-#include "common/GlobalData.h"
+#include "Common/GlobalData.h"
 #include "WbView3D.h"
 
 /////////////////////////////////////////////////////////////////////////////

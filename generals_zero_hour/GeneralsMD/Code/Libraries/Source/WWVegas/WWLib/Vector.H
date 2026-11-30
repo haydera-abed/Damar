@@ -486,6 +486,12 @@ bool VectorClass<T>::Resize(int newsize, T const * array)
 template<class T>
 class DynamicVectorClass : public VectorClass<T>
 {
+	protected:
+		// GZH_PORT: two-phase lookup needs these spelled out.
+		using VectorClass<T>::Vector;
+		using VectorClass<T>::VectorMax;
+		using VectorClass<T>::IsAllocated;
+
 	public:
 		DynamicVectorClass(unsigned size=0, T const * array=0);
 

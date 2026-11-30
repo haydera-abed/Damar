@@ -254,6 +254,11 @@ inline bool SimpleVecClass<T>::Uninitialised_Grow(int newsize)
 */
 template <class T> class SimpleDynVecClass : public SimpleVecClass<T>
 {
+protected:
+	// GZH_PORT: two-phase lookup needs these spelled out.
+	using SimpleVecClass<T>::Vector;
+	using SimpleVecClass<T>::VectorMax;
+
 public:
 
 	SimpleDynVecClass(int size = 0);
