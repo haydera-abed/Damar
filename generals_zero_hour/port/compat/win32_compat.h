@@ -33,11 +33,15 @@
 
 // ---- calling conventions / keywords ---------------------------------------
 #define __cdecl
+#ifndef __stdcall
 #define __stdcall
+#endif
 #define __fastcall
 #define _cdecl
 #define _stdcall
+#ifndef WINAPI
 #define WINAPI
+#endif
 #define APIENTRY
 #define CALLBACK
 #define PASCAL
@@ -56,7 +60,9 @@
 #define IN
 #define OUT
 #define OPTIONAL
+#ifndef CONST
 #define CONST const
+#endif
 
 // ---- basic types ----------------------------------------------------------
 typedef int            BOOL;
@@ -151,32 +157,58 @@ typedef struct _SYSTEMTIME {
 } SYSTEMTIME, *LPSYSTEMTIME;
 
 #ifndef TRUE
+#ifndef TRUE
 #define TRUE 1
+#endif
 #define FALSE 0
 #endif
+#ifndef MAX_PATH
 #define MAX_PATH 260
+#endif
 #define _MAX_PATH 260
 #define _MAX_DRIVE 3
 #define _MAX_DIR 256
 #define _MAX_FNAME 256
 #define _MAX_EXT 256
+#ifndef INVALID_HANDLE_VALUE
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
+#endif
+#ifndef S_OK
 #define S_OK ((HRESULT)0)
+#endif
+#ifndef S_FALSE
 #define S_FALSE ((HRESULT)1)
+#endif
+#ifndef E_FAIL
 #define E_FAIL ((HRESULT)0x80004005L)
+#endif
+#ifndef E_OUTOFMEMORY
 #define E_OUTOFMEMORY ((HRESULT)0x8007000EL)
+#endif
+#ifndef E_INVALIDARG
 #define E_INVALIDARG ((HRESULT)0x80070057L)
+#endif
+#ifndef E_NOTIMPL
 #define E_NOTIMPL ((HRESULT)0x80004001L)
+#endif
+#ifndef SUCCEEDED
 #define SUCCEEDED(hr) (((HRESULT)(hr)) >= 0)
+#endif
+#ifndef FAILED
 #define FAILED(hr) (((HRESULT)(hr)) < 0)
+#endif
 #define LOWORD(l) ((WORD)((DWORD_PTR)(l) & 0xffff))
 #define HIWORD(l) ((WORD)(((DWORD_PTR)(l) >> 16) & 0xffff))
 #define LOBYTE(w) ((BYTE)((DWORD_PTR)(w) & 0xff))
 #define HIBYTE(w) ((BYTE)(((DWORD_PTR)(w) >> 8) & 0xff))
 #define MAKELONG(a, b) ((LONG)(((WORD)(a)) | ((DWORD)((WORD)(b))) << 16))
 #define MAKEWORD(a, b) ((WORD)(((BYTE)(a)) | ((WORD)((BYTE)(b))) << 8))
+#ifndef RGB
 #define RGB(r,g,b) ((COLORREF)(((BYTE)(r)|((WORD)((BYTE)(g))<<8))|(((DWORD)(BYTE)(b))<<16)))
+#endif
+#ifndef ZeroMemory
 #define ZeroMemory(p, n) memset((p), 0, (n))
+#endif
 #define FillMemory(p, n, v) memset((p), (v), (n))
 #define CopyMemory(d, s, n) memcpy((d), (s), (n))
 #define MoveMemory(d, s, n) memmove((d), (s), (n))
@@ -504,11 +536,21 @@ uintptr_t _beginthreadex(void* sec, unsigned stack, unsigned (*fn)(void*), void*
 HANDLE CreateMutex(void* sec, BOOL initialOwner, const char* name);
 BOOL ReleaseMutex(HANDLE h);
 DWORD WaitForSingleObject(HANDLE h, DWORD ms);
+#ifndef INFINITE
 #define INFINITE 0xFFFFFFFFu
+#endif
+#ifndef WAIT_OBJECT_0
 #define WAIT_OBJECT_0 0
+#endif
+#ifndef WAIT_TIMEOUT
 #define WAIT_TIMEOUT 258
+#endif
+#ifndef WAIT_ABANDONED
 #define WAIT_ABANDONED 0x80
+#endif
+#ifndef WAIT_FAILED
 #define WAIT_FAILED 0xFFFFFFFFu
+#endif
 #define ERROR_SUCCESS 0
 #define ERROR_ALREADY_EXISTS 183
 #define ERROR_FILE_NOT_FOUND 2
@@ -734,7 +776,9 @@ inline int MulDiv(int a, int b, int c) { if (c == 0) return -1; long long r = (l
 #define SEVERITY_SUCCESS 0
 #define SEVERITY_ERROR 1
 #define FACILITY_ITF 4
+#ifndef MAKE_HRESULT
 #define MAKE_HRESULT(sev, fac, code) ((HRESULT)(((unsigned long)(sev) << 31) | ((unsigned long)(fac) << 16) | ((unsigned long)(code))))
+#endif
 #endif
 
 #ifndef _WIN32

@@ -41,7 +41,7 @@ function(gzh_library name)
 endfunction()
 
 # Implementations behind compat/win32_compat.h.
-add_library(GZH_COMPAT STATIC compat/win32_compat.cpp compat/wide16.cpp)
+add_library(GZH_COMPAT STATIC compat/win32_compat.cpp compat/wide16.cpp compat/d3dx8_impl.cpp)
 target_include_directories(GZH_COMPAT PRIVATE ${GZH_COMPAT})
 
 set(WWV "${GZH_CODE}/Libraries/Source/WWVegas")

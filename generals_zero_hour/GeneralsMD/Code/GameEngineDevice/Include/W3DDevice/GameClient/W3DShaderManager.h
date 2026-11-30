@@ -38,6 +38,7 @@
 
 #include "WW3D2/texture.h"
 enum FilterTypes : int;
+enum FilterModes : int;
 enum CustomScenePassModes : int;
 enum StaticGameLODLevel : int;
 enum ChipsetType : int;

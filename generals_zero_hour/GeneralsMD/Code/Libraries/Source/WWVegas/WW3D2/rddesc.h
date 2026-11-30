@@ -67,9 +67,9 @@ class RenderDeviceDescClass
 
 public:
 
-	RenderDeviceDescClass(void) : DeviceName(NULL), DeviceVendor(NULL), DevicePlatform(NULL), 
-											DriverName(NULL), DriverVendor(NULL), DriverVersion(NULL),
-											HardwareName(NULL), HardwareVendor(NULL), HardwareChipset(NULL)
+	RenderDeviceDescClass(void) : DeviceName((const char *)NULL), DeviceVendor((const char *)NULL), DevicePlatform((const char *)NULL), 
+											DriverName((const char *)NULL), DriverVendor((const char *)NULL), DriverVersion((const char *)NULL),
+											HardwareName((const char *)NULL), HardwareVendor((const char *)NULL), HardwareChipset((const char *)NULL)
 	{
 	}
 
