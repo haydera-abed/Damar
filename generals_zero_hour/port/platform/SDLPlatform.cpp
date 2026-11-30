@@ -1,6 +1,8 @@
 #include "SDLPlatform.h"
 #include <SDL.h>
 
+namespace SDLInput { void queueEvent(const SDL_Event& e); }
+
 namespace {
 SDL_Window* s_window = nullptr;
 bool s_headless = false;
@@ -60,8 +62,12 @@ bool pumpEvents(void (*setActive)(bool))
 		case SDL_APP_DIDENTERFOREGROUND:
 			if (setActive) setActive(true);
 			break;
+		case SDL_KEYDOWN: case SDL_KEYUP:
+		case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: case SDL_MOUSEWHEEL:
+			SDLInput::queueEvent(e);
+			break;
 		default:
-			break;   // keyboard/mouse/touch go to the input devices (next step)
+			break;
 		}
 	}
 	return keepRunning;

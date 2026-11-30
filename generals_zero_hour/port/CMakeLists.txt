@@ -75,12 +75,18 @@ if(GZH_BUILD_DEVICE)
   gzh_library(WW3D2 ${WW_COMMON})
   gzh_library(WWAUDIO ${WW_COMMON})
   gzh_library(WWSHADE ${WW_COMMON} ${WWV}/WW3D2)
-  gzh_library(GAMEENGINEDEVICE ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngineDevice/Include)
+  # Windows-only device parts replaced by port/platform: Win32 engine/CD/OS dialogs,
+  # Win32 + DirectInput mouse and keyboard, the W3D cursor (built on Win32Mouse),
+  # Miles audio and Bink video (SDKs not released), the ActiveX web browser.
+  list(FILTER GAMEENGINEDEVICE_SOURCES EXCLUDE REGEX "/Win32Device/Common/(Win32GameEngine|Win32CDManager|Win32OSDisplay)\\.cpp$|/Win32Device/GameClient/|/W3DDevice/GameClient/(W3DMouse|W3DWebBrowser)\\.cpp$|/MilesAudioDevice/|/VideoDevice/Bink/")
+  gzh_library(GAMEENGINEDEVICE ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngine/Include/Precompiled ${GZH_CODE}/GameEngineDevice/Include ${CMAKE_CURRENT_SOURCE_DIR}/platform)
 endif()
 
 # ---- SDL2 platform layer and the game executable ------------------------------------
 find_package(SDL2 REQUIRED)
-add_library(GZH_PLATFORM STATIC platform/SDLPlatform.cpp platform/sdl_os.cpp platform/sdl_main.cpp)
+add_library(GZH_PLATFORM STATIC platform/SDLPlatform.cpp platform/sdl_os.cpp platform/sdl_main.cpp
+  platform/SDLInput.cpp platform/SDLGameEngine.cpp)
 target_include_directories(GZH_PLATFORM BEFORE PRIVATE ${GZH_COMPAT} ${GZH_CODE}/GameEngine/Include
-  ${GZH_CODE}/GameEngine/Include/Precompiled ${WW_COMMON} ${CMAKE_CURRENT_SOURCE_DIR}/platform)
+  ${GZH_CODE}/GameEngine/Include/Precompiled ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngineDevice/Include
+  ${CMAKE_CURRENT_SOURCE_DIR}/platform)
 target_link_libraries(GZH_PLATFORM PUBLIC SDL2::SDL2)

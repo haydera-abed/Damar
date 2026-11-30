@@ -48,16 +48,32 @@
 #include "W3DDevice/GameClient/W3DGameWindowManager.h"
 #include "W3DDevice/GameClient/W3DGameFont.h"
 #include "W3DDevice/GameClient/W3DDisplayStringManager.h"
+#ifdef _WIN32 // GZH_PORT
 #include "VideoDevice/Bink/BinkVideoPlayer.h"
+#else
+#include "GameClient/VideoPlayer.h"
+#endif
+#ifdef _WIN32 // GZH_PORT
 #include "Win32Device/GameClient/Win32DIKeyboard.h"
+#endif
+#ifdef _WIN32 // GZH_PORT
 #include "Win32Device/GameClient/Win32DIMouse.h"
+#endif
+#ifdef _WIN32
 #include "Win32Device/GameClient/Win32Mouse.h"
+#else
+#include "SDLInput.h"
+#endif
+#ifdef _WIN32 // GZH_PORT
 #include "W3DDevice/GameClient/W3DMouse.h"
+#endif
 #include "W3DDevice/GameClient/W3DSnow.h"
 
 class ThingTemplate;
 
+#ifdef _WIN32
 extern Win32Mouse *TheWin32Mouse;
+#endif
 
 ///////////////////////////////////////////////////////////////////////////////
 // PROTOTYPES /////////////////////////////////////////////////////////////////
@@ -112,7 +128,13 @@ protected:
   /// Manager for display strings
 	virtual DisplayStringManager *createDisplayStringManager( void ) { return NEW W3DDisplayStringManager; }
 
+#ifdef _WIN32
 	virtual VideoPlayerInterface *createVideoPlayer( void ) { return NEW BinkVideoPlayer; }
+#else
+	// GZH_PORT: the Bink SDK is not part of the release; the base player plays nothing
+	// (movies are skipped) until an FFmpeg-based player is written.
+	virtual VideoPlayerInterface *createVideoPlayer( void ) { return NEW VideoPlayer; }
+#endif
 	/// factory for creating the TerrainVisual
 	virtual TerrainVisual *createTerrainVisual( void ) { return NEW W3DTerrainVisual; }
 
@@ -123,6 +145,7 @@ protected:
 
 };  // end class W3DGameClient
 
+#ifdef _WIN32
 inline Keyboard *W3DGameClient::createKeyboard( void ) { return NEW DirectInputKeyboard; }
 inline Mouse *W3DGameClient::createMouse( void )
 {
@@ -131,5 +154,10 @@ inline Mouse *W3DGameClient::createMouse( void )
 	TheWin32Mouse = mouse;   ///< global cheat for the WndProc()
 	return mouse;
 }
+#else
+// GZH_PORT: SDL input devices (port/platform/SDLInput.h)
+inline Keyboard *W3DGameClient::createKeyboard( void ) { return NEW SDLKeyboard; }
+inline Mouse *W3DGameClient::createMouse( void ) { return NEW SDLMouse; }
+#endif
 
 #endif  // end __W3DGAMEINTERFACE_H_
