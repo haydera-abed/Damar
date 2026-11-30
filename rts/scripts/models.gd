@@ -886,7 +886,7 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dictionary:
 	var w := size.x * Data.CELL
 	var dd := size.y * Data.CELL
-	var gun := kind in ["turret", "aa", "gatling"]
+	var gun := kind in ["turret", "aa", "gatling", "tesla", "fire_base"]
 	if gun:
 		return _defense_building(kind, w, dd, tc)
 	var g := ModelLib.instance(kind, tc, Vector2(w, dd) * 0.99)
@@ -981,6 +981,30 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 			cy(dish, 0.03, 0.4, Vector3(0, 0.05, 0.25), steel, Vector3(PI / 2, 0, 0))
 			d.spinner = dish
 			d.muzzle = Vector3(0, 1.4, 1.3)
+		"tesla":
+			# برج تسلا: عمود عازل بحلقات نحاسية وكرة توهج زرقاء في القمة
+			var copper := mat(Color(0.72, 0.45, 0.25), 0.4, 0.8)
+			cy(tur, 0.32, 2.2, Vector3(0, 1.2, 0), steel, Vector3.ZERO, 0.42, 12)
+			for k in 5:
+				cy(tur, 0.55 - k * 0.06, 0.12, Vector3(0, 0.6 + k * 0.42, 0), copper, Vector3.ZERO, -1.0, 16)
+			var orb := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.42
+			sm.height = 0.84
+			orb.mesh = sm
+			orb.material_override = mat(Color(0.45, 0.7, 1.0), 0.2, 0.0, 3.0)
+			orb.position = Vector3(0, 2.55, 0)
+			tur.add_child(orb)
+			d.glow = orb
+			d.muzzle = Vector3(0, 2.55, 0)
+		"fire_base":
+			# قاعدة نيران: مدفع هاوتزر طويل على منصة مدرعة
+			bx(tur, Vector3(1.8, 0.7, 1.9), Vector3(0, 0.6, -0.2), armor)
+			bx(tur, Vector3(1.6, 0.9, 0.2), Vector3(0, 1.0, 0.75), armor_d, Vector3(-0.2, 0, 0))
+			cy(tur, 0.17, 3.6, Vector3(0, 1.35, 2.2), steel, Vector3(PI / 2 - 0.3, 0, 0), 0.14, 12)
+			bx(tur, Vector3(0.38, 0.34, 0.5), Vector3(0, 1.88, 3.9), steel, Vector3(-0.3, 0, 0))
+			bx(tur, Vector3(0.05, 0.25, 1.2), Vector3(0.92, 0.6, -0.2), team)
+			d.muzzle = Vector3(0, 2.0, 4.0)
 		"gatling":
 			# رشاش دوّار بستة سبطانات، درع أمامي، وصندوق ذخيرة
 			bx(tur, Vector3(1.1, 0.8, 1.3), Vector3(0, 0.6, -0.1), armor)

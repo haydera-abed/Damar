@@ -708,6 +708,28 @@ func make_dust() -> CPUParticles3D:
 	return c
 
 
+## بخار أبيض خفيف يتصاعد من مداخن محطات الطاقة والمفاعلات
+func make_steam(size: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.mesh = _quad
+	p.material_override = _smoke_mat
+	p.color_ramp = _grad([[0.0, Color(0.95, 0.95, 0.95, 0.0)], [0.15, Color(0.92, 0.92, 0.9, 0.42)],
+		[1.0, Color(0.85, 0.85, 0.85, 0.0)]])
+	p.amount = 8
+	p.lifetime = 4.5
+	p.direction = Vector3(0.1, 1, 0)
+	p.spread = 10.0
+	p.initial_velocity_min = 1.0 * size
+	p.initial_velocity_max = 1.8 * size
+	p.gravity = Vector3(0.5, 0.25, 0)
+	p.scale_amount_min = 1.0 * size
+	p.scale_amount_max = 1.7 * size
+	p.angle_max = 360.0
+	p.local_coords = false
+	_fbize(p)
+	return p
+
+
 ## نار ودخان دائمان (مبنى متضرر، حطام)
 ## عمود دخان أسود يتصاعد من مبنى متضرر
 func make_smoke_column(size: float) -> Node3D:

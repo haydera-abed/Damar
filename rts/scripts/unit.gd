@@ -450,7 +450,21 @@ func stun(t: float) -> void:
 	stun_t = maxf(stun_t, t)
 
 
+var heal_t := 0.0
+
+
 func tick(delta: float) -> void:
+	if data.has("heal_inf"):
+		heal_t -= delta
+		if heal_t <= 0.0:
+			heal_t = 1.0
+			# عربة الإسعاف: تعالج المشاة الحلفاء القريبين
+			for u in main.units:
+				if u.alive and u.is_infantry() and main.allied(u.team, team) and u.hp < u.max_hp \
+						and u.position.distance_to(position) < 9.0:
+					u.hp = minf(u.max_hp, u.hp + data.heal_inf)
+					if randf() < 0.3:
+						main.fx.heal_fx(u.position, true)
 	if jet:
 		_jet_tick(delta)
 		_place_jet(delta)
@@ -618,6 +632,12 @@ func _aim(delta: float, p: Vector3, rotate_body: bool) -> bool:
 
 func _fire() -> void:
 	cooldown = weapon.cooldown * randf_range(0.92, 1.08)
+	if data.get("kamikaze", false):
+		# الشاحنة المفخخة: تنفجر عند الهدف
+		main.fx.explosion(position + Vector3(0, 0.8, 0), 3.0)
+		main.splash_damage(position, 7.0, 950.0, team, self, 0.5)
+		take_damage(max_hp * 10.0, null)
+		return
 	reveal_until = main.time + 2.0    # إطلاق النار يكشف الوحدة الخفية
 	if data.get("c4", false) and target.is_building():
 		if not target.has_meta("c4"):
@@ -646,6 +666,22 @@ func _fire() -> void:
 	if air:
 		# المروحية تطلق من الجناحين بالتناوب
 		model.muzzle = Vector3(-(model.muzzle as Vector3).x, (model.muzzle as Vector3).y, (model.muzzle as Vector3).z)
+
+
+var _plated := false
+
+
+## ألواح دروع مركّبة على جانبي المركبة بعد ترقية الدروع
+func armor_visual() -> void:
+	if _plated or not is_vehicle or air:
+		return
+	_plated = true
+	var m := Models.tmat("metal_plate", Color(0.32, 0.33, 0.3), 1.0, 0.4)
+	var r := radius * 0.95
+	for sx in [-1.0, 1.0]:
+		for k in 3:
+			var pl := Models.bx(body, Vector3(0.08, 0.42, r * 0.55), Vector3(sx * r * 0.78, 0.62, (k - 1) * r * 0.58), m)
+			pl.rotation.z = sx * 0.12
 
 
 func _c4_blast(b) -> void:

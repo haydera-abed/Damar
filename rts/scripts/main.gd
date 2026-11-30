@@ -1762,6 +1762,11 @@ func on_entity_died(e: Entity, attacker) -> void:
 						lu.queue_free()
 				t.tunnel_pool.clear()
 		fx.building_destroyed(e)
+		if e.data.get("meltdown", false):
+			# انهيار المفاعل: انفجار هائل وإشعاع يؤذي كل من حوله
+			fx.explosion(e.position + Vector3(0, 2, 0), 3.5)
+			splash_damage(e.position, 14.0, 900.0, -1, null, 0.6)
+			fx.zones.append({"kind": "radiation", "team": -1, "t": 0.0, "dur": 15.0, "pos": e.position, "r": 10.0, "dps": 40.0, "tick": 1.0})
 		_remove_building(e)
 		t.buildings_lost += 1
 		if e.team == 0:
@@ -2032,6 +2037,15 @@ func queue_upgrade(team: int, k: String, src = null) -> bool:
 func on_upgrade_done(team: int, k: String) -> void:
 	var t := teams[team]
 	t.upgrades[k] = true
+	# ترقيات ظاهرة: أكياس رمل حول المباني، ودروع إضافية على جوانب المركبات
+	if k == "fortify":
+		for b in buildings:
+			if b.team == team and b.complete and b.alive:
+				b.fortify_visual()
+	if k == "composite":
+		for u in units:
+			if u.team == team and u.alive and u.is_vehicle and not u.air:
+				u.armor_visual()
 	# تطبيق زيادة الصحة على ما هو موجود الآن
 	for list: Array in [units, buildings]:
 		for e in list:
@@ -2069,6 +2083,7 @@ func cancel_unit(team: int, kind: String, src) -> bool:
 
 
 func on_unit_produced(b: Building, kind: String) -> void:
+	b.open_door()
 	var u := spawn_unit(b.team, kind, b)
 	if u.jet:
 		# الطائرة النفاثة تقف على مدرج المطار حتى تُرسل
@@ -2096,6 +2111,8 @@ func spawn_unit(team: int, kind: String, src: Building) -> Unit:
 	u.heading = 0.0
 	units.append(u)
 	teams[team].units_built += 1
+	if teams[team].has_up("composite"):
+		u.armor_visual()
 	return u
 
 
@@ -2172,6 +2189,8 @@ func spawn_at(team: int, kind: String, p: Vector3) -> Unit:
 	u.position.y = ground_y(p.x, p.z)
 	units.append(u)
 	teams[team].units_built += 1
+	if teams[team].has_up("composite"):
+		u.armor_visual()
 	return u
 
 

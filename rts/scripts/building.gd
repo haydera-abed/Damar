@@ -70,6 +70,30 @@ func stealthed() -> bool:
 
 
 var mine_t := 0.0
+var special_t := 0.0
+var drop_t := 40.0
+
+
+## قدرات المباني الخاصة: إنزال إمداد جوي دوري، وإصلاح الطائرات القريبة
+func _tick_special(delta: float, low: bool) -> void:
+	if data.has("drop"):
+		drop_t -= delta * (0.5 if low else 1.0)
+		if drop_t <= 0.0:
+			drop_t = 75.0
+			var p := dock_point() + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+			main.fx.supply_drop(p)
+			main.teams[team].money += data.drop * main.teams[team].income_mult
+			if team == 0:
+				main.hud.msg("وصل إنزال إمداد جوي: +$%d" % int(data.drop), Color(0.6, 1.0, 0.6))
+	special_t -= delta
+	if special_t > 0.0:
+		return
+	special_t = 1.0
+	if data.has("heal_air"):
+		for u in main.units:
+			if u.alive and u.air and main.allied(u.team, team) and u.hp < u.max_hp \
+					and Vector2(u.position.x - position.x, u.position.z - position.z).length() < 30.0:
+				u.hp = minf(u.max_hp, u.hp + data.heal_air)
 
 
 ## حقل الألغام: ينفجر عند مرور عدو أرضي فوقه
@@ -243,7 +267,86 @@ func _complete() -> void:
 	if scaffold:
 		scaffold.queue_free()
 		scaffold = null
+	_add_life()
 	main.on_building_complete(self)
+
+
+# ------------------------------------------------------------------ حركة المباني
+
+const DOORS := {"barracks": 1.7, "factory": 3.2, "airfield": 3.4, "hq": 2.4}
+var door: Node3D
+var door_open := 0.0       # 0 مغلق … 1 مفتوح
+var door_hold := 0.0
+var recoil := 0.0
+var turret_base := Vector3.ZERO
+
+
+## باب إنتاج يُفتح عند خروج وحدة، بخار المداخن، وأكياس رمل عند ترقية التحصين
+func _add_life() -> void:
+	if turret:
+		turret_base = turret.position
+	if DOORS.has(kind) and door == null:
+		var w: float = DOORS[kind]
+		var h := minf(3.2, data.height * 0.62) if kind != "barracks" else 2.0
+		var dz := signf(dock_point().z - position.z)
+		var face := dz * (size.y * Data.CELL * 0.5 + 0.06)
+		var frame := Node3D.new()
+		frame.position = Vector3(0, 0, face)
+		add_child(frame)
+		var dark := Models.mat(Color(0.12, 0.12, 0.12), 0.8)
+		Models.bx(frame, Vector3(w + 0.5, 0.3, 0.2), Vector3(0, h + 0.15, 0), Models.mat(Color(0.3, 0.3, 0.28), 0.7, 0.4))
+		for sx in [-1.0, 1.0]:
+			Models.bx(frame, Vector3(0.25, h, 0.2), Vector3(sx * (w * 0.5 + 0.12), h * 0.5, 0), Models.mat(Color(0.3, 0.3, 0.28), 0.7, 0.4))
+		Models.bx(frame, Vector3(w, h, 0.05), Vector3(0, h * 0.5, -dz * 0.05), dark)
+		door = Node3D.new()
+		frame.add_child(door)
+		var panel := Models.tmat("corrugated_iron", Color(0.55, 0.57, 0.5), 1.0, 0.4)
+		Models.bx(door, Vector3(w, h, 0.08), Vector3(0, h * 0.5, dz * 0.02), panel)
+		Models.bx(door, Vector3(w, 0.12, 0.1), Vector3(0, 0.3, dz * 0.04), Models.mat(Data.TEAM_COLORS[team], 0.6, 0.1, 0.2))
+		door.set_meta("h", h)
+	if kind in ["power", "reactor", "refinery"]:
+		var steam: CPUParticles3D = main.fx.make_steam(1.0 if kind != "reactor" else 1.8)
+		steam.position = Vector3(size.x * Data.CELL * 0.18, data.height + 0.6, -size.y * Data.CELL * 0.15)
+		add_child(steam)
+	if main.teams[team].has_up("fortify"):
+		fortify_visual()
+
+
+var _fortified := false
+
+
+func fortify_visual() -> void:
+	if _fortified or kind in ["wall", "minefield"]:
+		return
+	_fortified = true
+	var hw := size.x * Data.CELL * 0.5 + 0.5
+	var hd := size.y * Data.CELL * 0.5 + 0.5
+	var fz := signf(dock_point().z - position.z)
+	var n := Node3D.new()
+	add_child(n)
+	# أكياس رمل حول المبنى مع فتحة عند الباب
+	Models.sandbags(n, Vector3(-hw, 0, -hd * fz), Vector3(hw, 0, -hd * fz))
+	Models.sandbags(n, Vector3(-hw, 0, -hd), Vector3(-hw, 0, hd))
+	Models.sandbags(n, Vector3(hw, 0, -hd), Vector3(hw, 0, hd))
+	Models.sandbags(n, Vector3(-hw, 0, hd * fz), Vector3(-hw * 0.35, 0, hd * fz))
+	Models.sandbags(n, Vector3(hw * 0.35, 0, hd * fz), Vector3(hw, 0, hd * fz))
+
+
+func open_door() -> void:
+	door_hold = 2.2
+
+
+func _animate_life(delta: float) -> void:
+	if door:
+		door_hold -= delta
+		var want := 1.0 if door_hold > 0.0 else 0.0
+		door_open = move_toward(door_open, want, delta * 1.6)
+		var h: float = door.get_meta("h")
+		door.position.y = door_open * h * 0.92
+		door.scale.y = 1.0 - door_open * 0.85
+	if turret and recoil > 0.0:
+		recoil = move_toward(recoil, 0.0, delta * 3.0)
+		turret.position = turret_base - turret.basis.z * recoil * 0.35
 
 
 # ------------------------------------------------------------------ الإنتاج
@@ -255,6 +358,7 @@ func can_produce(k: String) -> bool:
 func tick(delta: float) -> void:
 	if not complete:
 		return
+	_animate_life(delta)
 	var t: Team = main.teams[team]
 	var low := t.low_power()
 	if model.spinner:
@@ -275,6 +379,8 @@ func tick(delta: float) -> void:
 		_tick_silo(delta, low)
 	if data.get("mine", false) and complete:
 		_tick_mine(delta)
+	if data.has("drop") or data.has("heal_air"):
+		_tick_special(delta, low)
 	if not occupants.is_empty():
 		_occupants_fire(delta)
 	if data.has("income") and complete:
@@ -303,7 +409,11 @@ func tick(delta: float) -> void:
 		cooldown = weapon.cooldown
 		var muzzle: Vector3 = turret.global_transform * (model.muzzle as Vector3)
 		var dmg: float = weapon.damage * weapon.mult[target.armor] * damage_mult()
-		if kind == "aa":
+		if kind in ["turret", "fire_base"]:
+			recoil = 1.0
+		if weapon.has("splash"):
+			main.fx.heavy_shot(muzzle, target.aim_point(), weapon, target, dmg, self)
+		elif kind == "aa":
 			# رشقة صاروخين من القاذفين الأيمن والأيسر
 			var side: Vector3 = turret.global_transform.basis.x.normalized() * 0.7
 			main.fx.shot(muzzle + side, target.aim_point(), weapon.fx, target, dmg * 0.5, self)
