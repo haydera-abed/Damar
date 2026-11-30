@@ -117,6 +117,8 @@ Color GameSpyColor[GSCOLOR_MAX] =
 	GameMakeColor(255,255,  0,255),	// GSCOLOR_MOTD_HEADING,
 };
 
+#if !defined(GZH_PORT) || defined(GZH_ENABLE_GAMESPY) // GZH_PORT: chat below needs the GameSpy SDK; the colour table above is plain INI data
+
 Bool GameSpyInfo::sendChat( UnicodeString message, Bool isAction, GameWindow *playerListbox )
 {
 	static UnicodeString s_prevMsg = UnicodeString::TheEmptyString;  //stop spam before it happens
@@ -346,3 +348,5 @@ void GameSpyInfo::unregisterTextWindow( GameWindow *win )
 	m_textWindows.erase(win);
 }
 
+
+#endif // GZH_PORT

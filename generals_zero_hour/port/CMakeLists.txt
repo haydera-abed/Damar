@@ -42,20 +42,22 @@ gzh_library(WWLIB ${WW_COMMON})
 gzh_library(WWMATH ${WW_COMMON})
 gzh_library(WWSAVELOAD ${WW_COMMON})
 gzh_library(WWUTIL ${WW_COMMON})
+# FTP patch downloader used by the in-game download manager.
+gzh_library(WWDOWNLOAD ${WW_COMMON} ${GZH_CODE}/GameEngine/Include)
 # LZH-Light (used only by the NOXLZH method) was not released: stand-in reports failure.
 list(FILTER COMPRESSION_SOURCES EXCLUDE REGEX "/LZHCompress/NoxCompress\\.cpp$")
 list(APPEND COMPRESSION_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/nox_lzh_unavailable.cpp")
 gzh_library(COMPRESSION ${GZH_CODE}/Libraries/Source/Compression ${GZH_CODE}/Libraries/Include ${WWV}/WWLib)
-# Online services: GameSpy shut down and its SDK was not released. The game-side
-# GameSpy implementation is left out; compat/gamespy supplies the few plain types
-# its headers mention, and gamespy_offline.cpp stands in for the game-side entry
-# points that the rest of the engine calls (everything reports "offline").
+# Online services: GameSpy shut down and its SDK was not released. Game-side files
+# that call into the SDK are left out; the rest of the online UI (screens that only
+# use the game's own types) still builds. compat/gamespy supplies the few plain
+# types those headers mention, and gamespy_offline.cpp stands in for the left-out
+# entry points (everything reports "offline").
 option(GZH_ENABLE_GAMESPY "Build the GameSpy online code (needs the GameSpy SDK)" OFF)
 if(NOT GZH_ENABLE_GAMESPY)
-  list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/GameNetwork/GameSpy/|/GameNetwork/GameSpy[A-Za-z]*\\.cpp$|/Menus/WOL[A-Za-z]*\\.cpp$|/Menus/PopupLadderSelect\\.cpp$|/Menus/PopupPlayerInfo\\.cpp$|/INI/INIWebpageURL\\.cpp$")
+  list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/GameNetwork/GameSpy/(MainMenuUtils)\\.cpp$|/GameNetwork/GameSpy/Thread/(BuddyThread|GameResultsThread|PeerThread|PersistentStorageThread|PingThread)\\.cpp$|/GameNetwork/GameSpy(Chat|GP|GameInfo)\\.cpp$|/Menus/WOL(BuddyOverlay|LadderScreen|LobbyMenu|LoginMenu|QuickMatchMenu|WelcomeMenu)\\.cpp$|/INI/INIWebpageURL\\.cpp$")
   list(APPEND GAMEENGINE_EXTRA_INCLUDES "${GZH_COMPAT}/gamespy")
-  list(APPEND GAMEENGINE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/gamespy/gamespy_offline.cpp"
-                                 "${GZH_CODE}/GameEngine/Source/GameNetwork/GameSpy/Thread/ThreadUtils.cpp")
+  list(APPEND GAMEENGINE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/gamespy/gamespy_offline.cpp")
 endif()
 # Crash stack dumps: portable implementation instead of the Windows debug-help one.
 list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/Common/System/StackDump\\.cpp$")

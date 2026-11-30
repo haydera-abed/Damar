@@ -73,6 +73,7 @@ GameSpyGameSlot::GameSpyGameSlot()
 	m_pingStr.clear();
 }
 
+#ifdef _WIN32 // GZH_PORT
 // Helper Functions ----------------------------------------
 /*
 ** Function definitions for the MIB-II entry points.
@@ -443,6 +444,15 @@ Bool GetLocalChatConnectionAddress(AsciiString serverName, UnsignedShort serverP
 	FreeLibrary(mib_ii_dll);
 	return(found);
 }
+#else
+// GZH_PORT: the Windows SNMP service used above is not available; there is no
+// chat server to reach anyway, so report that no address could be found.
+Bool GetLocalChatConnectionAddress(AsciiString serverName, UnsignedShort serverPort, UnsignedInt& localIP)
+{
+	localIP = 0;
+	return FALSE;
+}
+#endif
 
 // GameSpyGameSlot ----------------------------------------
 

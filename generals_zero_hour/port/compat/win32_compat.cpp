@@ -263,6 +263,8 @@ BOOL SHGetSpecialFolderPath(HWND, char* path, int, BOOL create) {
   if (create) mkdir(path, 0755);
   return TRUE;
 }
+// Reading the PE header of a Windows executable: not applicable; report "no header".
+bool Get_Image_File_Header(const char*, IMAGE_FILE_HEADER* h) { if (h) memset(h, 0, sizeof(*h)); return false; }
 UINT GetDoubleClickTime() { return 500; }
 DWORD FormatMessage(DWORD, const void*, DWORD id, DWORD, char* buf, DWORD size, va_list*) { snprintf(buf, size, "error %u", (unsigned)id); return (DWORD)strlen(buf); }
 
@@ -278,6 +280,16 @@ uintptr_t _beginthreadex(void*, unsigned stack, unsigned (*fn)(void*), void* arg
   pthread_t t; pthread_attr_t a; pthread_attr_init(&a); if (stack) pthread_attr_setstacksize(&a, stack);
   int r = pthread_create(&t, &a, thread_tramp, new ThreadStart{0, fn, arg}); pthread_attr_destroy(&a);
   if (r) return 0; if (id) *id = (unsigned)(uintptr_t)t; pthread_detach(t); return (uintptr_t)t;
+}
+namespace { struct CreateThreadStart { LPTHREAD_START_ROUTINE fn; void* arg; }; }
+static void* create_thread_tramp(void* p) { CreateThreadStart s = *(CreateThreadStart*)p; delete (CreateThreadStart*)p; s.fn(s.arg); return 0; }
+HANDLE CreateThread(void*, size_t stack, LPTHREAD_START_ROUTINE fn, void* arg, DWORD, DWORD* id) {
+  pthread_t t; pthread_attr_t a; pthread_attr_init(&a); if (stack) pthread_attr_setstacksize(&a, stack);
+  int r = pthread_create(&t, &a, create_thread_tramp, new CreateThreadStart{fn, arg}); pthread_attr_destroy(&a);
+  if (r) return 0;
+  pthread_detach(t);
+  if (id) *id = (DWORD)(uintptr_t)t;
+  static char token; return &token;   // non-NULL "success" handle; CloseHandle ignores it
 }
 // Kernel sync objects. Named mutexes are used only to detect a second running
 // instance; one process per device on Android makes that moot, so names are ignored.

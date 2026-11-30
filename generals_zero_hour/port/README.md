@@ -32,21 +32,22 @@ ninja -C build -k 0      # -k 0: تابع رغم الأخطاء لرؤية ال�
 - `hash_map` ← `std::unordered_map`، مع تجزئة `AsciiString` حسب المحتوى كما كان في STLport.
 - 63 enum معرّف مسبقاً، وأخطاء القوالب (`typename`، أعضاء الصنف الأب).
 
-## الحالة الحالية (عدد الملفات التي تُترجم)
+## الحالة الحالية
 
-| المكتبة | نجح | فشل | ملاحظة |
-|---|---|---|---|
-| GZH_COMPAT | 2 | 0 | ✅ بدائل Win32 الفعلية + نصوص 16-bit (`wide16`) |
-| WWSaveLoad | 12 | 0 | ✅ مكتملة |
-| WWMath | 34 | 1 | |
-| WWLib | 66 | 14 | معظم الباقي DirectDraw/COM/Windows فقط |
-| Compression | 9 | 2 | تحتاج zlib و LZH-Light (غير موجودتين في المستودع) |
-| GameEngine (منطق اللعبة) | 526 | 27 | 95%؛ 13 من الباقي تشير إلى GameSpy |
-| WW3D2 (الرسوميات) | — | — | يعتمد على DirectX 8 |
-| GameEngineDevice | — | — | DirectX / Win32 / Miles |
-| WWAudio | 0 | 19 | Miles Sound System |
+كل المكتبات الأساسية تُترجم بالكامل بمترجم GCC على Linux:
 
-المجموع: 738 ملفاً يُترجم.
+| المكتبة | الملفات |
+|---|---|
+| GameEngine (منطق اللعبة + واجهة اللعب عبر الإنترنت دون اتصال) | ✅ 566 |
+| WWLib | ✅ 72 (مستبعد منها أجزاء DirectDraw/COM/Windows) |
+| WWMath / WWDebug / WWUtil / WWSaveLoad | ✅ كاملة |
+| WWDownload (تنزيل التحديثات عبر FTP) | ✅ 4 |
+| Compression | ✅ 11 (zlib من النظام؛ LZH-Light غير متوفرة) |
+| GZH_COMPAT | ✅ بدائل Win32 و wide16 و GameSpy-offline و IME و stack dump |
+
+**اختبار الربط:** عند ربط كل هذه المكتبات معاً تبقى 131 دالة ناقصة، كلها من أجزاء لم تُبنَ بعد:
+طبقة الرسوميات/الجهاز (`WW3D2` و `GameEngineDevice`: مفاتيح الخرائط `TheKey_*`، ذاكرة WW3D،
+`MapObject`، الظلال، السماء...) ونقطة بداية البرنامج (`WinMain.cpp`: `CreateGameEngine`، النافذة).
 
 ## النصوص العريضة (WideChar)
 
@@ -57,9 +58,7 @@ ninja -C build -k 0      # -k 0: تابع رغم الأخطاء لرؤية ال�
 
 ## الخطوات التالية
 
-1. إكمال المكتبات الأساسية و GameEngine: الأخطاء الباقية معظمها استدعاءات Windows حقيقية
-   (Winsock، البحث عن الملفات، معلومات النظام) وملفات أساسية ما زالت تشير إلى GameSpy.
-2. فصل GameSpy عن الملفات الأساسية (GameEngine.cpp، Recorder.cpp، القوائم) ببدائل فارغة.
+1. ~~إكمال المكتبات الأساسية~~ ✅ و ~~فصل GameSpy~~ ✅
 3. طبقة منصة بـ SDL: النوافذ، الإدخال، الملفات، الوقت.
 4. استبدال DirectX 8 بـ OpenGL ES في `WW3D2`.
 5. الصوت: Miles ← OpenAL/miniaudio، والفيديو: Bink ← FFmpeg.

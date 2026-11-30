@@ -388,6 +388,16 @@ set(COMPRESSION_INCLUDES
 #   ZLib/trees.c
 #   ZLib/uncompr.c
 #   ZLib/zutil.c
+set(WWDOWNLOAD_DIR "${GZH_CODE}/Libraries/Source/WWVegas/WWDownload")
+set(WWDOWNLOAD_SOURCES
+  "${GZH_CODE}/Libraries/Source/WWVegas/WWDownload/Download.cpp"
+  "${GZH_CODE}/Libraries/Source/WWVegas/WWDownload/FTP.CPP"
+  "${GZH_CODE}/Libraries/Source/WWVegas/WWDownload/registry.cpp"
+  "${GZH_CODE}/Libraries/Source/WWVegas/WWDownload/urlBuilder.cpp"
+)
+set(WWDOWNLOAD_INCLUDES
+  "${GZH_CODE}/Libraries/Source/WWVegas"
+)
 set(GAMEENGINE_DIR "${GZH_CODE}/GameEngine")
 set(GAMEENGINE_SOURCES
   "${GZH_CODE}/GameEngine/Source/Common/Audio/AudioEventRTS.cpp"

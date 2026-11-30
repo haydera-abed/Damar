@@ -302,12 +302,13 @@ inline void DeleteCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_destroy(
 inline void EnterCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_lock(&cs->m); }
 inline void LeaveCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_unlock(&cs->m); }
 inline BOOL TryEnterCriticalSection(CRITICAL_SECTION* cs) { return pthread_mutex_trylock(&cs->m) == 0; }
-#define lstrcpyn(d, s, n) (strncpy((d), (s), (n) - 1), (d)[(n) - 1] = 0, (d))
-#define lstrcpy strcpy
-#define lstrcat strcat
-#define lstrlen(s) ((int)strlen(s))
-#define lstrcmpi strcasecmp
-#define lstrcmp strcmp
+// Functions, not macros, so '::lstrlen(...)' works.
+inline char* lstrcpyn(char* d, const char* s, int n) { if (n <= 0) return d; strncpy(d, s, n - 1); d[n - 1] = 0; return d; }
+inline char* lstrcpy(char* d, const char* s) { return strcpy(d, s); }
+inline char* lstrcat(char* d, const char* s) { return strcat(d, s); }
+inline int lstrlen(const char* s) { return s ? (int)strlen(s) : 0; }
+inline int lstrcmpi(const char* a, const char* b) { return strcasecmp(a, b); }
+inline int lstrcmp(const char* a, const char* b) { return strcmp(a, b); }
 #endif
 
 #ifndef _WIN32
@@ -706,4 +707,25 @@ template <class C> inline LONG RegQueryValueExW(HKEY, const C*, DWORD*, DWORD*, 
 template <class C> inline LONG RegSetValueExW(HKEY, const C*, DWORD, DWORD, const BYTE*, DWORD) { return ERROR_FILE_NOT_FOUND; }
 inline LONG RegQueryInfoKey(HKEY, char*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, DWORD*, FILETIME*) { return ERROR_FILE_NOT_FOUND; }
 #define ERROR_NO_MORE_ITEMS 259
+#endif
+
+#ifndef _WIN32
+// ---- batch 11 --------------------------------------------------------------------
+inline int MulDiv(int a, int b, int c) { if (c == 0) return -1; long long r = (long long)a * b; r += ((r < 0) != (c < 0)) ? -(long long)c / 2 : (long long)c / 2; return (int)(r / c); }
+#endif
+
+#ifndef _WIN32
+#define SEVERITY_SUCCESS 0
+#define SEVERITY_ERROR 1
+#define FACILITY_ITF 4
+#define MAKE_HRESULT(sev, fac, code) ((HRESULT)(((unsigned long)(sev) << 31) | ((unsigned long)(fac) << 16) | ((unsigned long)(code))))
+#endif
+
+#ifndef _WIN32
+// ---- batch 12 --------------------------------------------------------------------
+typedef DWORD (*LPTHREAD_START_ROUTINE)(void*);
+// Starts a detached thread; the returned handle only identifies it (waiting on it is
+// not supported, and nothing in the engine does).
+HANDLE CreateThread(void* sec, size_t stack, LPTHREAD_START_ROUTINE fn, void* arg, DWORD flags, DWORD* id);
+#define _chmod chmod
 #endif
