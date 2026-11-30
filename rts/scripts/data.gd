@@ -136,6 +136,22 @@ const UNITS := {
 }
 
 ## الجيوش الثلاثة (أصلية): ما ينتجه كل مبنى، قائمة البناء، القدرات، والمزايا
+## قائد كل جيش: الاسم والرتبة والشعار (صورته في assets/portraits/f<i>.jpg)
+const COMMANDERS := [
+	{"name": "اللواء ناصر الحدّاد", "quote": "«التوازن مفتاح النصر: الأرض والسماء معاً.»"},
+	{"name": "الفريق كارل شتاينر", "quote": "«الفولاذ لا يتراجع.»"},
+	{"name": "القائد سليم الجارح", "quote": "«الصحراء تبتلع الغزاة.»"},
+	{"name": "العقيد ليلى فارس", "quote": "«من يملك السماء يملك المعركة.»"},
+	{"name": "الجنرال آدم فولت", "quote": "«المستقبل لا يُهزم.»"},
+	{"name": "اللواء بوران الجبلي", "quote": "«الجبال لا تنحني.»"},
+]
+
+
+static func portrait(i: int) -> Texture2D:
+	var p := "res://assets/portraits/f%d.jpg" % i
+	return load(p) if ResourceLoader.exists(p) else null
+
+
 const FACTIONS := [
 	{"name": "جبهة الصقر", "desc": "جيش حديث متوازن: دبابات، عربات، ومروحيات هجومية.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "rocket"], "factory": ["jeep", "tank"], "airfield": ["heli", "fighter", "bomber"]},

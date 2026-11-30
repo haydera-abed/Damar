@@ -126,7 +126,7 @@ func _process(delta: float) -> void:
 
 ## صوت بشري: لا يقطع صوتاً آخر إلا التنبيهات المهمة
 func say(key: String, important := false) -> void:
-	if not Sfx.enabled or not lines.has(key):
+	if not Sfx.enabled or not lines.has(key) or (main and main.demo):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - float(last_said.get(key, -1000.0)) < GAPS.get(key, 1.2):

@@ -107,6 +107,9 @@ static var tutorial_mode := false
 var tutorial: Tutorial
 var autosave_t := 60.0
 var running := false
+var demo := false             # معركة العرض خلف القائمة
+static var trailer_played := false
+var trailer: Trailer
 var game_over := false
 var fx: Fx
 var audio: AudioDirector
@@ -147,6 +150,7 @@ var shot_base := false
 var shot_dist := 40.0
 var shot_showcase := false
 var reveal_map := false
+var shot_trailer := -1.0
 var shot_lay: Array = []
 var shot_run := false
 var shot_fx := false
@@ -180,6 +184,8 @@ func _ready() -> void:
 			shot_base = true
 		elif a == "--shot-showcase":
 			shot_showcase = true
+		elif a.begins_with("--shot-trailer="):
+			shot_trailer = float(a.split("=")[1])
 		elif a == "--reveal":
 			reveal_map = true
 		elif a == "--jet-test":
@@ -272,9 +278,9 @@ func _ready() -> void:
 		fog.update(self, 0)
 		_apply_visibility()
 	if shot_path != "":
-		if shot_menu:
-			hud.show_menu(true)
-			_take_shot.call_deferred()
+		if shot_menu or shot_trailer >= 0.0:
+			start_demo(shot_trailer >= 0.0)
+			_shot_when_trailer.call_deferred()
 			return
 		autotest = true
 		autotest_limit = 1e9
@@ -287,17 +293,13 @@ func _ready() -> void:
 	elif skip_menu:
 		start_game()
 	else:
-		hud.show_menu(true)
-		audio.play_music("menu", 1.0)
-		fog.reveal_all = true
-		fog.update(self, 0)
-		fog.reveal_all = false
+		start_demo(not trailer_played)
 
 
 func _notification(what: int) -> void:
 	# حفظ عند إغلاق اللعبة أو انتقالها للخلفية (مكالمة، تطبيق آخر)
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT]:
-		if running and not game_over and not autotest and shot_path == "":
+		if running and not game_over and not autotest and not demo and shot_path == "":
 			SaveGame.write(self)
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and running and not game_over:
 		if placing != "" or targeting != "":
@@ -1005,6 +1007,83 @@ func start_game() -> void:
 	hud.selection_changed()
 
 
+func _shot_when_trailer() -> void:
+	while trailer.t < shot_trailer and (trailer.playing or shot_trailer > 0.0) and not (shot_trailer == 0.0 and trailer.menu_mode):
+		await get_tree().process_frame
+		if not trailer.playing and trailer.menu_mode and shot_trailer > 0.0 and trailer.t < shot_trailer:
+			break
+	for i in (3 if shot_trailer >= 0.0 else 20):
+		await get_tree().process_frame
+	_take_shot()
+
+
+func replay_trailer() -> void:
+	trailer_played = false
+	restart(false)
+
+
+## معركة العرض: كل الجيوش يقودها الكمبيوتر، قواعد جاهزة وجيشان يتصادمان في الوسط،
+## تُعرض خلف القائمة الرئيسية وفي العرض الافتتاحي
+func start_demo(with_trailer: bool) -> void:
+	demo = true
+	running = true
+	difficulty = saved_difficulty
+	fog.reveal_all = true
+	ais.clear()
+	for i in teams.size():
+		ais.append(AI.new(self, i, 2))
+		teams[i].money += 3000
+	_demo_setup()
+	hud.show_menu(false)
+	hud.top_bar.visible = false
+	hud.bottom.visible = false
+	hud.powers_box.visible = false
+	trailer = Trailer.new()
+	trailer.main = self
+	add_child(trailer)
+	if with_trailer:
+		trailer_played = true
+		trailer.play()
+	else:
+		trailer.to_menu(false)
+
+
+func _demo_setup() -> void:
+	for t in teams.size():
+		var ai: AI = ais[t]
+		for k in ["power", "barracks", "refinery", "factory", "power", "turret"]:
+			if not k in Data.FACTIONS[teams[t].faction].build and k != "power":
+				continue
+			var c := ai._find_spot(k)
+			if c.x >= 0:
+				place_site(t, k, c).finish_instantly()
+	# جيشان متقابلان قرب الوسط
+	var a := grid.to_world(base_cells[0])
+	var b := grid.to_world(base_cells[1])
+	for side in 2:
+		var team := side
+		var fac: Dictionary = Data.FACTIONS[teams[team].faction]
+		var veh: Array = fac.produces.factory.filter(func(k) -> bool: return not Data.UNITS[k].get("jet", false))
+		var inf: Array = fac.produces.barracks
+		var from := a.lerp(b, 0.3 if side == 0 else 0.7)
+		var to := b if side == 0 else a
+		var dir := (to - from).normalized()
+		var right := dir.cross(Vector3.UP)
+		var list: Array = []
+		for i in 5:
+			list.append(veh[(i + 1) % veh.size()])
+		for i in 8:
+			list.append(inf[i % inf.size()])
+		for i in list.size():
+			var row := i / 4
+			var col := i % 4
+			var p := from - dir * row * 5.0 + right * (col - 1.5) * 5.0
+			var cell := grid.nearest_free(grid.to_cell(p))
+			var u := spawn_at(team, list[i], grid.to_world(cell))
+			u.heading = atan2(dir.x, dir.z)
+			u.cmd_move(to, true)
+
+
 func hostile(a: int, b: int) -> bool:
 	return a >= 0 and b >= 0 and teams[a].alliance != teams[b].alliance
 
@@ -1018,7 +1097,9 @@ func start_from_menu(map_i: int, faction: int, teams_mode: bool) -> void:
 	saved_map = map_i
 	saved_faction = faction
 	saved_teams = teams_mode
-	if map_i == map_index and faction == player_faction and (teams_mode and map_def.players == 4) == team_mode:
+	if demo:
+		restart(true)
+	elif map_i == map_index and faction == player_faction and (teams_mode and map_def.players == 4) == team_mode:
 		start_game()
 	else:
 		restart(true)
@@ -1099,7 +1180,7 @@ func _physics_process(delta: float) -> void:
 	autosave_t -= delta
 	if autosave_t <= 0.0:
 		autosave_t = 60.0
-		if not autotest and shot_path == "":
+		if not autotest and not demo and shot_path == "":
 			SaveGame.write(self)
 	_rebuild_buckets()
 	for u in units.duplicate():
@@ -1129,7 +1210,7 @@ func _physics_process(delta: float) -> void:
 		_flush_ore()
 	if placing != "":
 		_update_ghost_validity()
-	if shot_path != "":
+	if shot_path != "" and not demo:
 		if time >= shot_time and not shot_done:
 			shot_done = true
 			Engine.time_scale = 1.0
@@ -1452,7 +1533,7 @@ func _remove_building(b: Building) -> void:
 
 
 func _check_victory() -> void:
-	if game_over:
+	if game_over or demo:
 		return
 	# الفريق يُهزم إذا لم يبقَ له مبنى ولا جرافة
 	var alive := {}

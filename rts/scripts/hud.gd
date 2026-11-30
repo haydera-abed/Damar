@@ -535,77 +535,198 @@ func _row(vb: VBoxContainer, title: String) -> HBoxContainer:
 	return line
 
 
+var cmd_portrait: TextureRect
+var cmd_faction: Label
+var cmd_name: Label
+var cmd_quote: Label
+var cmd_super: Label
+var fac_thumbs: Array[Control] = []
+
+
 func _build_menu() -> void:
 	menu_map = Game.saved_map
 	menu_faction = Game.saved_faction
 	menu_teams = Game.saved_teams
 	menu_panel = _modal()
-	var p := _center_panel(1000, 560)
+	(menu_panel as ColorRect).color = Color(0, 0, 0, 0.18)
+	# تعتيم متدرج من الأسفل والأعلى ليبرز الشعار والقائمة فوق المعركة الحية
+	var grad := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.75))
+	g.set_color(1, Color(0, 0, 0, 0.1))
+	g.add_point(0.5, Color(0, 0, 0, 0.35))
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 1)
+	gt.fill_to = Vector2(0, 0)
+	grad.texture = gt
+	grad.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grad.stretch_mode = TextureRect.STRETCH_SCALE
+	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_panel.add_child(grad)
+	# الشعار
+	var logo := HBoxContainer.new()
+	logo.alignment = BoxContainer.ALIGNMENT_CENTER
+	logo.add_theme_constant_override("separation", 18)
+	logo.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	logo.offset_left = -400
+	logo.offset_right = 400
+	logo.offset_top = 0
+	logo.offset_bottom = 84
+	logo.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	var t1 := _title("دمار", 54, Color(1.0, 0.72, 0.25))
+	t1.add_theme_constant_override("outline_size", 8)
+	t1.add_theme_color_override("font_outline_color", Color(0.12, 0.03, 0.0))
+	logo.add_child(t1)
+	var t2 := _title("جبهة النار", 30, Color(1.0, 0.9, 0.7))
+	logo.add_child(t2)
+	menu_panel.add_child(logo)
+	# اللوحة الرئيسية
+	var p := PanelContainer.new()
+	p.set_anchors_preset(Control.PRESET_FULL_RECT)
+	p.offset_left = 26
+	p.offset_right = -26
+	p.offset_top = 88
+	p.offset_bottom = -10
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color(0.06, 0.06, 0.05, 0.78)
+	psb.border_color = Color(0.75, 0.58, 0.3, 0.9)
+	psb.set_border_width_all(2)
+	psb.set_corner_radius_all(6)
+	psb.set_content_margin_all(14)
+	p.add_theme_stylebox_override("panel", psb)
 	menu_panel.add_child(p)
+	var hb := HBoxContainer.new()
+	hb.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	hb.add_theme_constant_override("separation", 18)
+	p.add_child(hb)
+	# عمود القائد
+	var cv := VBoxContainer.new()
+	cv.custom_minimum_size.x = 290
+	cv.add_theme_constant_override("separation", 3)
+	hb.add_child(cv)
+	var frame := PanelContainer.new()
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0, 0, 0)
+	fsb.border_color = Color(0.85, 0.65, 0.3)
+	fsb.set_border_width_all(3)
+	fsb.shadow_color = Color(0, 0, 0, 0.6)
+	fsb.shadow_size = 8
+	frame.add_theme_stylebox_override("panel", fsb)
+	cmd_portrait = TextureRect.new()
+	cmd_portrait.custom_minimum_size = Vector2(284, 350)
+	cmd_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cmd_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	frame.add_child(cmd_portrait)
+	cv.add_child(frame)
+	cmd_faction = _title("", 26, Color(1.0, 0.8, 0.4))
+	cv.add_child(cmd_faction)
+	cmd_name = _title("", 17, Color(0.95, 0.95, 0.95))
+	cv.add_child(cmd_name)
+	cmd_quote = _title("", 15, Color(0.8, 0.78, 0.7))
+	cmd_quote.autowrap_mode = TextServer.AUTOWRAP_WORD
+	cv.add_child(cmd_quote)
+	cmd_super = _title("", 14, Color(1.0, 0.55, 0.4))
+	cv.add_child(cmd_super)
+	# عمود الخيارات
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
-	p.add_child(vb)
-	vb.add_child(_title("دمار: جبهة النار", 40, Color(1.0, 0.75, 0.3)))
-	vb.add_child(_title("استراتيجية حربية في الوقت الحقيقي — ابنِ، احصد، وقُد جيشك", 16, Color(0.85, 0.85, 0.85)))
-	var mrow := _row(vb, "الخريطة")
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 10)
+	hb.add_child(vb)
+	var frow := _row(vb, "جيشك")
+	for i in Data.FACTIONS.size():
+		var b := Button.new()
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(112, 160)
+		b.pressed.connect(_pick_faction.bind(i))
+		var tr := TextureRect.new()
+		tr.texture = Data.portrait(i)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.offset_left = 5
+		tr.offset_right = -5
+		tr.offset_top = 5
+		tr.offset_bottom = -30
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tr)
+		var nl := _title(Data.FACTIONS[i].name, 13, Color(1, 1, 1))
+		nl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		nl.offset_top = -29
+		nl.offset_bottom = -3
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(nl)
+		frow.add_child(b)
+		fac_btns.append(b)
+		fac_thumbs.append(tr)
+	fac_desc = _label(14, Color(0.88, 0.88, 0.85))
+	fac_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fac_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+	fac_desc.custom_minimum_size.y = 38
+	vb.add_child(fac_desc)
+	var mline := _row(vb, "الخريطة")
+	var mgrid := GridContainer.new()
+	mgrid.columns = 5
+	mgrid.add_theme_constant_override("h_separation", 6)
+	mgrid.add_theme_constant_override("v_separation", 6)
+	mgrid.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	mline.add_child(mgrid)
 	for i in Maps.LIST.size():
 		var md: Dictionary = Maps.LIST[i]
-		if i > 0 and md.get("size", 96) > 96 and Maps.LIST[i - 1].get("size", 96) <= 96:
-			mrow = _row(vb, "خرائط كبيرة")
-		var b := _btn("%s\n%d لاعبين" % [md.name, md.players] if md.players > 2 else "%s\nلاعبان" % md.name, _pick_map.bind(i), Vector2(160, 62))
+		var big: bool = md.get("size", 96) > 96
+		var sub := ("%d لاعبين" % md.players if md.players > 2 else "لاعبان") + (" • كبيرة" if big else "")
+		var b := _btn("%s\n%s" % [md.name, sub], _pick_map.bind(i), Vector2(146, 58))
 		b.toggle_mode = true
-		b.add_theme_font_size_override("font_size", 15)
-		mrow.add_child(b)
+		b.add_theme_font_size_override("font_size", 14)
+		mgrid.add_child(b)
 		map_btns.append(b)
 	map_desc = _label(14, Color(0.85, 0.85, 0.85))
 	map_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	map_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vb.add_child(map_desc)
-	mode_row = _row(vb, "الأسلوب")
+	var orow := _row(vb, "الصعوبة")
+	for i in 3:
+		var b := _btn(Data.DIFFICULTY_NAMES[i], _pick_diff.bind(i), Vector2(96, 44))
+		b.toggle_mode = true
+		orow.add_child(b)
+		diff_btns.append(b)
+	mode_row = HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 6)
+	var sep := _label(17, Color(1.0, 0.85, 0.45))
+	sep.text = "   الأسلوب"
+	mode_row.add_child(sep)
 	for i in 2:
-		var b := _btn(["كل ضد الكل", "أنت وحليف ضد اثنين"][i], _pick_mode.bind(i == 1), Vector2(220, 48))
+		var b := _btn(["كل ضد الكل", "أنت وحليف ضد اثنين"][i], _pick_mode.bind(i == 1), Vector2(170, 44))
 		b.toggle_mode = true
 		mode_row.add_child(b)
 		mode_btns.append(b)
-	var frow := _row(vb, "جيشك")
-	for i in Data.FACTIONS.size():
-		var b := _btn(Data.FACTIONS[i].name, _pick_faction.bind(i), Vector2(136, 52))
-		b.toggle_mode = true
-		b.add_theme_font_size_override("font_size", 15)
-		frow.add_child(b)
-		fac_btns.append(b)
-	fac_desc = _label(14, Color(0.85, 0.85, 0.85))
-	fac_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fac_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vb.add_child(fac_desc)
-	var drow := _row(vb, "الصعوبة")
-	for i in 3:
-		var b := _btn(Data.DIFFICULTY_NAMES[i], _pick_diff.bind(i), Vector2(120, 48))
-		b.toggle_mode = true
-		drow.add_child(b)
-		diff_btns.append(b)
-	var help := _label(13, Color(0.75, 0.75, 0.75))
-	help.text = "اسحب لتحريك الكاميرا وبإصبعين للتكبير • حدّد الجرافة لتبني • حدّد المشاة ثم انقر بيتاً للتحصن أو بئر نفط للسيطرة عليها"
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vb.add_child(help)
+	orow.add_child(mode_row)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(spacer)
 	_pick_diff(main.difficulty)
 	_pick_map(menu_map)
 	_pick_faction(menu_faction)
 	_pick_mode(menu_teams)
-	var start := _btn("ابدأ المعركة", func() -> void: main.start_from_menu(menu_map, menu_faction, menu_teams), Vector2(260, 60))
+	var start := _btn("ابدأ المعركة", func() -> void: main.start_from_menu(menu_map, menu_faction, menu_teams), Vector2(240, 58))
 	start.add_theme_font_size_override("font_size", 24)
 	start.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	var c := HBoxContainer.new()
 	c.alignment = BoxContainer.ALIGNMENT_CENTER
-	c.add_theme_constant_override("separation", 16)
+	c.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	c.add_theme_constant_override("separation", 12)
 	c.add_child(start)
 	if SaveGame.exists():
-		var resume := _btn("متابعة المعركة المحفوظة", func() -> void: main.resume_saved(), Vector2(280, 60))
-		resume.add_theme_font_size_override("font_size", 19)
+		var resume := _btn("متابعة المعركة المحفوظة", func() -> void: main.resume_saved(), Vector2(240, 58))
+		resume.add_theme_font_size_override("font_size", 17)
 		c.add_child(resume)
-	var tut := _btn("الدرس التعليمي", func() -> void: main.start_tutorial(), Vector2(200, 60))
-	tut.add_theme_font_size_override("font_size", 19)
+	var tut := _btn("الدرس التعليمي", func() -> void: main.start_tutorial(), Vector2(170, 58))
+	tut.add_theme_font_size_override("font_size", 17)
 	c.add_child(tut)
+	var trl := _btn("شاهد العرض", func() -> void: main.replay_trailer(), Vector2(150, 58))
+	trl.add_theme_font_size_override("font_size", 17)
+	c.add_child(trl)
 	vb.add_child(c)
 
 
@@ -622,7 +743,17 @@ func _pick_faction(i: int) -> void:
 	menu_faction = i
 	for j in fac_btns.size():
 		fac_btns[j].button_pressed = j == i
-	fac_desc.text = Data.FACTIONS[i].desc
+		fac_thumbs[j].modulate = Color.WHITE if j == i else Color(0.55, 0.55, 0.55)
+	var f: Dictionary = Data.FACTIONS[i]
+	fac_desc.text = f.desc
+	cmd_portrait.texture = Data.portrait(i)
+	cmd_faction.text = f.name
+	cmd_name.text = Data.COMMANDERS[i].name
+	cmd_quote.text = Data.COMMANDERS[i].quote
+	cmd_super.text = "السلاح الخارق: " + f.super.weapon
+	if cmd_portrait.is_inside_tree():
+		cmd_portrait.modulate.a = 0.3
+		create_tween().tween_property(cmd_portrait, "modulate:a", 1.0, 0.35)
 
 
 func _pick_mode(teams: bool) -> void:
@@ -732,6 +863,8 @@ func flash_screen() -> void:
 
 
 func msg(text: String, col := Color.WHITE) -> void:
+	if main and main.demo:
+		return
 	msg_lbl.text = text
 	msg_lbl.add_theme_color_override("font_color", col)
 	msg_t = 3.5
