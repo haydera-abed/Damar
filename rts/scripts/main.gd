@@ -85,6 +85,9 @@ static func apply_audio_volumes() -> void:
 static var saved_map := 0
 static var saved_faction := 0
 static var saved_teams := false       # في خرائط الأربعة: أنت وحليف ضد اثنين
+static var campaign_mission := -1    # رقم مهمة الحملة الجارية (-1 = معركة حرة)
+var mission: Dictionary = {}
+var campaign: Campaign
 
 const C := Data.CELL
 
@@ -195,6 +198,8 @@ func _ready() -> void:
 			shot_fxt_t = float(kv[1])
 		elif a == "--shot-preview":
 			shot_preview = true
+		elif a.begins_with("--campaign="):
+			campaign_mission = int(a.split("=")[1])
 		elif a == "--reveal":
 			reveal_map = true
 		elif a == "--jet-test":
@@ -229,11 +234,27 @@ func _ready() -> void:
 			shot_frames = int(a.split("=")[1])
 		elif a.begins_with("--shot-dist="):
 			shot_dist = float(a.split("=")[1])
+	if campaign_mission >= 0 and campaign_mission < Campaign.MISSIONS.size():
+		mission = Campaign.MISSIONS[campaign_mission]
+		saved_map = int(mission.map)
+	else:
+		campaign_mission = -1
 	map_index = clampi(saved_map, 0, Maps.LIST.size() - 1)
 	map_def = Maps.LIST[map_index]
 	player_faction = saved_faction
 	team_mode = saved_teams and map_def.players == 4
 	base_cells = map_def.bases.duplicate()
+	if not mission.is_empty():
+		# المهمة تحدد القواعد المستخدمة وجيوشها وتحالفاتها
+		base_cells = []
+		for bi in mission.bases:
+			base_cells.append(map_def.bases[bi])
+		player_faction = int(mission.factions[0])
+		difficulty = int(mission.difficulty)
+		team_mode = false
+		for ti in range(1, base_cells.size()):
+			if int(mission.alliance[ti]) == int(mission.alliance[0]):
+				team_mode = true
 	Data.MAP_W = map_def.get("size", 96)
 	Data.MAP_H = map_def.get("size", 96)
 	_build_environment()
@@ -255,9 +276,14 @@ func _ready() -> void:
 		t.faction = player_faction if i == 0 else rng.randi() % Data.FACTIONS.size()
 		# خرائط الأربعة بالفرق: أنت (0) مع الحليف (2) ضد (1) و(3)
 		t.alliance = (i % 2) if team_mode else i
+		if not mission.is_empty():
+			t.faction = int(mission.factions[i])
+			t.alliance = int(mission.alliance[i])
 		teams.append(t)
 	for i in teams.size():
 		_spawn_start(i)
+	if not mission.is_empty():
+		teams[0].money = float(mission.get("money", teams[0].money))
 	ghost_ok_mat = Models.mat(Color(0.3, 1.0, 0.4, 0.4), 1.0, 0.0, 0.0, true)
 	ghost_bad_mat = Models.mat(Color(1.0, 0.25, 0.2, 0.4), 1.0, 0.0, 0.0, true)
 	ghost = MeshInstance3D.new()
@@ -295,6 +321,8 @@ func _ready() -> void:
 			return
 		if shot_menu or shot_trailer >= 0.0:
 			start_demo(shot_trailer >= 0.0)
+			if "--shot-campaign" in OS.get_cmdline_user_args():
+				hud.show_campaign(true)
 			_shot_when_trailer.call_deferred()
 			return
 		autotest = true
@@ -314,7 +342,7 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	# حفظ عند إغلاق اللعبة أو انتقالها للخلفية (مكالمة، تطبيق آخر)
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT]:
-		if running and not game_over and not autotest and not demo and shot_path == "":
+		if running and not game_over and not autotest and not demo and mission.is_empty() and shot_path == "":
 			SaveGame.write(self)
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and running and not game_over:
 		if placing != "" or targeting != "":
@@ -1085,6 +1113,10 @@ func start_game() -> void:
 	if autotest:
 		ais.append(AI.new(self, 0, 1))
 	hud.on_game_start()
+	if not mission.is_empty():
+		campaign = Campaign.new()
+		add_child(campaign)
+		campaign.setup(self, campaign_mission)
 	if tutorial_mode:
 		tutorial_mode = false
 		tutorial = Tutorial.new()
@@ -1239,6 +1271,41 @@ func _demo_setup() -> void:
 			u.cmd_move(to, true)
 
 
+## نهاية مهمة في الحملة
+func campaign_end(won: bool, reason: String) -> void:
+	if game_over:
+		return
+	game_over = true
+	var p := teams[0]
+	var stats := "المدة: %d:%02d\nالوحدات المنتجة: %d\nالوحدات المفقودة: %d\nالأعداء المدمَّرون: %d" % [
+		int(time) / 60, int(time) % 60, p.units_built, p.units_lost, p.kills]
+	if won:
+		Campaign.save_progress(campaign_mission)
+		if mission.has("outro"):
+			stats = String(mission.outro) + "\n\n" + stats
+	else:
+		stats = reason + "\n\n" + stats
+		if mission.has("time_limit") and time >= float(mission.time_limit):
+			fx.superweapon("nuke", 1, grid.to_world(base_cells[1]) + Vector3(0, 4, 0), grid.to_world(base_cells[0]))
+	if autotest:
+		print("CAMPAIGN END won=%s mission=%d time=%.0f %s" % [won, campaign_mission, time, reason])
+		_print_report()
+		get_tree().quit(0)
+		return
+	fog.reveal_all = true
+	fog.update(self, 0)
+	_apply_visibility()
+	hud.show_end(won, stats)
+	audio.play_music("victory" if won else "defeat", 1.0)
+	audio.say("victory" if won else "defeat", true)
+
+
+func start_mission(i: int) -> void:
+	campaign_mission = i
+	tutorial_mode = false
+	restart(true)
+
+
 func hostile(a: int, b: int) -> bool:
 	return a >= 0 and b >= 0 and teams[a].alliance != teams[b].alliance
 
@@ -1249,6 +1316,7 @@ func allied(a: int, b: int) -> bool:
 
 ## يبدأ معركة جديدة بإعدادات القائمة (خريطة، جيش، فرق) بإعادة تحميل المشهد
 func start_from_menu(map_i: int, faction: int, teams_mode: bool) -> void:
+	campaign_mission = -1
 	saved_map = map_i
 	saved_faction = faction
 	saved_teams = teams_mode
@@ -1262,6 +1330,7 @@ func start_from_menu(map_i: int, faction: int, teams_mode: bool) -> void:
 
 ## الدرس التعليمي: خريطة الصحراء، جبهة الصقر، خصم سهل لا يهاجم حتى النهاية
 func start_tutorial() -> void:
+	campaign_mission = -1
 	saved_map = 0
 	saved_faction = 0
 	saved_teams = false
@@ -1281,6 +1350,7 @@ func resume_saved() -> void:
 	saved_faction = int(d.teams[0].f)
 	difficulty = int(d.dif)
 	pending_load = d
+	campaign_mission = -1
 	restart(true)
 
 
@@ -1300,6 +1370,8 @@ func toggle_pause() -> void:
 
 func restart(skip: bool) -> void:
 	skip_menu = skip
+	if not skip:
+		campaign_mission = -1
 	saved_difficulty = difficulty
 	get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -1335,7 +1407,7 @@ func _physics_process(delta: float) -> void:
 	autosave_t -= delta
 	if autosave_t <= 0.0:
 		autosave_t = 60.0
-		if not autotest and not demo and shot_path == "":
+		if not autotest and not demo and mission.is_empty() and shot_path == "":
 			SaveGame.write(self)
 	_rebuild_buckets()
 	for u in units.duplicate():
@@ -1722,6 +1794,16 @@ func _check_victory() -> void:
 	for t in teams:
 		if not t.defeated:
 			alliances[t.alliance] = true
+	if not mission.is_empty():
+		# في الحملة يحدد مدير المهمة النصر؛ الهزيمة عند سقوط قاعدتك (وحليفك إن وُجد)
+		var lost := teams[0].defeated
+		if lost and team_mode:
+			for t in teams:
+				if allied(t.id, 0) and not t.defeated:
+					lost = false
+		if lost:
+			campaign_end(false, "سقطت قاعدتك.")
+		return
 	if alliances.size() > 1 and not teams[0].defeated:
 		return
 	if alliances.size() > 1 and teams[0].defeated and team_mode:
@@ -1814,6 +1896,8 @@ func on_building_complete(b: Building) -> void:
 
 func can_build(team: int, kind: String) -> bool:
 	var t := teams[team]
+	if team == 0 and mission.has("builds") and not kind in mission.builds:
+		return false
 	return t.building_count() > 0 and t.has_all(Data.BUILDINGS[kind].requires)
 
 

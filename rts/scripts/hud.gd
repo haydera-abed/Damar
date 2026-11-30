@@ -742,6 +742,11 @@ func _build_menu() -> void:
 	var tut := _btn("الدرس التعليمي", func() -> void: main.start_tutorial(), Vector2(170, 58))
 	tut.add_theme_font_size_override("font_size", 17)
 	c.add_child(tut)
+	var camp := _btn("الحملة", func() -> void: show_campaign(true), Vector2(150, 58))
+	camp.add_theme_font_size_override("font_size", 20)
+	camp.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+	c.add_child(camp)
+	c.move_child(camp, 0)
 	var trl := _btn("شاهد العرض", func() -> void: main.replay_trailer(), Vector2(150, 58))
 	trl.add_theme_font_size_override("font_size", 17)
 	c.add_child(trl)
@@ -789,6 +794,131 @@ func _pick_diff(i: int) -> void:
 	main.difficulty = i
 	for j in diff_btns.size():
 		diff_btns[j].button_pressed = j == i
+
+
+# ------------------------------------------------------------------ الحملة
+
+var next_btn: Button
+var again_btn: Button
+var camp_panel: Control
+var camp_btns: Array[Button] = []
+var brief_pic: TextureRect
+var brief_title: Label
+var brief_speaker: Label
+var brief_text: Label
+var brief_objs: Label
+var brief_start: Button
+var camp_sel := 0
+
+
+func _build_campaign() -> void:
+	camp_panel = _modal()
+	(camp_panel as ColorRect).color = Color(0, 0, 0, 0.82)
+	var p := PanelContainer.new()
+	p.set_anchors_preset(Control.PRESET_FULL_RECT)
+	p.offset_left = 26
+	p.offset_right = -26
+	p.offset_top = 16
+	p.offset_bottom = -12
+	camp_panel.add_child(p)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	p.add_child(outer)
+	outer.add_child(_title("الحملة: عاصفة الحديد", 32, Color(1.0, 0.75, 0.3)))
+	var hb := HBoxContainer.new()
+	hb.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	hb.add_theme_constant_override("separation", 18)
+	hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(hb)
+	# قائمة المهمات
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	list.custom_minimum_size.x = 280
+	hb.add_child(list)
+	for i in Campaign.MISSIONS.size():
+		var b := _btn("", _pick_mission.bind(i), Vector2(280, 62))
+		b.toggle_mode = true
+		b.add_theme_font_size_override("font_size", 16)
+		list.add_child(b)
+		camp_btns.append(b)
+	# الإيجاز
+	var bv := HBoxContainer.new()
+	bv.add_theme_constant_override("separation", 14)
+	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(bv)
+	var frame := PanelContainer.new()
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0, 0, 0)
+	fsb.border_color = Color(0.85, 0.65, 0.3)
+	fsb.set_border_width_all(2)
+	frame.add_theme_stylebox_override("panel", fsb)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	brief_pic = TextureRect.new()
+	brief_pic.custom_minimum_size = Vector2(200, 260)
+	brief_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	brief_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	frame.add_child(brief_pic)
+	bv.add_child(frame)
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.add_theme_constant_override("separation", 6)
+	bv.add_child(tv)
+	brief_title = _label(26, Color(1.0, 0.82, 0.4))
+	tv.add_child(brief_title)
+	brief_speaker = _label(15, Color(0.75, 0.75, 0.72))
+	tv.add_child(brief_speaker)
+	brief_text = _label(16, Color(0.93, 0.93, 0.9))
+	brief_text.autowrap_mode = TextServer.AUTOWRAP_WORD
+	brief_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.add_child(brief_text)
+	brief_objs = _label(16, Color(0.6, 1.0, 0.6))
+	brief_objs.autowrap_mode = TextServer.AUTOWRAP_WORD
+	tv.add_child(brief_objs)
+	for l in [brief_title, brief_speaker, brief_text, brief_objs]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	outer.add_child(row)
+	row.add_child(_btn("رجوع", func() -> void: show_campaign(false), Vector2(160, 56)))
+	brief_start = _btn("ابدأ المهمة", func() -> void: main.start_mission(camp_sel), Vector2(260, 56))
+	brief_start.add_theme_font_size_override("font_size", 22)
+	brief_start.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+	row.add_child(brief_start)
+
+
+func show_campaign(v: bool) -> void:
+	if camp_panel == null:
+		_build_campaign()
+	camp_panel.visible = v
+	menu_panel.visible = not v
+	if v:
+		var un := Campaign.unlocked()
+		for i in camp_btns.size():
+			var md: Dictionary = Campaign.MISSIONS[i]
+			var b := camp_btns[i]
+			b.disabled = i > un
+			b.text = ("%d. %s" % [i + 1, md.title]) + ("  🔒" if i > un else ("  ✔" if i < un else ""))
+		_pick_mission(mini(un, Campaign.MISSIONS.size() - 1))
+
+
+func _pick_mission(i: int) -> void:
+	camp_sel = i
+	for j in camp_btns.size():
+		camp_btns[j].button_pressed = j == i
+	var md: Dictionary = Campaign.MISSIONS[i]
+	var sp := int(md.get("speaker", 0))
+	brief_pic.texture = Data.portrait(sp)
+	brief_title.text = "المهمة %d: %s" % [i + 1, md.title]
+	brief_speaker.text = "إيجاز من %s — %s • الخريطة: %s" % [Data.COMMANDERS[sp].name, Data.FACTIONS[sp].name, Maps.LIST[md.map].name]
+	brief_text.text = md.briefing
+	var ob := "الأهداف:"
+	for o in md.objectives:
+		ob += "\n◆ " + String(o.text)
+	if md.has("time_limit"):
+		ob += "\n⏱ الوقت المتاح: %d دقيقة" % int(float(md.time_limit) / 60.0)
+	brief_objs.text = ob
+	brief_start.disabled = i > Campaign.unlocked()
 
 
 func _build_pause() -> void:
@@ -847,7 +977,13 @@ func _build_end() -> void:
 	vb.add_child(end_title)
 	end_stats = _label(17, Color.WHITE)
 	vb.add_child(end_stats)
-	vb.add_child(_btn("معركة جديدة", func() -> void: main.restart(true), Vector2(300, 54)))
+	end_stats.autowrap_mode = TextServer.AUTOWRAP_WORD
+	end_stats.custom_minimum_size.x = 420
+	next_btn = _btn("المهمة التالية ◀", func() -> void: main.start_mission(main.campaign_mission + 1), Vector2(300, 54))
+	next_btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+	vb.add_child(next_btn)
+	again_btn = _btn("معركة جديدة", func() -> void: main.restart(true), Vector2(300, 54))
+	vb.add_child(again_btn)
 	vb.add_child(_btn("القائمة الرئيسية", func() -> void: main.restart(false), Vector2(300, 54)))
 
 
@@ -874,6 +1010,11 @@ func show_pause(v: bool) -> void:
 func show_end(won: bool, stats: String) -> void:
 	end_panel.visible = true
 	end_title.text = "النصر!" if won else "الهزيمة"
+	var camp: bool = main.campaign_mission >= 0
+	if camp:
+		end_title.text = "أُنجزت المهمة!" if won else "فشلت المهمة"
+	next_btn.visible = camp and won and main.campaign_mission + 1 < Campaign.MISSIONS.size()
+	again_btn.text = "أعد المهمة" if camp else "معركة جديدة"
 	end_title.add_theme_color_override("font_color", Color(0.5, 1.0, 0.5) if won else Color(1.0, 0.4, 0.3))
 	end_stats.text = stats
 
@@ -898,6 +1039,8 @@ func blocks(p: Vector2) -> bool:
 		if c.visible and c.get_global_rect().has_point(p):
 			return true
 	if pick_panel and pick_panel.visible:
+		return true
+	if camp_panel and camp_panel.visible:
 		return true
 	if group_box and group_box.visible and group_box.get_global_rect().has_point(p):
 		return true
