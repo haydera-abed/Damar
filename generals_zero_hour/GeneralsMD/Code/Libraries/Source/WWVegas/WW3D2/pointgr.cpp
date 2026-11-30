@@ -1041,9 +1041,9 @@ void PointGroupClass::Update_Arrays(
 
 	if (VertexLoc.Length() < total_vnum) {
 		// Resize arrays (2x guardband to prevent frequent reallocations).
-		VertexLoc.Resize(total_vnum * 2, false);		
-		VertexUV.Resize(total_vnum * 2, false);
-		VertexDiffuse.Resize(total_vnum * 2, false);
+		VertexLoc.Resize(total_vnum * 2, NULL) /* GZH_PORT: was false (MSVC accepted it as a null pointer) */;		
+		VertexUV.Resize(total_vnum * 2, NULL) /* GZH_PORT: was false (MSVC accepted it as a null pointer) */;
+		VertexDiffuse.Resize(total_vnum * 2, NULL) /* GZH_PORT: was false (MSVC accepted it as a null pointer) */;
 	}
 
 	int vert, i, j;

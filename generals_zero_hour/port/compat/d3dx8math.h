@@ -17,10 +17,17 @@ struct GZH_D3DMatrixStorage { float m[4][4]; };
 #define D3DX_PI    ((float)3.141592654f)
 #define D3DX_1BYPI ((float)0.318309886f)
 
+#if defined(GZH_USE_DXVK)
+struct D3DXVECTOR3 : public D3DVECTOR {   // like the original, usable wherever a D3DVECTOR is
+  D3DXVECTOR3() {}
+  D3DXVECTOR3(const D3DVECTOR& v) { x = v.x; y = v.y; z = v.z; }
+  D3DXVECTOR3(float x_, float y_, float z_) { x = x_; y = y_; z = z_; }
+#else
 struct D3DXVECTOR3 {
   float x, y, z;
   D3DXVECTOR3() {}
   D3DXVECTOR3(float x_, float y_, float z_) : x(x_), y(y_), z(z_) {}
+#endif
   operator float*() { return &x; }
   operator const float*() const { return &x; }
 };

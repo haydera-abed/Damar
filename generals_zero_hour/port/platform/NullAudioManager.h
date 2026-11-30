@@ -7,7 +7,7 @@
 class NullAudioManager : public AudioManager
 {
 public:
-	void audioDebugDisplay(DebugDisplayInterface*, void*, FILE* = NULL) override {}
+	void audioDebugDisplay(DebugDisplayInterface*, void*, FILE* = NULL) {}
 	void stopAudio(AudioAffect) override {}
 	void pauseAudio(AudioAffect) override {}
 	void resumeAudio(AudioAffect) override {}

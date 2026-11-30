@@ -789,3 +789,29 @@ typedef DWORD (*LPTHREAD_START_ROUTINE)(void*);
 HANDLE CreateThread(void* sec, size_t stack, LPTHREAD_START_ROUTINE fn, void* arg, DWORD flags, DWORD* id);
 #define _chmod chmod
 #endif
+
+#ifndef _WIN32
+// ---- batch 13 -------------------------------------------------------------------
+typedef void* LPDISPATCH;   // COM automation (embedded browser only)
+#define VK_F1 0x70
+#define VK_F2 0x71
+#define VK_F3 0x72
+#define VK_F4 0x73
+#define VK_F5 0x74
+#define VK_F6 0x75
+#define VK_F7 0x76
+#define VK_F8 0x77
+#define VK_F9 0x78
+#define VK_F10 0x79
+#define VK_F11 0x7A
+#define VK_F12 0x7B
+#define VK_CAPITAL 0x14
+#endif
+
+#ifndef _WIN32
+#ifndef D3DPRESENT_RATE_DEFAULT
+#define D3DPRESENT_RATE_DEFAULT 0
+#endif
+inline BOOL ScreenToClient(HWND, POINT*) { return TRUE; }   // SDL already reports window coordinates
+inline BOOL ClientToScreen(HWND, POINT*) { return TRUE; }
+#endif

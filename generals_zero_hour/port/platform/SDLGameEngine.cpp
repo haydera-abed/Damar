@@ -25,6 +25,8 @@ SDLGameEngine::~SDLGameEngine() {}
 void SDLGameEngine::init(void) { GameEngine::init(); }
 void SDLGameEngine::reset(void) { GameEngine::reset(); }
 
+extern DWORD TheMessageTime;   // defined in sdl_main.cpp
+
 static void setEngineActive(bool active)
 {
 	if (TheGameEngine) TheGameEngine->setIsActive(active);

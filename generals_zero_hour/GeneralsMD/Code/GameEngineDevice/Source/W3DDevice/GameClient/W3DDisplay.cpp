@@ -1461,7 +1461,7 @@ void W3DDisplay::gatherDebugStats( void )
 
 			unibuffer.concat( WSTR("\nModelStates: ") );
 			ModelConditionFlags mcFlags = draw->getModelConditionFlags();
-			const numEntriesPerLine = 4;
+			const Int numEntriesPerLine = 4;
 			int lineCount = 0;
 
 			for( int i = 0; i < MODELCONDITION_COUNT; i++ )

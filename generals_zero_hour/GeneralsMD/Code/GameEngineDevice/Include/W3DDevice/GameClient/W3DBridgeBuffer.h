@@ -65,6 +65,8 @@
 //-----------------------------------------------------------------------------
 //           Forward References
 //-----------------------------------------------------------------------------
+enum BodyDamageType : int; // GZH_PORT: defined in GameLogic/Module/BodyModule.h
+
 class MeshClass; 
 class W3DTerrainLogic;
 class W3DAssetManager;
