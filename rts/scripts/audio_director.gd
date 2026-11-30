@@ -47,15 +47,19 @@ var calm_since := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Game.load_settings()
 	for i in 2:
 		var p := AudioStreamPlayer.new()
+		p.bus = "Music"
 		p.volume_db = -80.0
 		add_child(p)
 		music.append(p)
 	voice = AudioStreamPlayer.new()
+	voice.bus = "Effects"
 	voice.volume_db = VOICE_DB
 	add_child(voice)
 	ui = AudioStreamPlayer.new()
+	ui.bus = "Effects"
 	ui.volume_db = -6.0
 	add_child(ui)
 	for t in ["menu", "battle_calm", "battle_action", "victory", "defeat"]:

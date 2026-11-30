@@ -36,6 +36,8 @@ var msg_t := 0.0
 var shown_money := 0.0
 var ctx_src = null
 var build_page := 0
+var group_box: HBoxContainer
+var group_btns: Array = []
 var legend: PanelContainer
 var legend_rows: Array = []
 var intro_lbl: Label
@@ -245,6 +247,21 @@ func _build_powers() -> void:
 	launch_btn.tapped.connect(func(_id: String) -> void: main.player_launch())
 	launch_btn.visible = false
 	powers_box.add_child(launch_btn)
+	# مجموعات التحكم: نقرة تحدد، نقرتان تنقل الكاميرا، ضغطة مطولة تحفظ
+	group_box = HBoxContainer.new()
+	group_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	group_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	group_box.offset_top = 92
+	group_box.offset_right = -8
+	group_box.add_theme_constant_override("separation", 4)
+	root.add_child(group_box)
+	for i in 4:
+		var gb := CmdButton.new(Vector2(54, 46))
+		gb.configure("g%d" % i, null, str(i + 1))
+		gb.tapped.connect(func(_id: String) -> void: main.group_tap(i))
+		gb.long_pressed.connect(func(_id: String) -> void: main.group_assign(i))
+		group_box.add_child(gb)
+		group_btns.append(gb)
 
 
 ## أزرار قدرات القائد حسب جيش اللاعب (تُبنى عند بدء المعركة)
@@ -446,6 +463,28 @@ func _build_place_bar() -> void:
 	hb.add_child(_btn("✖ إلغاء", func() -> void: main.cancel_modes(), Vector2(80, 52)))
 
 
+## سطر إعداد: عنوان وشريط تمرير
+func _slider_row(vb: VBoxContainer, title: String, value: float, lo: float, hi: float, cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	row.add_theme_constant_override("separation", 10)
+	var l := _label(16, Color(0.95, 0.9, 0.8))
+	l.text = title
+	l.custom_minimum_size.x = 110
+	row.add_child(l)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = 0.05
+	s.value = value
+	s.custom_minimum_size = Vector2(220, 36)
+	s.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	s.focus_mode = Control.FOCUS_NONE
+	s.value_changed.connect(cb)
+	row.add_child(s)
+	vb.add_child(row)
+
+
 func _center_panel(w: float, h: float) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -554,8 +593,17 @@ func _build_menu() -> void:
 	var start := _btn("ابدأ المعركة", func() -> void: main.start_from_menu(menu_map, menu_faction, menu_teams), Vector2(260, 60))
 	start.add_theme_font_size_override("font_size", 24)
 	start.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
-	var c := CenterContainer.new()
+	var c := HBoxContainer.new()
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_theme_constant_override("separation", 16)
 	c.add_child(start)
+	if SaveGame.exists():
+		var resume := _btn("متابعة المعركة المحفوظة", func() -> void: main.resume_saved(), Vector2(280, 60))
+		resume.add_theme_font_size_override("font_size", 19)
+		c.add_child(resume)
+	var tut := _btn("الدرس التعليمي", func() -> void: main.start_tutorial(), Vector2(200, 60))
+	tut.add_theme_font_size_override("font_size", 19)
+	c.add_child(tut)
 	vb.add_child(c)
 
 
@@ -589,7 +637,7 @@ func _pick_diff(i: int) -> void:
 
 func _build_pause() -> void:
 	pause_panel = _modal()
-	var p := _center_panel(340, 470)
+	var p := _center_panel(380, 650)
 	pause_panel.add_child(p)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
@@ -616,8 +664,20 @@ func _build_pause() -> void:
 		main.audio.refresh_music_volume()
 		mus.text = "الموسيقى: " + ("تشغيل" if Sfx.music_on else "إيقاف"))
 	vb.add_child(mus)
+	Game.load_settings()
+	_slider_row(vb, "الموسيقى", Game.music_vol, 0.0, 1.0, func(v: float) -> void:
+		Game.music_vol = v
+		Game.apply_audio_volumes()
+		Game.save_settings())
+	_slider_row(vb, "المؤثرات", Game.sfx_vol, 0.0, 1.0, func(v: float) -> void:
+		Game.sfx_vol = v
+		Game.apply_audio_volumes()
+		Game.save_settings())
+	_slider_row(vb, "سرعة الكاميرا", Game.cam_speed, 0.6, 1.8, func(v: float) -> void:
+		Game.cam_speed = v
+		Game.save_settings())
 	vb.add_child(_btn("إعادة المعركة", func() -> void: main.restart(true), Vector2(300, 54)))
-	vb.add_child(_btn("القائمة الرئيسية", func() -> void: main.restart(false), Vector2(300, 54)))
+	vb.add_child(_btn("حفظ والخروج للقائمة", func() -> void: main.save_and_quit(), Vector2(300, 54)))
 
 
 func _build_end() -> void:
@@ -680,6 +740,8 @@ func blocks(p: Vector2) -> bool:
 		if c.visible and c.get_global_rect().has_point(p):
 			return true
 	if pick_panel and pick_panel.visible:
+		return true
+	if group_box and group_box.visible and group_box.get_global_rect().has_point(p):
 		return true
 	return false
 
@@ -868,6 +930,14 @@ func _process(delta: float) -> void:
 		alert_lbl.text = "سلاح العدو الاستراتيجي: %d:%02d" % [int(eta) / 60, int(eta) % 60] if eta > 0.5 else "سلاح العدو الاستراتيجي جاهز!"
 	else:
 		alert_lbl.text = ""
+	if group_box:
+		group_box.visible = top_bar.visible
+		if legend:
+			group_box.offset_top = legend.position.y + legend.size.y + 6
+		for i in group_btns.size():
+			var n: int = main.group_members(i).size() if Engine.get_process_frames() % 15 == 0 else (group_btns[i] as CmdButton).count
+			(group_btns[i] as CmdButton).count = n
+			(group_btns[i] as CmdButton).locked = n == 0
 	# قدرات القائد ونقاط الجنرال
 	if pick_btn:
 		var pl := t.points_left()

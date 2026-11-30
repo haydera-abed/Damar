@@ -111,6 +111,7 @@ func setup(m: Node, t: int, k: String) -> void:
 		var s := Sfx.loop_stream("heli_loop" if air else "tank_loop")
 		if s:
 			engine = AudioStreamPlayer3D.new()
+			engine.bus = "Effects"
 			engine.stream = s
 			engine.unit_size = 14.0
 			engine.max_distance = 90.0

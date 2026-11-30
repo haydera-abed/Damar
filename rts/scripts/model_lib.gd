@@ -38,8 +38,8 @@ const UNITS := {
 const MAP_OBJECTS := ["house", "apartment", "oil", "hospital", "repair_bay", "reinforce_pad", "arty_platform"]
 ## تقسيم النموذج إلى هيكل وبرج دوّار (بإحداثيات النموذج الأصلية، قبل التدوير والتحجيم)
 const TURRET_SPLIT := {
-	"tank": {"y": -0.115, "x0": -0.2, "x1": 0.7, "z": 0.3, "barrel_z": 0.09, "barrel_y": -0.06,
-		"pivot": Vector3(0.276, 0.0, -0.013), "muzzle": Vector3(-0.97, 0.04, -0.01)},
+	"tank": {"y": -0.02, "min_y": -0.045, "x0": -0.32, "x1": 0.78, "z": 0.46, "barrel_z": 0.12, "barrel_y": -0.06,
+		"pivot": Vector3(0.22, 0.0, -0.03), "muzzle": Vector3(-0.95, 0.05, -0.03)},
 	# الدبابة الثقيلة: البرج يُحدَّد بمركز كل مثلث (جوانبه تلامس سطح الهيكل)
 	"heavy_tank": {"y": 0.075, "min_y": 0.045, "x0": -0.2, "x1": 0.52, "z": 0.34, "barrel_z": 0.08, "barrel_y": 0.1,
 		"pivot": Vector3(0.146, 0.0, -0.009), "muzzle": Vector3(-0.97, 0.227, -0.03)},

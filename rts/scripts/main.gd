@@ -38,6 +38,50 @@ static func save_quality() -> void:
 	cf.load("user://settings.cfg")
 	cf.set_value("gfx", "quality", quality)
 	cf.save("user://settings.cfg")
+
+
+## إعدادات اللاعب: مستوى الموسيقى والمؤثرات وسرعة الكاميرا (تُحفظ بين الجلسات)
+static var music_vol := 0.8
+static var sfx_vol := 1.0
+static var cam_speed := 1.0
+static var _settings_loaded := false
+
+
+static func load_settings() -> void:
+	if _settings_loaded:
+		return
+	_settings_loaded = true
+	var cf := ConfigFile.new()
+	if cf.load("user://settings.cfg") == OK:
+		music_vol = float(cf.get_value("audio", "music", 0.8))
+		sfx_vol = float(cf.get_value("audio", "sfx", 1.0))
+		cam_speed = float(cf.get_value("input", "cam_speed", 1.0))
+	apply_audio_volumes()
+
+
+static func save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.load("user://settings.cfg")
+	cf.set_value("audio", "music", music_vol)
+	cf.set_value("audio", "sfx", sfx_vol)
+	cf.set_value("input", "cam_speed", cam_speed)
+	cf.save("user://settings.cfg")
+
+
+## قناتا صوت منفصلتان: الموسيقى، والمؤثرات (مع الأصوات البشرية والواجهة)
+static func ensure_buses() -> void:
+	for bn in ["Music", "Effects"]:
+		if AudioServer.get_bus_index(bn) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, bn)
+			AudioServer.set_bus_send(i, "Master")
+
+
+static func apply_audio_volumes() -> void:
+	ensure_buses()
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), linear_to_db(maxf(music_vol, 0.001)))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Effects"), linear_to_db(maxf(sfx_vol, 0.001)))
 static var saved_map := 0
 static var saved_faction := 0
 static var saved_teams := false       # في خرائط الأربعة: أنت وحليف ضد اثنين
@@ -57,6 +101,11 @@ var units: Array = []
 var buildings: Array = []
 var selection: Array = []
 var time := 0.0
+var loading := false
+static var pending_load := {}
+static var tutorial_mode := false
+var tutorial: Tutorial
+var autosave_t := 60.0
 var running := false
 var game_over := false
 var fx: Fx
@@ -105,6 +154,7 @@ var shot_frames := 40
 
 
 func _ready() -> void:
+	load_settings()
 	difficulty = saved_difficulty
 	autotest = "--autotest" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
@@ -129,6 +179,10 @@ func _ready() -> void:
 			shot_base = true
 		elif a == "--shot-showcase":
 			shot_showcase = true
+		elif a == "--tutorial":
+			tutorial_mode = true
+		elif a == "--save-test":
+			save_test = true
 		elif a == "--feature-test":
 			feature_test = true
 		elif a.begins_with("--quality="):
@@ -199,6 +253,13 @@ func _ready() -> void:
 	icons.build()
 	fog.update(self, 0)
 	_apply_visibility()
+	if not pending_load.is_empty():
+		print("SAVETEST restoring")
+		SaveGame.restore(self, pending_load)
+		print("SAVETEST restored units=%d buildings=%d money=%d time=%.0f" % [units.size(), buildings.size(), int(teams[0].money), time])
+		pending_load = {}
+		fog.update(self, 0)
+		_apply_visibility()
 	if shot_path != "":
 		if shot_menu:
 			hud.show_menu(true)
@@ -223,6 +284,10 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
+	# حفظ عند إغلاق اللعبة أو انتقالها للخلفية (مكالمة، تطبيق آخر)
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		if running and not game_over and not autotest and shot_path == "":
+			SaveGame.write(self)
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and running and not game_over:
 		if placing != "" or targeting != "":
 			cancel_modes()
@@ -749,6 +814,11 @@ func start_game() -> void:
 	if autotest:
 		ais.append(AI.new(self, 0, 1))
 	hud.on_game_start()
+	if tutorial_mode:
+		tutorial_mode = false
+		tutorial = Tutorial.new()
+		add_child(tutorial)
+		tutorial.setup(self)
 	audio.play_music("battle_calm", 2.0)
 	hud.msg("اختر الجرافة وابنِ محطة طاقة، ثم مركز إمداد", Color(1.0, 0.85, 0.4))
 	hud.selection_changed()
@@ -773,6 +843,37 @@ func start_from_menu(map_i: int, faction: int, teams_mode: bool) -> void:
 		restart(true)
 
 
+## الدرس التعليمي: خريطة الصحراء، جبهة الصقر، خصم سهل لا يهاجم حتى النهاية
+func start_tutorial() -> void:
+	saved_map = 0
+	saved_faction = 0
+	saved_teams = false
+	difficulty = 0
+	tutorial_mode = true
+	restart(true)
+
+
+## متابعة المعركة المحفوظة من القائمة الرئيسية
+func resume_saved() -> void:
+	var d := SaveGame.read()
+	if d.is_empty():
+		hud.msg("لا توجد معركة محفوظة صالحة", Color(1, 0.5, 0.4))
+		return
+	saved_map = int(d.map)
+	saved_teams = bool(d.tm)
+	saved_faction = int(d.teams[0].f)
+	difficulty = int(d.dif)
+	pending_load = d
+	restart(true)
+
+
+func save_and_quit() -> void:
+	if running and not game_over:
+		SaveGame.write(self)
+	restart(false)
+
+
+## يحفظ عند إغلاق اللعبة أو انتقالها للخلفية (مكالمة، تطبيق آخر)
 func toggle_pause() -> void:
 	if game_over or not running:
 		return
@@ -813,6 +914,12 @@ func _physics_process(delta: float) -> void:
 	if not running or game_over:
 		return
 	time += delta
+	# حفظ تلقائي كل دقيقة (لا يحفظ في الاختبارات واللقطات)
+	autosave_t -= delta
+	if autosave_t <= 0.0:
+		autosave_t = 60.0
+		if not autotest and shot_path == "":
+			SaveGame.write(self)
 	_rebuild_buckets()
 	for u in units.duplicate():
 		if u.alive:
@@ -827,6 +934,9 @@ func _physics_process(delta: float) -> void:
 		if t.count("hq") > 0:
 			t.money += 4.0 * delta
 	for ai in ais:
+		# في الدرس التعليمي: الخصم يبني فقط ولا يهاجم حتى خطوة الهجوم
+		if tutorial and not tutorial.enemy_active() and ai.team != 0:
+			continue
 		ai.tick(delta)
 	_silo_warnings()
 	_announcer_checks()
@@ -1190,6 +1300,7 @@ func _check_victory() -> void:
 		if ally_alive:
 			return
 	game_over = true
+	SaveGame.delete()
 	var won: bool = alliances.has(teams[0].alliance) and alliances.size() == 1
 	var p := teams[0]
 	var stats := "المدة: %d:%02d\nالموارد المحصودة: $%d\nالوحدات المنتجة: %d\nالوحدات المفقودة: %d\nالأعداء المدمَّرون: %d\nرتبة القائد: %d" % [
@@ -1257,6 +1368,8 @@ func place_site(team: int, kind: String, o: Vector2i) -> Building:
 func on_building_complete(b: Building) -> void:
 	var t := teams[b.team]
 	t.add_building(b.kind)
+	if loading:
+		return
 	if b.kind == "refinery":
 		var h := spawn_unit(b.team, "harvester", b)
 		h.auto_gather()
@@ -1953,6 +2066,42 @@ func box_select(r: Rect2) -> void:
 	select(picked)
 
 
+# ------------------------------------------------------------------ مجموعات التحكم
+
+var groups: Array = [[], [], [], []]
+
+
+func group_members(i: int) -> Array:
+	groups[i] = (groups[i] as Array).filter(func(u) -> bool: return Entity.valid(u) and u.team == 0 and u in units)
+	return groups[i]
+
+
+## حفظ الوحدات المحددة في مجموعة
+func group_assign(i: int) -> void:
+	var us: Array = selection.filter(func(e) -> bool: return Entity.valid(e) and e.team == 0 and e is Unit)
+	if us.is_empty():
+		hud.msg("حدّد وحدات أولاً ثم اضغط مطولاً على رقم المجموعة لحفظها", Color(1.0, 0.8, 0.5))
+		return
+	groups[i] = us.duplicate()
+	hud.msg("حُفظت المجموعة %d (%d وحدة)" % [i + 1, us.size()], Color(0.6, 1.0, 0.7))
+
+
+## نقرة: تحديد المجموعة، ونقرة ثانية: تحريك الكاميرا إليها. فارغة: تُحفظ فيها الوحدات المحددة
+func group_tap(i: int) -> void:
+	var g := group_members(i)
+	if g.is_empty():
+		group_assign(i)
+		return
+	var same: bool = selection.size() == g.size() and g.all(func(u) -> bool: return u in selection)
+	if same:
+		var c := Vector3.ZERO
+		for u in g:
+			c += u.position
+		input_ctrl.center_on(c / g.size())
+	else:
+		select(g)
+
+
 func select_army() -> void:
 	select(units.filter(func(u) -> bool: return u.team == 0 and u.can_attack()))
 
@@ -2036,6 +2185,8 @@ var _super_i := 0
 
 
 var feature_test := false
+var save_test := false
+static var _save_test_done := false
 var _ft := {}
 
 
@@ -2136,6 +2287,16 @@ func _count_apc(tm: int) -> int:
 
 
 func _autotest_step(delta: float) -> void:
+	if save_test and time > 90.0 and not _save_test_done:
+		_save_test_done = true
+		SaveGame.write(self)
+		print("SAVETEST saved units=%d buildings=%d money=%d" % [units.size(), buildings.size(), int(teams[0].money)])
+		var d := SaveGame.read()
+		pending_load = d
+		saved_map = int(d.map)
+		autotest_limit = 1e9
+		get_tree().reload_current_scene()
+		return
 	if feature_test:
 		_feature_step()
 	# اختبار الأسلحة الاستراتيجية: يطلق كل سلاح على قاعدة الخصم بالتتابع

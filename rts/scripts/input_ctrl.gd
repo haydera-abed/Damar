@@ -102,7 +102,7 @@ func _pan_screen(prev: Vector2, cur: Vector2) -> void:
 	var b = _plane_point(cur, focus.y)
 	if a == null or b == null:
 		return
-	var mv: Vector3 = a - b
+	var mv: Vector3 = (a - b) * Game.cam_speed
 	mv.y = 0.0
 	focus += mv
 	var dt := maxf(get_process_delta_time(), 0.008)

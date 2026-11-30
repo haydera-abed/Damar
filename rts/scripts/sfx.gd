@@ -52,6 +52,7 @@ func _ready() -> void:
 	_load_files()
 	for i in POOL:
 		var p := AudioStreamPlayer3D.new()
+		p.bus = "Effects"
 		p.unit_size = 30.0
 		p.max_distance = 260.0
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
