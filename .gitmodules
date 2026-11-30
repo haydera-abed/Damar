@@ -1,0 +1,3 @@
+[submodule "generals_zero_hour/port/external/dxvk"]
+	path = generals_zero_hour/port/external/dxvk
+	url = https://github.com/doitsujin/dxvk

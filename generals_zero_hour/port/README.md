@@ -62,12 +62,12 @@ ninja -C build -k 0      # -k 0: تابع رغم الأخطاء لرؤية ال�
 ## الرسوميات: DirectX 8 عبر DXVK (Vulkan)
 
 اخترنا DXVK Native (رخصة zlib) لترجمة DirectX 8 إلى Vulkan؛ هاتف الهدف (Galaxy S24 Ultra،
-Adreno 750) يدعم Vulkan 1.3 الذي يتطلبه DXVK. DXVK غير مخزّن في المستودع:
-`build_dxvk.sh <مجلد>` يجلبه بالإصدار المختبَر ويبنيه، ثم:
+Adreno 750) يدعم Vulkan 1.3 الذي يتطلبه DXVK. DXVK وحدة فرعية (git submodule) في
+`port/external/dxvk` مثبّتة على الإصدار المختبَر:
 
 ```bash
-cmake -S port -B build -G Ninja -DGZH_BUILD_DEVICE=ON -DGZH_USE_DXVK=ON \
-      -DGZH_DXVK_DIR=<مجلد>/dxvk -DGZH_DXVK_BUILD=<مجلد>/dxvk-build
+port/build_dxvk.sh                     # يجهّز الوحدة الفرعية ويبني DXVK
+cmake -S port -B build -G Ninja -DGZH_BUILD_DEVICE=ON -DGZH_USE_DXVK=ON
 ```
 
 `compat/windows.h` و `objbase.h` و `ocidl.h` تمرّر إلى ملفات DXVK (COM و IUnknown)، و

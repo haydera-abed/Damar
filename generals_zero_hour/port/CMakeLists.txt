@@ -19,8 +19,8 @@ add_compile_options("SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/compat/win32_com
 
 # Renderer: DirectX 8 through DXVK Native (Vulkan). See build_dxvk.sh.
 option(GZH_USE_DXVK "Build the renderer against DXVK Native's D3D8" OFF)
-set(GZH_DXVK_DIR "" CACHE PATH "DXVK source checkout (see build_dxvk.sh)")
-set(GZH_DXVK_BUILD "" CACHE PATH "DXVK meson build directory")
+set(GZH_DXVK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/dxvk" CACHE PATH "DXVK source (git submodule)")
+set(GZH_DXVK_BUILD "${CMAKE_CURRENT_SOURCE_DIR}/external/dxvk-build" CACHE PATH "DXVK meson build directory (build_dxvk.sh)")
 if(GZH_USE_DXVK)
   if(NOT EXISTS "${GZH_DXVK_DIR}/include/native/directx/d3d8.h")
     message(FATAL_ERROR "GZH_DXVK_DIR must point at a DXVK checkout (run build_dxvk.sh)")
