@@ -805,35 +805,26 @@ static func _team_marks(d: Dictionary, kind: String, size: Vector3, tc: Color, i
 	(fl.root as Node3D).position = base
 	(fl.root as Node3D).rotation.y = PI * 0.5
 	root.add_child(fl.root)
-	# لوحة تعريف جوي بلون الفريق على سطح المركبة (كما تفعل الجيوش الحقيقية): على البرج إن وُجد
-	var pnl := id_panel(tc, size)
-	if d.get("turret") and is_instance_valid(d.turret):
-		# على سطح البرج فيدور معه: نحسب موضع البرج بالنسبة لجذر النموذج ثم نعكسه
-		var tur: Node3D = d.turret
-		var rel := _rel_xform(tur, root)
-		var want := Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(rel.origin.x, size.y + 0.03, rel.origin.z))
-		pnl.rotation = Vector3.ZERO
-		pnl.transform = rel.affine_inverse() * want
-		tur.add_child(pnl)
-	else:
-		pnl.position = Vector3(0, size.y + 0.03, 0)
-		root.add_child(pnl)
+
 
 
 ## تمويه الجيش: يضرب ألوان خامات النموذج بلون الجيش (لا يمس علامات الفريق ذات المادة الخاصة)
 static var _camo_cache := {}
 
 
-static func apply_camo(n: Node, camo: Color, sat := 1.0) -> void:
-	if camo.a <= 0.0 and absf(sat - 1.0) < 0.03:
+static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, team_mode := 0) -> void:
+	if camo.a <= 0.0 and absf(sat - 1.0) < 0.03 and team_mode == 0:
 		return
 	if n is MeshInstance3D and (n as MeshInstance3D).material_override == null and (n as MeshInstance3D).mesh:
 		var mi := n as MeshInstance3D
+		var bb: AABB = mi.mesh.get_aabb()
 		for s in mi.mesh.get_surface_count():
+			if mi.get_surface_override_material(s) != null:
+				continue
 			var m := mi.get_active_material(s)
 			if not (m is StandardMaterial3D) or (m as StandardMaterial3D).albedo_texture == null:
 				continue
-			var key := "%d_%s_%.2f" % [m.get_instance_id(), camo.to_html(), sat]
+			var key := "%d_%s_%.2f_%s_%d_%d" % [m.get_instance_id(), camo.to_html(), sat, team.to_html(), team_mode, mi.mesh.get_instance_id()]
 			if not _camo_cache.has(key):
 				var sm := m as StandardMaterial3D
 				var cm := ShaderMaterial.new()
@@ -843,6 +834,10 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0) -> void:
 				cm.set_shader_parameter("camo", Vector3(camo.r, camo.g, camo.b))
 				cm.set_shader_parameter("strength", camo.a)
 				cm.set_shader_parameter("sat", sat)
+				cm.set_shader_parameter("team", Vector3(team.r, team.g, team.b))
+				cm.set_shader_parameter("team_mode", team_mode)
+				cm.set_shader_parameter("yr", Vector2(bb.position.y, bb.end.y))
+				cm.set_shader_parameter("xr", Vector2(bb.position.x, bb.end.x))
 				if sm.normal_enabled and sm.normal_texture:
 					cm.set_shader_parameter("normal_tex", sm.normal_texture)
 					cm.set_shader_parameter("has_normal", true)
@@ -852,7 +847,7 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0) -> void:
 				_camo_cache[key] = cm
 			mi.set_surface_override_material(s, _camo_cache[key])
 	for c in n.get_children():
-		apply_camo(c, camo, sat)
+		apply_camo(c, camo, sat, team, team_mode)
 
 
 static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dictionary:
@@ -1019,39 +1014,6 @@ static func _rel_xform(n: Node3D, ancestor: Node3D) -> Transform3D:
 			t = (cur as Node3D).transform * t
 		cur = cur.get_parent()
 	return t
-
-
-## لوحة تعريف جوي ملوّنة (لون الفريق بإطار وشيفرون أبيض) فوق المركبة
-static func id_panel(tc: Color, size: Vector3) -> MeshInstance3D:
-	var key := tc.to_html()
-	if not _panel_tex.has(key):
-		var img := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
-		for y in 32:
-			for x in 32:
-				var e: int = mini(mini(x, 31 - x), mini(y, 31 - y))
-				var c := tc.darkened(0.15)
-				if e < 2:
-					c = Color(0.95, 0.95, 0.9)
-				if absf((y - 16) - absf(x - 15.5) * 0.7 + 2) < 2.2 and absf(x - 15.5) < 9:
-					c = Color(0.95, 0.95, 0.9)
-				img.set_pixel(x, y, c)
-		_panel_tex[key] = ImageTexture.create_from_image(img)
-	var mi := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	var s := minf(size.x, size.z) * 0.36
-	q.size = Vector2(s, s)
-	mi.mesh = q
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = _panel_tex[key]
-	m.roughness = 0.8
-	m.emission_enabled = true
-	m.emission = tc
-	m.emission_energy_multiplier = 0.08
-	m.albedo_color = Color(0.85, 0.85, 0.85)
-	mi.material_override = m
-	mi.rotation.x = -PI / 2
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
 
 
 static var _blob_tex: Texture2D

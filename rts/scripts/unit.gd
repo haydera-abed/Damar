@@ -82,7 +82,14 @@ func setup(m: Node, t: int, k: String) -> void:
 	model = Models.unit_model(k, Data.TEAM_COLORS[t])
 	# تمويه الجيش للمركبات، وتوحيد التشبّع لكل النماذج (والجنود بلا تمويه)
 	var camo: Color = Data.FACTIONS[m.teams[t].faction].camo if not k in Models.SOLDIERS else Color(1, 1, 1, 0)
-	Models.apply_camo(model.root, camo, ModelStyle.sat(k))
+	if is_vehicle:
+		# لون الفريق: البرج كله، وشريطان على هيكل المركبة
+		var tc: Color = Data.TEAM_COLORS[t]
+		if model.get("turret"):
+			Models.apply_camo(model.turret, camo, ModelStyle.sat(k), tc, 2)
+		Models.apply_camo(model.root, camo, ModelStyle.sat(k), tc, 1)
+	else:
+		Models.apply_camo(model.root, camo, ModelStyle.sat(k))
 	body = model.root
 	if not air:
 		var cs := Models.contact_shadow(radius * 2.6 + (0.6 if is_vehicle else 0.3), radius * (3.2 if is_vehicle else 2.6) + 0.6)
