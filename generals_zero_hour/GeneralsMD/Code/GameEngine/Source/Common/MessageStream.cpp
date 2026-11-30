@@ -113,7 +113,8 @@ GameMessageArgumentDataType GameMessage::getArgumentDataType( Int argIndex )
 		return ARGUMENTDATATYPE_UNKNOWN;
 	}
 	int i=0;
-	for (GameMessageArgument *a = m_argList; a && (i < argIndex); a=a->m_next, ++i );
+	GameMessageArgument * a; // GZH_PORT: MSVC6 for-scope
+	for (a = m_argList; a && (i < argIndex); a=a->m_next, ++i );
 
 	if (a != NULL)
 	{

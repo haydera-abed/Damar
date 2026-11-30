@@ -124,7 +124,8 @@ typedef VecNamedReveal::iterator VecNamedRevealIt;
 
 class AttackPriorityInfo : public MemoryPoolObject, public Snapshot
 {
-	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(AttackPriorityInfo, "AttackPriorityInfo")		
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(AttackPriorityInfo, "AttackPriorityInfo")
+	friend class ScriptEngine; // GZH_PORT: ScriptEngine holds these by value		
 
 // friend bad for MPOs. (srj)
 //friend class ScriptEngine;

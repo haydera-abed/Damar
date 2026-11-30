@@ -287,3 +287,28 @@ inline UINT timeEndPeriod(UINT) { return 0; }
 #define _ttoi atoi
 #define _tcstol strtol
 #endif
+
+#ifndef _WIN32
+// ---- critical sections (recursive, like Win32's) ------------------------------
+#include <pthread.h>
+typedef struct _CRITICAL_SECTION { pthread_mutex_t m; } CRITICAL_SECTION, *LPCRITICAL_SECTION;
+inline void InitializeCriticalSection(CRITICAL_SECTION* cs) {
+  pthread_mutexattr_t a; pthread_mutexattr_init(&a);
+  pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+  pthread_mutex_init(&cs->m, &a); pthread_mutexattr_destroy(&a);
+}
+inline void DeleteCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_destroy(&cs->m); }
+inline void EnterCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_lock(&cs->m); }
+inline void LeaveCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_unlock(&cs->m); }
+inline BOOL TryEnterCriticalSection(CRITICAL_SECTION* cs) { return pthread_mutex_trylock(&cs->m) == 0; }
+#define lstrcpyn(d, s, n) (strncpy((d), (s), (n) - 1), (d)[(n) - 1] = 0, (d))
+#define lstrcpy strcpy
+#define lstrcat strcat
+#define lstrlen(s) ((int)strlen(s))
+#define lstrcmpi strcasecmp
+#define lstrcmp strcmp
+#endif
+
+#ifndef _WIN32
+#include <arpa/inet.h>   // htonl/ntohl and friends
+#endif

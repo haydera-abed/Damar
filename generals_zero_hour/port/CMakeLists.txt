@@ -31,6 +31,13 @@ gzh_library(WWMATH ${WW_COMMON})
 gzh_library(WWSAVELOAD ${WW_COMMON})
 gzh_library(WWUTIL ${WW_COMMON})
 gzh_library(COMPRESSION ${GZH_CODE}/Libraries/Source/Compression)
+# Online services (GameSpy, WOL browser) are shut down and their SDKs were not
+# released. These files are online-only and are left out; core files that still
+# reference GameSpy are being guarded one by one (see README.md).
+option(GZH_ENABLE_GAMESPY "Build the GameSpy online code (needs the GameSpy SDK)" OFF)
+if(NOT GZH_ENABLE_GAMESPY)
+  list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/GameNetwork/GameSpy/|/GameNetwork/GameSpy[A-Za-z]*\\.cpp$|/GameNetwork/WOLBrowser/|/Menus/WOL[A-Za-z]*\\.cpp$|/Menus/PopupLadderSelect\\.cpp$|/Menus/PopupPlayerInfo\\.cpp$|/INI/INIWebpageURL\\.cpp$")
+endif()
 gzh_library(GAMEENGINE ${WW_COMMON} ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngine/Include/Precompiled)
 
 # Platform-dependent layers (DirectX 8 / Win32 / Miles). Expected to fail until replaced.

@@ -75,7 +75,8 @@ ConnectionManager::~ConnectionManager(void)
 		m_transport = NULL;
 	}
 
-	for (Int i = 0; i < MAX_SLOTS; ++i) {
+	Int i; // GZH_PORT: MSVC6 for-scope
+	for (i = 0; i < MAX_SLOTS; ++i) {
 		if (m_frameData[i] != NULL) {
 			m_frameData[i]->deleteInstance();
 			m_frameData[i] = NULL;
@@ -127,7 +128,8 @@ ConnectionManager::~ConnectionManager(void)
  */
 ConnectionManager::ConnectionManager(void)
 {
-	for (Int i = 0; i < MAX_SLOTS; ++i) {
+	Int i; // GZH_PORT: MSVC6 for-scope
+	for (i = 0; i < MAX_SLOTS; ++i) {
 		m_frameData[i] = NULL;
 	}
 	m_transport = NULL;
@@ -151,7 +153,8 @@ void ConnectionManager::init()
 //	}
 //	m_transport->reset();
 
-	for (UnsignedInt i = 0; i < NUM_CONNECTIONS; ++i) {
+	UnsignedInt i; // GZH_PORT: MSVC6 for-scope
+	for (i = 0; i < NUM_CONNECTIONS; ++i) {
 		m_connections[i] = NULL;
 	}
 

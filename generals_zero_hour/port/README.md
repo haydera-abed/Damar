@@ -37,20 +37,24 @@ ninja -C build -k 0      # -k 0: تابع رغم الأخطاء لرؤية ال�
 | المكتبة | نجح | فشل | ملاحظة |
 |---|---|---|---|
 | WWSaveLoad | 12 | 0 | ✅ مكتملة |
-| WWMath | 30 | 5 | |
-| WWLib | 50 | 30 | |
+| WWMath | 34 | 1 | |
+| WWLib | 58 | 22 | |
 | Compression | 9 | 2 | |
-| GameEngine (منطق اللعبة) | 207 | 374 | |
-| WW3D2 (الرسوميات) | 33 | 76 | يعتمد على DirectX 8 |
-| GameEngineDevice | 20 | 82 | DirectX / Win32 / Miles |
+| GameEngine (منطق اللعبة) | 479 | 73 | مستبعد منها 29 ملف خاص باللعب عبر الإنترنت (GameSpy) |
+| WW3D2 (الرسوميات) | 41 | 68 | يعتمد على DirectX 8 |
+| GameEngineDevice | 39 | 63 | DirectX / Win32 / Miles |
 | WWAudio | 0 | 19 | Miles Sound System |
 
-المجموع: 367 ملفاً يُترجم من أصل 977.
+المجموع: 679 ملفاً يُترجم.
+
+أدوات إضافية: `fix_for_scope.py` (متغيرات حلقات `for` بأسلوب MSVC6)، و `compat/dinput.h`
+(رموز لوحة المفاتيح التي تستخدمها اللعبة داخلياً).
 
 ## الخطوات التالية
 
-1. إكمال المكتبات الأساسية و GameEngine (أخطاء C++ قديمة، ورموز لوحة المفاتيح `DIK_*`).
-2. استبعاد GameSpy (خدمة متوقفة) و WOL Browser.
+1. إكمال المكتبات الأساسية و GameEngine: الأخطاء الباقية معظمها استدعاءات Windows حقيقية
+   (Winsock، البحث عن الملفات، معلومات النظام) وملفات أساسية ما زالت تشير إلى GameSpy.
+2. فصل GameSpy عن الملفات الأساسية (GameEngine.cpp، Recorder.cpp، القوائم) ببدائل فارغة.
 3. طبقة منصة بـ SDL: النوافذ، الإدخال، الملفات، الوقت.
 4. استبدال DirectX 8 بـ OpenGL ES في `WW3D2`.
 5. الصوت: Miles ← OpenAL/miniaudio، والفيديو: Bink ← FFmpeg.

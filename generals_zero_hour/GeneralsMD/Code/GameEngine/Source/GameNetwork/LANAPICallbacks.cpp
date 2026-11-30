@@ -105,7 +105,8 @@ void LANAPI::OnAccept( UnsignedInt playerIP, Bool status )
 	if( AmIHost() )
 	{
 		
-		for (Int i = 0; i < MAX_SLOTS; i++)
+		Int i; // GZH_PORT: MSVC6 for-scope
+		for (i = 0; i < MAX_SLOTS; i++)
 		{
 			if (m_currentGame->getIP(i) == playerIP)
 			{
@@ -139,7 +140,8 @@ void LANAPI::OnHasMap( UnsignedInt playerIP, Bool status )
 	if( AmIHost() )
 	{
 		
-		for (Int i = 0; i < MAX_SLOTS; i++)
+		Int i; // GZH_PORT: MSVC6 for-scope
+		for (i = 0; i < MAX_SLOTS; i++)
 		{
 			if (m_currentGame->getIP(i) == playerIP)
 			{
