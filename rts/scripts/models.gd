@@ -807,8 +807,17 @@ static func _team_marks(d: Dictionary, kind: String, size: Vector3, tc: Color, i
 	root.add_child(fl.root)
 	# لوحة تعريف جوي بلون الفريق على سطح المركبة (كما تفعل الجيوش الحقيقية): على البرج إن وُجد
 	var pnl := id_panel(tc, size)
-	pnl.position = Vector3(0, size.y + 0.03, 0)
-	root.add_child(pnl)
+	if d.get("turret") and is_instance_valid(d.turret):
+		# على سطح البرج فيدور معه: نحسب موضع البرج بالنسبة لجذر النموذج ثم نعكسه
+		var tur: Node3D = d.turret
+		var rel := _rel_xform(tur, root)
+		var want := Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(rel.origin.x, size.y + 0.03, rel.origin.z))
+		pnl.rotation = Vector3.ZERO
+		pnl.transform = rel.affine_inverse() * want
+		tur.add_child(pnl)
+	else:
+		pnl.position = Vector3(0, size.y + 0.03, 0)
+		root.add_child(pnl)
 
 
 ## تمويه الجيش: يضرب ألوان خامات النموذج بلون الجيش (لا يمس علامات الفريق ذات المادة الخاصة)
@@ -999,6 +1008,17 @@ static func make_flag(tc: Color, faction: int, pole_h: float, length: float, hei
 
 
 static var _panel_tex := {}
+
+
+## تحويل عقدة بالنسبة لأحد أسلافها (تعمل قبل إضافة النموذج للمشهد)
+static func _rel_xform(n: Node3D, ancestor: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var cur: Node = n
+	while cur and cur != ancestor:
+		if cur is Node3D:
+			t = (cur as Node3D).transform * t
+		cur = cur.get_parent()
+	return t
 
 
 ## لوحة تعريف جوي ملوّنة (لون الفريق بإطار وشيفرون أبيض) فوق المركبة
