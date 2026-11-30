@@ -72,6 +72,8 @@ func setup(m: Node, t: int, k: String) -> void:
 	radius = data.radius
 	speed = data.speed
 	air = data.get("air", false)
+	jet = data.get("jet", false)
+	ammo = data.get("ammo", 0)
 	is_vehicle = armor == Data.ARMOR_HEAVY or air
 	if data.weapon != "":
 		weapon = Data.WEAPONS[data.weapon]
@@ -109,6 +111,8 @@ func setup(m: Node, t: int, k: String) -> void:
 		add_child(dust)
 	if is_vehicle and k != "harvester":
 		var s := Sfx.loop_stream("heli_loop" if air else "tank_loop")
+		if jet:
+			s = Sfx.loop_stream("jet")
 		if s:
 			engine = AudioStreamPlayer3D.new()
 			engine.bus = "Effects"
@@ -222,6 +226,128 @@ func _set_path(p: Vector3) -> void:
 
 # ------------------------------------------------------------------ التحديث
 
+# ------------------------------------------------------------------ الطائرات النفاثة
+
+var jet := false
+var ammo := 0
+var landed := true
+var home = null
+var pad := Vector3.ZERO
+var reload_t := 0.0
+var bank := 0.0
+var pad_heading := 0.0
+
+
+## مكان الطائرة على مدرج مطار فريقها (أربعة مواقف لكل مطار)
+func assign_pad() -> void:
+	home = null
+	var best := INF
+	for b in main.buildings:
+		if b.team == team and b.kind == "airfield" and b.complete and b.alive:
+			var used := 0
+			for u in main.units:
+				if u != self and u.jet and u.home == b:
+					used += 1
+			if used >= 4:
+				continue
+			var d: float = b.position.distance_to(position)
+			if d < best:
+				best = d
+				home = b
+				# مواقف في صف أمام المطار (ساحة الطائرات)
+				var front: Vector3 = b.dock_point() - b.position
+				front.y = 0.0
+				var fwd := front.normalized() if front.length() > 0.1 else Vector3(0, 0, 1)
+				var side := Vector3(fwd.z, 0, -fwd.x)
+				pad = b.position + fwd * (front.length() + 4.0) + side * (-8.25 + used * 5.5)
+				pad_heading = atan2(fwd.x, fwd.z)
+
+
+func _jet_tick(delta: float) -> void:
+	if cooldown > 0.0:
+		cooldown -= delta
+	if home == null or not Entity.valid(home):
+		assign_pad()
+	var max_ammo: int = data.get("ammo", 2)
+	if landed:
+		moving = false
+		# إعادة التذخير على المدرج
+		if ammo < max_ammo:
+			reload_t += delta * main.build_speed(team)
+			if reload_t >= 2.5:
+				reload_t = 0.0
+				ammo += 1
+		var go: bool = (state == ATTACK and Entity.valid(target) and ammo > 0) or state == MOVE
+		if not go:
+			state = IDLE
+			if not Entity.valid(home):
+				landed = false
+			return
+		landed = false
+	var dest := position
+	var returning: bool = ammo <= 0 or state == IDLE or state == GATHER_GO
+	if state == ATTACK and not Entity.valid(target):
+		state = IDLE
+		returning = true
+	if not returning and state == ATTACK:
+		dest = target.position
+		var to := Vector2(target.position.x - position.x, target.position.z - position.z)
+		var face := absf(wrapf(atan2(to.x, to.y) - heading, -PI, PI))
+		if to.length() < weapon.range and cooldown <= 0.0 and face < 0.6:
+			_jet_fire()
+			if ammo <= 0:
+				state = IDLE
+	elif not returning and state == MOVE:
+		dest = goal
+		if Vector2(goal.x - position.x, goal.z - position.z).length() < 6.0:
+			state = IDLE
+	if returning:
+		if Entity.valid(home):
+			dest = pad
+			if Vector2(pad.x - position.x, pad.z - position.z).length() < 2.5:
+				landed = true
+				state = IDLE
+				target = null
+				position = Vector3(pad.x, position.y, pad.z)
+				heading = pad_heading
+				return
+		else:
+			# بلا مطار: تحوم في مكانها
+			dest = position + Vector3(sin(heading + 0.8), 0, cos(heading + 0.8)) * 10.0
+	var want := atan2(dest.x - position.x, dest.z - position.z)
+	var diff := wrapf(want - heading, -PI, PI)
+	var turn := 2.0 if data.get("ammo", 2) > 2 else 1.4
+	heading += clampf(diff, -turn * delta, turn * delta)
+	bank = lerpf(bank, clampf(diff, -0.6, 0.6), minf(1.0, delta * 3.0))
+	var near_pad: bool = returning and Entity.valid(home) and Vector2(pad.x - position.x, pad.z - position.z).length() < 18.0
+	var spd: float = speed * (0.45 if near_pad else 1.0)
+	position = main.clamp_to_map(position + Vector3(sin(heading), 0, cos(heading)) * spd * delta)
+	moving = true
+
+
+func _jet_fire() -> void:
+	cooldown = weapon.cooldown
+	ammo -= 1
+	var muzzle := position + Vector3(sin(heading), -0.3, cos(heading)) * 1.5
+	var dmg: float = weapon.damage * weapon.mult[target.armor] * damage_mult()
+	if weapon.has("splash"):
+		main.fx.heavy_shot(muzzle, target.aim_point(), weapon, target, dmg, self)
+	else:
+		main.fx.shot(muzzle, target.aim_point(), weapon.fx, target, dmg, self)
+
+
+## الارتفاع: على المدرج قرب الأرض، وفي الجو أعلى من المروحيات؛ ميلان عند الانعطاف
+func _place_jet(delta: float) -> void:
+	var g: float = main.ground_y(position.x, position.z)
+	var want_alt: float = 0.35 if landed else Data.AIR_HEIGHT + 5.0
+	alt = move_toward(alt, want_alt, delta * (4.0 if landed else 7.0))
+	position.y = g + alt
+	var pitch := 0.0
+	if not landed and alt < want_alt - 0.5:
+		pitch = -0.25
+	body.rotation = Vector3(pitch, heading, -bank if not landed else 0.0)
+
+
 # ------------------------------------------------------------------ الحراسة ونقاط المسار
 
 var guarding := false
@@ -325,6 +451,11 @@ func stun(t: float) -> void:
 
 
 func tick(delta: float) -> void:
+	if jet:
+		_jet_tick(delta)
+		_place_jet(delta)
+		_animate(delta)
+		return
 	if stun_t > 0.0:
 		stun_t -= delta
 		moving = false

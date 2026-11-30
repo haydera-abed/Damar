@@ -220,6 +220,14 @@ static func unit_model(kind: String, tc: Color) -> Dictionary:
 	var gen := _generated_unit(kind, tc)
 	if not gen.is_empty():
 		return gen
+	if kind in ["fighter", "bomber"]:
+		# نموذج احتياطي للطائرات النفاثة
+		var jr := Node3D.new()
+		var jm := jet_model(tc)
+		jm.scale = Vector3.ONE * (1.0 if kind == "fighter" else 1.5)
+		jr.add_child(jm)
+		return {"root": jr, "turret": null, "muzzle": Vector3(0, 0, 3), "height": 1.5, "legs": [], "load": null,
+			"rotor": null, "tail_rotor": null, "blade": null, "anim": null}
 	if FALLBACK.has(kind):
 		var d := unit_model(FALLBACK[kind], tc)
 		if kind in ["heavy_tank", "artillery"]:

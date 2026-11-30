@@ -179,6 +179,8 @@ func _ready() -> void:
 			shot_base = true
 		elif a == "--shot-showcase":
 			shot_showcase = true
+		elif a == "--jet-test":
+			jet_test = true
 		elif a == "--tutorial":
 			tutorial_mode = true
 		elif a == "--save-test":
@@ -191,6 +193,8 @@ func _ready() -> void:
 			shot_damage = true
 		elif a == "--shot-defs":
 			shot_defs = true
+		elif a == "--shot-jets":
+			shot_jets = true
 		elif a == "--shot-pick":
 			shot_pick = true
 		elif a == "--super-test":
@@ -1522,7 +1526,14 @@ func cancel_unit(team: int, kind: String, src) -> bool:
 
 func on_unit_produced(b: Building, kind: String) -> void:
 	var u := spawn_unit(b.team, kind, b)
-	if kind == "harvester":
+	if u.jet:
+		# الطائرة النفاثة تقف على مدرج المطار حتى تُرسل
+		u.position = b.position
+		u.assign_pad()
+		u.position = u.pad
+		u.landed = true
+		u.heading = u.pad_heading
+	elif kind == "harvester":
 		u.auto_gather()
 	elif kind != "dozer":
 		u.cmd_move(b.rally + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
@@ -2186,6 +2197,7 @@ var _super_i := 0
 
 var feature_test := false
 var save_test := false
+var jet_test := false
 static var _save_test_done := false
 var _ft := {}
 
@@ -2286,7 +2298,40 @@ func _count_apc(tm: int) -> int:
 	return n
 
 
+func _jet_step() -> void:
+	var hq = null
+	for b in buildings:
+		if b.team == 0 and b.kind == "hq":
+			hq = b
+	if hq == null:
+		return
+	if time > 8.0 and not _ft.has("af"):
+		_ft.af = true
+		var c: Vector2i = grid.to_cell(hq.position) + Vector2i(8, -10)
+		var af := place_site(0, "airfield", c)
+		af.finish_instantly()
+		on_unit_produced(af, "fighter")
+		on_unit_produced(af, "bomber")
+		_ft.jets = units.filter(func(u) -> bool: return u.jet)
+		var enemy = null
+		for b in buildings:
+			if b.team == 1 and b.kind == "hq":
+				enemy = b
+		_ft.enemy = enemy
+		_ft.ehp = enemy.hp
+		for j in _ft.jets:
+			j.cmd_attack(enemy)
+		print("JET launched ", _ft.jets.size(), " landed=", _ft.jets[0].landed)
+	if _ft.has("af") and int(time) % 10 == 0 and not _ft.has("t%d" % int(time)):
+		_ft["t%d" % int(time)] = true
+		for j in _ft.jets:
+			if is_instance_valid(j):
+				print("JET t=%d %s ammo=%d landed=%s alt=%.1f state=%d enemy_hp=%.0f/%.0f" % [time, j.kind, j.ammo, j.landed, j.alt, j.state, _ft.enemy.hp if is_instance_valid(_ft.enemy) else -1, _ft.ehp])
+
+
 func _autotest_step(delta: float) -> void:
+	if jet_test:
+		_jet_step()
 	if save_test and time > 90.0 and not _save_test_done:
 		_save_test_done = true
 		SaveGame.write(self)
@@ -2317,6 +2362,7 @@ func _autotest_step(delta: float) -> void:
 
 
 var shot_pick := false
+var shot_jets := false
 var shot_defs := false
 var shot_damage := false
 
@@ -2339,6 +2385,30 @@ func _frame_battle() -> void:
 				bk._update_fire()
 			i += 1
 		input_ctrl.center_on(grid.to_world(c0 + Vector2i(5, 0)))
+		input_ctrl.dist = shot_dist
+		input_ctrl._apply()
+		return
+	if shot_jets:
+		var hqj = null
+		for b in buildings:
+			if b.team == 0 and b.kind == "hq":
+				hqj = b
+		var cj: Vector2i = grid.to_cell(hqj.position) + Vector2i(8, -10)
+		var af := place_site(0, "airfield", cj)
+		af.finish_instantly()
+		for k in ["fighter", "bomber", "fighter"]:
+			on_unit_produced(af, k)
+		var fl: Unit = spawn_at(0, "fighter", af.position + Vector3(-6, 0, -8))
+		fl.landed = false
+		fl.alt = Data.AIR_HEIGHT + 5.0
+		fl.state = Unit.MOVE
+		fl.goal = af.position + Vector3(60, 0, -60)
+		var fb: Unit = spawn_at(0, "bomber", af.position + Vector3(8, 0, -14))
+		fb.landed = false
+		fb.alt = Data.AIR_HEIGHT + 5.0
+		fb.state = Unit.MOVE
+		fb.goal = af.position + Vector3(-60, 0, -60)
+		input_ctrl.center_on(af.position + Vector3(0, 0, -6))
 		input_ctrl.dist = shot_dist
 		input_ctrl._apply()
 		return

@@ -5,10 +5,12 @@ extends RefCounted
 const K := {
 	"apc": [1.14, 1.20],
 	"artillery": [1.25, 0.98],
+	"bomber": [1.23, 1.35],
 	"buggy": [1.13, 0.84],
 	"conscript": [1.16, 0.91],
 	"dozer": [0.78, 0.70],
 	"drone": [0.91, 1.35],
+	"fighter": [1.12, 1.35],
 	"flak_tank": [1.14, 1.20],
 	"flamer": [1.14, 0.71],
 	"gunship": [1.35, 1.35],

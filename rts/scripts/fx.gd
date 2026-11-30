@@ -333,6 +333,18 @@ func shot(from: Vector3, to: Vector3, kind: String, target, dmg: float, attacker
 func heavy_shot(from: Vector3, to: Vector3, weapon: Dictionary, target, dmg: float, attacker) -> void:
 	var team: int = attacker.team if Entity.valid(attacker) else -1
 	var splash: float = weapon.get("splash", 3.0)
+	if weapon.fx == "bomb":
+		# قنبلة تسقط من الطائرة إلى الهدف
+		var land := to + Vector3(randf_range(-1.0, 1.0), 0, randf_range(-1.0, 1.0))
+		land.y = main.ground_y(land.x, land.z)
+		var bomb := MeshInstance3D.new()
+		bomb.mesh = Models.cyl_mesh(0.22, 0.22, 1.2, 8)
+		bomb.material_override = Models.mat(Color(0.2, 0.21, 0.18), 0.6, 0.4)
+		add_child(bomb)
+		bomb.position = from
+		movers.append({"node": bomb, "from": from, "to": land, "t": 0.0, "dur": 0.9, "kind": "shell", "team": team,
+			"dmg": dmg, "radius": splash, "size": 1.8})
+		return
 	if weapon.fx == "artillery":
 		var dir := (to - from).normalized()
 		_muzzle_blast(from, dir, 1.6)

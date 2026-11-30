@@ -33,16 +33,22 @@ void fragment() {
 	if (team_mode > 0) {
 		float hy = clamp((lp.y - yr.x) / max(yr.y - yr.x, 0.001), 0.0, 1.0);
 		float hx = clamp((lp.x - xr.x) / max(xr.y - xr.x, 0.001), 0.0, 1.0);
+		// الجوانب فقط: الأسطح العمودية تقريباً، لا السطح العلوي
+		vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		float side = 1.0 - smoothstep(0.35, 0.6, abs(wn.y));
 		float m;
 		if (team_mode == 2) {
-			m = smoothstep(0.15, 0.35, hy);
+			// جوانب البرج: شريط في منتصف ارتفاعه
+			m = side * smoothstep(0.2, 0.32, hy) * (1.0 - smoothstep(0.78, 0.9, hy));
 		} else {
-			m = smoothstep(0.5, 0.62, hy) * max(band(hx, 0.36, 0.07), band(hx, 0.7, 0.07));
+			// شريط جانبي على الهيكل يمتد على طوله مع فواصل (قطع صغيرة)
+			float stripe = smoothstep(0.38, 0.44, hy) * (1.0 - smoothstep(0.62, 0.68, hy));
+			float seg = step(0.18, fract(hx * 3.0));
+			m = side * stripe * seg * smoothstep(0.08, 0.14, hx) * (1.0 - smoothstep(0.88, 0.94, hx));
 		}
-		// لا نلوّن الأجزاء الداكنة جداً (إطارات، جنازير، زجاج)
 		m *= smoothstep(0.07, 0.16, l);
 		vec3 paint = team * (0.3 + l * 1.25);
-		col = mix(col, paint, m * 0.88);
+		col = mix(col, paint, m * 0.9);
 	}
 	ALBEDO = col;
 	ROUGHNESS = has_rough ? clamp(texture(rough_tex, UV).g * 0.95, 0.45, 1.0) : 0.88;

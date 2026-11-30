@@ -53,6 +53,8 @@ const WEAPONS := {
 	"mortar": {"damage": 48.0, "range": 22.0, "min_range": 6.0, "cooldown": 4.0, "mult": [1.0, 0.4, 0.8, 0.0],
 		"fx": "artillery", "splash": 3.0},
 	"flame": {"damage": 19.0, "range": 6.5, "cooldown": 0.35, "mult": [1.0, 0.35, 1.2, 0.0], "fx": "flame"},
+	"jet_missiles": {"damage": 85.0, "range": 16.0, "cooldown": 0.35, "mult": [0.6, 1.0, 0.8, 1.0], "fx": "rocket"},
+	"bomb_bay": {"damage": 380.0, "range": 6.0, "cooldown": 0.45, "mult": [1.0, 1.0, 1.2, 0.0], "fx": "bomb", "splash": 6.0},
 	"gatling": {"damage": 8.0, "range": 14.0, "cooldown": 0.12, "mult": [1.0, 0.25, 0.2, 0.9], "fx": "bullet"},
 	"td_gun": {"damage": 115.0, "range": 16.0, "cooldown": 2.6, "mult": [0.3, 1.0, 0.6, 0.0], "fx": "shell"},
 }
@@ -109,6 +111,13 @@ const UNITS := {
 		"sight": 24.0, "radius": 1.2, "weapon": "drone_missile", "producer": "airfield", "requires": [], "air": true},
 	"gunship": {"name": "مروحية حربية ثقيلة", "cost": 1700, "time": 16.0, "hp": 950.0, "armor": 3, "speed": 7.5,
 		"sight": 18.0, "radius": 2.2, "weapon": "gunship_guns", "producer": "airfield", "requires": ["refinery"], "air": true},
+	# الطائرات النفاثة: تقلع من المطار، تهاجم بذخيرة محدودة، ثم تعود لإعادة التذخير
+	"fighter": {"name": "مقاتلة نفاثة", "cost": 1400, "time": 13.0, "hp": 320.0, "armor": 3, "speed": 26.0,
+		"sight": 22.0, "radius": 1.6, "weapon": "jet_missiles", "producer": "airfield", "requires": [], "air": true,
+		"jet": true, "ammo": 4},
+	"bomber": {"name": "قاذفة استراتيجية", "cost": 2200, "time": 18.0, "hp": 520.0, "armor": 3, "speed": 19.0,
+		"sight": 20.0, "radius": 2.4, "weapon": "bomb_bay", "producer": "airfield", "requires": ["refinery"], "air": true,
+		"jet": true, "ammo": 2},
 	# درع البرق: سلاح متطور
 	"shock_trooper": {"name": "جندي الصاعقة", "cost": 300, "time": 6.0, "hp": 160.0, "armor": 0, "speed": 4.0,
 		"sight": 13.0, "radius": 0.5, "weapon": "arc", "producer": "barracks", "requires": []},
@@ -128,12 +137,12 @@ const UNITS := {
 ## الجيوش الثلاثة (أصلية): ما ينتجه كل مبنى، قائمة البناء، القدرات، والمزايا
 const FACTIONS := [
 	{"name": "جبهة الصقر", "desc": "جيش حديث متوازن: دبابات، عربات، ومروحيات هجومية.",
-		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "rocket"], "factory": ["jeep", "tank"], "airfield": ["heli"]},
+		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "rocket"], "factory": ["jeep", "tank"], "airfield": ["heli", "fighter", "bomber"]},
 		"build": ["power", "radar", "refinery", "barracks", "factory", "airfield", "turret", "aa", "gatling", "bunker", "wall", "tunnel", "hacker", "strategy", "silo"],
 		"powers": ["supply", "artillery", "airstrike"], "hp_mult": 1.0, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(0.5, 0.56, 0.32, 0.6), "super": {"id": "beam", "name": "مدفع الجسيمات", "weapon": "شعاع الجسيمات"}},
 	{"name": "الفيلق الحديدي", "desc": "قوة ثقيلة بطيئة: دبابات ضخمة، مدفعية بعيدة المدى وراجمات صواريخ.",
-		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "rocket"], "factory": ["heavy_tank", "flak_tank", "artillery", "mlrs"]},
-		"build": ["power", "radar", "refinery", "barracks", "factory", "turret", "aa", "gatling", "bunker", "wall", "tunnel", "hacker", "strategy", "silo"],
+		"produces": {"hq": ["dozer", "harvester"], "barracks": ["conscript", "rocket"], "factory": ["heavy_tank", "flak_tank", "artillery", "mlrs"], "airfield": ["fighter"]},
+		"build": ["power", "radar", "refinery", "barracks", "factory", "airfield", "turret", "aa", "gatling", "bunker", "wall", "tunnel", "hacker", "strategy", "silo"],
 		"powers": ["supply", "artillery", "carpet"], "hp_mult": 1.25, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(0.42, 0.44, 0.42, 0.78), "super": {"id": "nuke", "name": "منصة الصاروخ النووي", "weapon": "الصاروخ النووي"}},
 	{"name": "كتائب الصحراء", "desc": "مقاتلون سريعون رخيصون: سيارات مسلحة، عربات صواريخ، وكمائن. مبانيها تستهلك طاقة أقل.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["militia", "rpg_militia"], "factory": ["quad", "technical", "buggy", "old_tank"]},
@@ -141,7 +150,7 @@ const FACTIONS := [
 		"powers": ["supply", "ambush", "artillery"], "hp_mult": 0.9, "cost_mult": 0.85, "power_mult": 0.5, "camo": Color(1.0, 0.8, 0.5, 0.7), "super": {"id": "scud", "name": "منصة عاصفة الصواريخ", "weapon": "عاصفة الصواريخ"}},
 	{"name": "سرب العقاب", "desc": "قوة جوية: مسيّرات ومروحيات حربية ثقيلة، قنّاصون، وإنزال مظلي خلف خطوط العدو. طائراتها أرخص بـ25%.",
 		"produces": {"hq": ["dozer", "harvester"], "barracks": ["rifle", "sniper", "rocket"], "factory": ["apc", "jeep"],
-			"airfield": ["drone", "heli", "gunship"]},
+			"airfield": ["drone", "heli", "gunship", "fighter", "bomber"]},
 		"build": ["power", "radar", "refinery", "barracks", "factory", "airfield", "turret", "aa", "gatling", "bunker", "wall", "tunnel", "hacker", "strategy", "silo"],
 		"powers": ["supply", "paradrop", "airstrike"], "hp_mult": 0.95, "cost_mult": 1.0, "power_mult": 1.0, "air_cost_mult": 0.75, "camo": Color(0.45, 0.53, 0.66, 0.78), "super": {"id": "bomber", "name": "مطار القاذفة الثقيلة", "weapon": "القاذفة الثقيلة"}},
 	{"name": "درع البرق", "desc": "سلاح متطور: دبابات ليزر، جنود الصاعقة الكهربائية، صواريخ موجّهة، ونبضة تشلّ مركبات العدو.",
