@@ -40,6 +40,7 @@
 //#define write _write
 
 #else  //UNIX
+#include <winsock.h>	// GZH_PORT: compat/winsock.h maps Winsock names onto BSD sockets
 #include <netdb.h>
 #include <sys/types.h>
 #include <sys/socket.h>

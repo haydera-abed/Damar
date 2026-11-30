@@ -88,6 +88,8 @@
 #include "Common/MapObject.h"
 #endif
 
+static void hLineAddLooker(Int x1, Int x2, Int y, void *playerIndexVoid); // GZH_PORT: forward declaration
+
 #ifdef DUMP_PERF_STATS
 	long s_countInClosestObjects = 0;
 	long s_countInClosestObjectsThisFrame = 0;

@@ -1,2 +1,2 @@
 #pragma once
-#include "win32_compat.h"
+#include "winsock.h"

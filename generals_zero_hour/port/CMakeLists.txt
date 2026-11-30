@@ -22,6 +22,10 @@ function(gzh_library name)
   set_target_properties(${name} PROPERTIES LINKER_LANGUAGE CXX)
 endfunction()
 
+# Implementations behind compat/win32_compat.h.
+add_library(GZH_COMPAT STATIC compat/win32_compat.cpp)
+target_include_directories(GZH_COMPAT PRIVATE ${GZH_COMPAT})
+
 set(WWV "${GZH_CODE}/Libraries/Source/WWVegas")
 set(WW_COMMON ${WWV} ${WWV}/WWLib ${WWV}/WWDebug ${WWV}/WWMath ${WWV}/WWSaveLoad ${GZH_CODE}/Libraries/Include)
 
@@ -30,7 +34,7 @@ gzh_library(WWLIB ${WW_COMMON})
 gzh_library(WWMATH ${WW_COMMON})
 gzh_library(WWSAVELOAD ${WW_COMMON})
 gzh_library(WWUTIL ${WW_COMMON})
-gzh_library(COMPRESSION ${GZH_CODE}/Libraries/Source/Compression)
+gzh_library(COMPRESSION ${GZH_CODE}/Libraries/Source/Compression ${GZH_CODE}/Libraries/Include ${WWV}/WWLib)
 # Online services (GameSpy, WOL browser) are shut down and their SDKs were not
 # released. These files are online-only and are left out; core files that still
 # reference GameSpy are being guarded one by one (see README.md).

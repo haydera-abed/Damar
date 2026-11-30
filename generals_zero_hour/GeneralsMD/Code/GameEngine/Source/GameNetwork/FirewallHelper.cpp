@@ -1369,7 +1369,8 @@ Int FirewallHelperClass::getNATPortAllocationScheme(Int numPorts, UnsignedShort 
 	** 4. Check for relative scheme skipping 'n' ports. NAT32 behaves this way, it skips 100 ports
 	** each time.
 	*/
-	for (Int i=0 ; i<numPorts ; i++) {
+	Int i; // GZH_PORT: MSVC6 for-scope
+	for (i=0 ; i<numPorts ; i++) {
 		mangledPorts[i] -= originalPorts[i];
 	}
 
@@ -1530,7 +1531,8 @@ Int FirewallHelperClass::getFirewallRetries(FirewallBehaviorType behavior)
  *  returns TRUE if successful, FALSE otherwise.
  */
 Bool FirewallHelperClass::openSpareSocket(UnsignedShort port) {
-	for (Int i = 0; i < MAX_SPARE_SOCKETS; ++i) {
+	Int i; // GZH_PORT: MSVC6 for-scope
+	for (i = 0; i < MAX_SPARE_SOCKETS; ++i) {
 		if (m_spareSockets[i].port == 0) {
 			break;
 		}

@@ -43,6 +43,7 @@
 #define __int16 short
 #define __int32 int
 #define __int64 long long
+#define _int64 long long
 #define IN
 #define OUT
 #define OPTIONAL
@@ -311,4 +312,277 @@ inline BOOL TryEnterCriticalSection(CRITICAL_SECTION* cs) { return pthread_mutex
 
 #ifndef _WIN32
 #include <arpa/inet.h>   // htonl/ntohl and friends
+#endif
+
+#ifndef _WIN32
+// ============================================================================
+// Batch 2: Win32 APIs used by the core engine. Real implementations live in
+// win32_compat.cpp; anything purely Windows-specific (registry, fonts, windows)
+// is a harmless no-op until the SDL platform layer replaces the caller.
+// ============================================================================
+#include <fcntl.h>
+#include <pthread.h>
+#include <wctype.h>
+
+// ---- message boxes / keys / misc constants --------------------------------
+#define MB_DEFBUTTON1 0
+#define MB_DEFBUTTON2 0x100
+#define MB_DEFBUTTON3 0x200
+#define MB_RETRYCANCEL 5
+#define MB_YESNOCANCEL 3
+#define MB_ICONQUESTION 0x20
+#define VK_BACK 0x08
+#define VK_TAB 0x09
+#define VK_RETURN 0x0D
+#define VK_SHIFT 0x10
+#define VK_CONTROL 0x11
+#define VK_MENU 0x12
+#define VK_ESCAPE 0x1B
+#define VK_SPACE 0x20
+#define VK_LEFT 0x25
+#define VK_UP 0x26
+#define VK_RIGHT 0x27
+#define VK_DOWN 0x28
+#define VK_DELETE 0x2E
+#define UNLEN 256
+#define CP_ACP 0
+#define CP_UTF8 65001
+#define MAKEINTRESOURCE(i) ((LPSTR)(uintptr_t)(WORD)(i))
+typedef void* HACCEL;
+typedef void* HRSRC;
+typedef HANDLE HFILE;
+
+// ---- strings / CRT -----------------------------------------------------------
+int MultiByteToWideChar(UINT cp, DWORD flags, const char* src, int srclen, wchar_t* dst, int dstlen);
+int WideCharToMultiByte(UINT cp, DWORD flags, const wchar_t* src, int srclen, char* dst, int dstlen, const char* defchar, BOOL* useddef);
+void _splitpath(const char* path, char* drive, char* dir, char* fname, char* ext);
+void _makepath(char* path, const char* drive, const char* dir, const char* fname, const char* ext);
+inline int iswascii(wint_t c) { return c < 0x80; }
+#define _S_IFDIR S_IFDIR
+#define _S_IFREG S_IFREG
+#define _O_RDONLY O_RDONLY
+#define _O_WRONLY O_WRONLY
+#define _O_RDWR O_RDWR
+#define _O_CREAT O_CREAT
+#define _O_TRUNC O_TRUNC
+#define _O_APPEND O_APPEND
+#define _O_EXCL O_EXCL
+#define _O_BINARY 0
+#define _O_TEXT 0
+#define O_BINARY 0
+#define O_TEXT 0
+#define _S_IREAD S_IRUSR
+#define _S_IWRITE S_IWUSR
+// Functions, not macros: classes in the game have members named close/read/write.
+inline int _open(const char* p, int fl, int mode = 0644) { return ::open(p, fl, mode); }
+inline int _close(int fd) { return ::close(fd); }
+inline int _read(int fd, void* b, unsigned n) { return (int)::read(fd, b, n); }
+inline int _write(int fd, const void* b, unsigned n) { return (int)::write(fd, b, n); }
+inline long _lseek(int fd, long off, int wh) { return (long)::lseek(fd, off, wh); }
+inline long _tell(int fd) { return (long)::lseek(fd, 0, SEEK_CUR); }
+#define _mkdir(p) mkdir((p), 0755)
+long _filelength(int fd);
+
+// ---- files -------------------------------------------------------------------
+#define GENERIC_READ 0x80000000u
+#define GENERIC_WRITE 0x40000000u
+#define FILE_SHARE_READ 1
+#define FILE_SHARE_WRITE 2
+#define CREATE_NEW 1
+#define CREATE_ALWAYS 2
+#define OPEN_EXISTING 3
+#define OPEN_ALWAYS 4
+#define TRUNCATE_EXISTING 5
+#define FILE_ATTRIBUTE_READONLY 0x1
+#define FILE_ATTRIBUTE_HIDDEN 0x2
+#define FILE_ATTRIBUTE_DIRECTORY 0x10
+#define FILE_ATTRIBUTE_NORMAL 0x80
+#define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
+#define FILE_BEGIN 0
+#define FILE_CURRENT 1
+#define FILE_END 2
+#define INVALID_FILE_SIZE ((DWORD)0xFFFFFFFF)
+typedef struct _WIN32_FIND_DATA {
+  DWORD dwFileAttributes; FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime;
+  DWORD nFileSizeHigh, nFileSizeLow, dwReserved0, dwReserved1;
+  char cFileName[MAX_PATH]; char cAlternateFileName[14];
+} WIN32_FIND_DATA, *LPWIN32_FIND_DATA, WIN32_FIND_DATAA;
+HANDLE FindFirstFile(const char* pattern, WIN32_FIND_DATA* fd);
+BOOL FindNextFile(HANDLE h, WIN32_FIND_DATA* fd);
+BOOL FindClose(HANDLE h);
+DWORD GetFileAttributes(const char* path);
+BOOL DeleteFile(const char* path);
+BOOL CreateDirectory(const char* path, void* sec);
+BOOL RemoveDirectory(const char* path);
+BOOL MoveFile(const char* from, const char* to);
+BOOL CopyFile(const char* from, const char* to, BOOL failIfExists);
+DWORD GetCurrentDirectory(DWORD len, char* buf);
+BOOL SetCurrentDirectory(const char* path);
+DWORD GetModuleFileName(HMODULE, char* buf, DWORD len);
+UINT GetWindowsDirectory(char* buf, UINT len);
+DWORD GetTempPath(DWORD len, char* buf);
+UINT GetTempFileName(const char* dir, const char* prefix, UINT unique, char* out);
+BOOL GetDiskFreeSpace(const char* root, DWORD* spc, DWORD* bps, DWORD* freeClusters, DWORD* totalClusters);
+HANDLE CreateFile(const char* name, DWORD access, DWORD share, void* sec, DWORD disp, DWORD flags, HANDLE tmpl);
+BOOL ReadFile(HANDLE h, void* buf, DWORD n, DWORD* read, void* ovl);
+BOOL WriteFile(HANDLE h, const void* buf, DWORD n, DWORD* written, void* ovl);
+DWORD SetFilePointer(HANDLE h, LONG dist, LONG* high, DWORD method);
+DWORD GetFileSize(HANDLE h, DWORD* high);
+BOOL CloseHandle(HANDLE h);
+BOOL FlushFileBuffers(HANDLE h);
+BOOL GetFileTime(HANDLE h, FILETIME* c, FILETIME* a, FILETIME* w);
+LONG CompareFileTime(const FILETIME* a, const FILETIME* b);
+BOOL FileTimeToSystemTime(const FILETIME* f, SYSTEMTIME* s);
+BOOL FileTimeToLocalFileTime(const FILETIME* f, FILETIME* l);
+#define FindFirstFileA FindFirstFile
+#define FindNextFileA FindNextFile
+#define GetFileAttributesA GetFileAttributes
+#define DeleteFileA DeleteFile
+#define CreateDirectoryA CreateDirectory
+#define GetModuleFileNameA GetModuleFileName
+#define CreateFileA CreateFile
+
+// ---- memory / system info ----------------------------------------------------
+#define GMEM_FIXED 0
+#define GMEM_MOVEABLE 2
+#define GMEM_ZEROINIT 0x40
+#define GPTR (GMEM_FIXED | GMEM_ZEROINIT)
+inline HGLOBAL GlobalAlloc(UINT flags, size_t n) { return (flags & GMEM_ZEROINIT) ? calloc(1, n) : malloc(n); }
+inline HGLOBAL GlobalFree(HGLOBAL p) { free(p); return 0; }
+inline void* GlobalLock(HGLOBAL p) { return p; }
+inline BOOL GlobalUnlock(HGLOBAL) { return TRUE; }
+inline size_t GlobalSize(HGLOBAL) { return 0; }
+typedef struct _MEMORYSTATUS {
+  DWORD dwLength, dwMemoryLoad; size_t dwTotalPhys, dwAvailPhys, dwTotalPageFile, dwAvailPageFile, dwTotalVirtual, dwAvailVirtual;
+} MEMORYSTATUS, *LPMEMORYSTATUS;
+void GlobalMemoryStatus(MEMORYSTATUS* ms);
+typedef struct _OSVERSIONINFO {
+  DWORD dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId; char szCSDVersion[128];
+} OSVERSIONINFO, *LPOSVERSIONINFO, OSVERSIONINFOA;
+#define VER_PLATFORM_WIN32s 0
+#define VER_PLATFORM_WIN32_WINDOWS 1
+#define VER_PLATFORM_WIN32_NT 2
+BOOL GetVersionEx(OSVERSIONINFO* v);
+BOOL GetUserName(char* buf, DWORD* len);
+BOOL GetComputerName(char* buf, DWORD* len);
+#define MAX_COMPUTERNAME_LENGTH 15
+UINT GetDoubleClickTime();
+inline HMODULE GetModuleHandle(const char*) { return 0; }
+inline HMODULE LoadLibrary(const char*) { return 0; }
+inline BOOL FreeLibrary(HMODULE) { return TRUE; }
+inline FARPROC GetProcAddress(HMODULE, const char*) { return 0; }
+#define FORMAT_MESSAGE_ALLOCATE_BUFFER 0x100
+#define FORMAT_MESSAGE_IGNORE_INSERTS 0x200
+#define FORMAT_MESSAGE_FROM_SYSTEM 0x1000
+#define LANG_NEUTRAL 0
+#define SUBLANG_DEFAULT 1
+#define MAKELANGID(p, s) ((((WORD)(s)) << 10) | (WORD)(p))
+DWORD FormatMessage(DWORD flags, const void* src, DWORD id, DWORD lang, char* buf, DWORD size, va_list* args);
+typedef void* HLOCAL;
+inline HLOCAL LocalFree(HLOCAL p) { free(p); return 0; }
+
+// ---- threads / sync ----------------------------------------------------------
+uintptr_t _beginthread(void (*fn)(void*), unsigned stack, void* arg);
+uintptr_t _beginthreadex(void* sec, unsigned stack, unsigned (*fn)(void*), void* arg, unsigned flags, unsigned* id);
+HANDLE CreateMutex(void* sec, BOOL initialOwner, const char* name);
+BOOL ReleaseMutex(HANDLE h);
+DWORD WaitForSingleObject(HANDLE h, DWORD ms);
+#define INFINITE 0xFFFFFFFFu
+#define WAIT_OBJECT_0 0
+#define WAIT_TIMEOUT 258
+#define WAIT_ABANDONED 0x80
+#define WAIT_FAILED 0xFFFFFFFFu
+#define ERROR_SUCCESS 0
+#define ERROR_ALREADY_EXISTS 183
+#define ERROR_FILE_NOT_FOUND 2
+#define NO_ERROR 0
+
+// ---- registry: no-op (settings move to files in the SDL layer) -----------------
+typedef DWORD REGSAM;
+#define HKEY_CLASSES_ROOT ((HKEY)(uintptr_t)0x80000000)
+#define HKEY_CURRENT_USER ((HKEY)(uintptr_t)0x80000001)
+#define HKEY_LOCAL_MACHINE ((HKEY)(uintptr_t)0x80000002)
+#define KEY_READ 0x20019
+#define KEY_WRITE 0x20006
+#define KEY_ALL_ACCESS 0xF003F
+#define KEY_QUERY_VALUE 1
+#define KEY_SET_VALUE 2
+#define REG_SZ 1
+#define REG_BINARY 3
+#define REG_DWORD 4
+#define REG_OPTION_NON_VOLATILE 0
+inline LONG RegOpenKeyEx(HKEY, const char*, DWORD, REGSAM, HKEY*) { return ERROR_FILE_NOT_FOUND; }
+inline LONG RegCreateKeyEx(HKEY, const char*, DWORD, char*, DWORD, REGSAM, void*, HKEY*, DWORD*) { return ERROR_FILE_NOT_FOUND; }
+inline LONG RegQueryValueEx(HKEY, const char*, DWORD*, DWORD*, BYTE*, DWORD*) { return ERROR_FILE_NOT_FOUND; }
+inline LONG RegSetValueEx(HKEY, const char*, DWORD, DWORD, const BYTE*, DWORD) { return ERROR_FILE_NOT_FOUND; }
+inline LONG RegDeleteValue(HKEY, const char*) { return ERROR_FILE_NOT_FOUND; }
+inline LONG RegDeleteKey(HKEY, const char*) { return ERROR_FILE_NOT_FOUND; }
+inline LONG RegEnumKeyEx(HKEY, DWORD, char*, DWORD*, DWORD*, char*, DWORD*, FILETIME*) { return ERROR_FILE_NOT_FOUND; }
+inline LONG RegCloseKey(HKEY) { return ERROR_SUCCESS; }
+#define RegOpenKeyExA RegOpenKeyEx
+#define RegQueryValueExA RegQueryValueEx
+#define RegSetValueExA RegSetValueEx
+#define RegCreateKeyExA RegCreateKeyEx
+
+// ---- windows / fonts / resources: no-op --------------------------------------
+inline BOOL SetWindowText(HWND, const char*) { return TRUE; }
+inline int AddFontResource(const char*) { return 1; }
+inline BOOL RemoveFontResource(const char*) { return TRUE; }
+inline HRSRC FindResource(HMODULE, const char*, const char*) { return 0; }
+inline HGLOBAL LoadResource(HMODULE, HRSRC) { return 0; }
+inline void* LockResource(HGLOBAL) { return 0; }
+inline DWORD SizeofResource(HMODULE, HRSRC) { return 0; }
+inline BOOL ShowWindow(HWND, int) { return TRUE; }
+inline BOOL SetForegroundWindow(HWND) { return TRUE; }
+inline HWND GetForegroundWindow() { return 0; }
+inline int ShowCursor(BOOL) { return 0; }
+inline BOOL SetCursorPos(int, int) { return TRUE; }
+inline BOOL GetCursorPos(POINT* p) { if (p) p->x = p->y = 0; return TRUE; }
+inline BOOL ClipCursor(const RECT*) { return TRUE; }
+inline BOOL GetClientRect(HWND, RECT* r) { if (r) r->left = r->top = r->right = r->bottom = 0; return TRUE; }
+inline BOOL GetWindowRect(HWND, RECT* r) { return GetClientRect(0, r); }
+inline LRESULT SendMessage(HWND, UINT, WPARAM, LPARAM) { return 0; }
+inline BOOL PostMessage(HWND, UINT, WPARAM, LPARAM) { return TRUE; }
+inline int GetSystemMetrics(int) { return 0; }
+inline short GetAsyncKeyState(int) { return 0; }
+inline short GetKeyState(int) { return 0; }
+inline HINSTANCE ShellExecute(HWND, const char*, const char*, const char*, const char*, int) { return 0; }
+#define SW_SHOW 5
+#define SW_SHOWNORMAL 1
+#define SW_HIDE 0
+#define SW_MINIMIZE 6
+#define SW_RESTORE 9
+#define SM_CXSCREEN 0
+#define SM_CYSCREEN 1
+#define WM_USER 0x400
+#define WM_CLOSE 0x10
+#define WM_QUIT 0x12
+#endif // !_WIN32
+
+#ifndef _WIN32
+// ---- batch 3 -------------------------------------------------------------------
+inline void DebugBreak() { __builtin_trap(); }
+#define LOCALE_SYSTEM_DEFAULT 0x800
+#define LOCALE_USER_DEFAULT 0x400
+#define THREAD_PRIORITY_IDLE (-15)
+#define THREAD_PRIORITY_LOWEST (-2)
+#define THREAD_PRIORITY_BELOW_NORMAL (-1)
+#define THREAD_PRIORITY_NORMAL 0
+#define THREAD_PRIORITY_ABOVE_NORMAL 1
+#define THREAD_PRIORITY_HIGHEST 2
+#define THREAD_PRIORITY_TIME_CRITICAL 15
+inline BOOL SetThreadPriority(HANDLE, int) { return TRUE; }
+inline HANDLE GetCurrentThread() { return 0; }
+inline HANDLE GetCurrentProcess() { return 0; }
+typedef struct tagMSG { HWND hwnd; UINT message; WPARAM wParam; LPARAM lParam; DWORD time; POINT pt; } MSG, *LPMSG;
+#define PM_NOREMOVE 0
+#define PM_REMOVE 1
+inline BOOL PeekMessage(MSG*, HWND, UINT, UINT, UINT) { return FALSE; }
+inline BOOL GetMessage(MSG*, HWND, UINT, UINT) { return FALSE; }
+inline BOOL TranslateMessage(const MSG*) { return FALSE; }
+inline LRESULT DispatchMessage(const MSG*) { return 0; }
+inline int TranslateAccelerator(HWND, HACCEL, MSG*) { return 0; }
+inline BOOL IsDialogMessage(HWND, MSG*) { return FALSE; }
+inline BOOL SetWindowTextW(HWND, const wchar_t*) { return TRUE; }
+DWORD FormatMessageW(DWORD flags, const void* src, DWORD id, DWORD lang, wchar_t* buf, DWORD size, va_list* args);
 #endif
