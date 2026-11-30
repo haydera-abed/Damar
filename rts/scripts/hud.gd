@@ -53,6 +53,22 @@ func _ready() -> void:
 	add_child(root)
 	overlay = Overlay.new()
 	overlay.main = main
+	# تعتيم خفيف لأطراف الشاشة (Vignette) تحت الواجهة
+	var vig := TextureRect.new()
+	var vg := GradientTexture2D.new()
+	vg.fill = GradientTexture2D.FILL_RADIAL
+	vg.fill_from = Vector2(0.5, 0.5)
+	vg.fill_to = Vector2(1.05, 1.05)
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0))
+	g.set_color(1, Color(0, 0, 0, 0.42))
+	g.add_point(0.55, Color(0, 0, 0, 0))
+	vg.gradient = g
+	vig.texture = vg
+	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vig.stretch_mode = TextureRect.STRETCH_SCALE
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(vig)
 	root.add_child(overlay)
 	_build_top()
 	_build_powers()

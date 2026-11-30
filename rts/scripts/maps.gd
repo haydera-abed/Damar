@@ -4,16 +4,16 @@ extends RefCounted
 ## الخريطة 96×96 خلية (192×192 متراً).
 
 const THEMES := {
-	"desert": {"sand": "gravelly_sand", "dry": "dry_ground_01", "road": "rocky_trail", "rock": "rock_boulder_dry",
+	"desert": {"hdri": "goegap", "sand": "gravelly_sand", "dry": "dry_ground_01", "road": "rocky_trail", "rock": "rock_boulder_dry",
 		"sun": Color(1.0, 0.92, 0.8), "fog": Color(0.78, 0.72, 0.62), "sky_top": Color(0.36, 0.52, 0.74),
 		"horizon": Color(0.82, 0.76, 0.66), "rock_tint": 0.62},
-	"oasis": {"sand": "gravelly_sand", "dry": "aerial_grass_rock", "road": "rocky_trail", "rock": "rock_boulder_dry",
+	"oasis": {"hdri": "kloofendal_43d_clear_puresky", "sand": "gravelly_sand", "dry": "aerial_grass_rock", "road": "rocky_trail", "rock": "rock_boulder_dry",
 		"sun": Color(1.0, 0.95, 0.85), "fog": Color(0.75, 0.75, 0.68), "sky_top": Color(0.32, 0.52, 0.8),
 		"horizon": Color(0.8, 0.8, 0.72), "rock_tint": 0.6},
-	"snow": {"sand": "snow_field_aerial", "dry": "snow_field_aerial", "road": "rocky_trail", "rock": "rock_boulder_dry",
+	"snow": {"hdri": "winter_sky", "sand": "snow_field_aerial", "dry": "snow_field_aerial", "road": "rocky_trail", "rock": "rock_boulder_dry",
 		"sun": Color(0.9, 0.93, 1.0), "fog": Color(0.82, 0.85, 0.9), "sky_top": Color(0.45, 0.55, 0.7),
 		"horizon": Color(0.85, 0.87, 0.9), "rock_tint": 0.45},
-	"city": {"sand": "gravelly_sand", "dry": "dry_ground_01", "road": "asphalt_02", "rock": "rock_boulder_dry",
+	"city": {"hdri": "qwantani_noon_puresky", "sand": "gravelly_sand", "dry": "dry_ground_01", "road": "asphalt_02", "rock": "rock_boulder_dry",
 		"sun": Color(1.0, 0.9, 0.78), "fog": Color(0.76, 0.7, 0.62), "sky_top": Color(0.4, 0.52, 0.7),
 		"horizon": Color(0.8, 0.74, 0.65), "rock_tint": 0.6},
 }

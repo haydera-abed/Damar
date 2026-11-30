@@ -8,7 +8,16 @@ static var skip_menu := false
 static var high_quality := true
 ## جودة الرسوم: 0 منخفضة، 1 متوسطة، 2 عالية (تُحفظ بين الجلسات)
 static var quality := -1
-const QUALITY_NAMES := ["منخفضة", "متوسطة", "عالية"]
+const QUALITY_NAMES := ["منخفضة", "متوسطة", "عالية", "فائقة"]
+
+
+## الجودة الفائقة متاحة فقط مع المُصيّر المتقدم (نسخة «ألترا» من اللعبة)
+static func ultra_available() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus"
+
+
+static func max_quality() -> int:
+	return 3 if ultra_available() else 2
 
 
 static func load_quality() -> void:
@@ -18,6 +27,9 @@ static func load_quality() -> void:
 	quality = 1
 	if cf.load("user://settings.cfg") == OK:
 		quality = int(cf.get_value("gfx", "quality", 1))
+	elif ultra_available():
+		quality = 3
+	quality = mini(quality, max_quality())
 	high_quality = quality > 0
 
 
@@ -232,11 +244,21 @@ func _build_environment() -> void:
 	sm.ground_bottom_color = Color(0.35, 0.3, 0.24)
 	sm.sun_angle_max = 20.0
 	sky.sky_material = sm
+	# سماء حقيقية مصوّرة (HDRI من Poly Haven): تعطي إضاءة محيطة وانعكاسات واقعية
+	var hdri_path := "res://assets/sky/%s.hdr" % th.get("hdri", "")
+	if ResourceLoader.exists(hdri_path):
+		var pm := PanoramaSkyMaterial.new()
+		pm.panorama = load(hdri_path)
+		pm.energy_multiplier = th.get("hdri_energy", 1.0)
+		sky.sky_material = pm
+		sky.radiance_size = Sky.RADIANCE_SIZE_128
+		sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.3
-	e.ambient_light_sky_contribution = 0.75
+	e.ambient_light_energy = 0.45
+	e.ambient_light_sky_contribution = 0.85
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.tonemap_exposure = 1.05
 	e.tonemap_white = 6.0
@@ -250,6 +272,16 @@ func _build_environment() -> void:
 	e.adjustment_enabled = true
 	e.adjustment_contrast = 1.12
 	e.adjustment_saturation = 1.08
+	# تدرّج لوني سينمائي: ظلال تميل للزرقة الخفيفة وإضاءات دافئة
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.02, 0.03, 0.06))
+	grad.set_color(1, Color(1.0, 0.98, 0.93))
+	grad.add_point(0.25, Color(0.2, 0.22, 0.25))
+	grad.add_point(0.6, Color(0.62, 0.6, 0.56))
+	var gt := GradientTexture1D.new()
+	gt.gradient = grad
+	gt.width = 256
+	e.adjustment_color_correction = gt
 	env.environment = e
 	env_res = e
 	add_child(env)
@@ -264,6 +296,7 @@ func _build_environment() -> void:
 	add_child(sun)
 	apply_quality()
 	camera = Camera3D.new()
+	camera.attributes = CameraAttributesPractical.new()
 	camera.fov = 38.0
 	camera.far = 500.0
 	add_child(camera)
@@ -277,26 +310,48 @@ func apply_quality() -> void:
 	load_quality()
 	high_quality = quality > 0
 	var vp := get_viewport()
+	# الجودة الفائقة: ظلال محيطية، إضاءة منعكسة بين الأسطح، انعكاسات، وضباب حجمي بأشعة شمس مرئية
+	var ultra := quality == 3
+	env_res.ssao_enabled = ultra
+	env_res.ssao_radius = 1.6
+	env_res.ssao_intensity = 2.2
+	env_res.ssao_power = 1.4
+	env_res.ssao_detail = 0.6
+	env_res.ssil_enabled = ultra
+	env_res.ssil_radius = 6.0
+	env_res.ssil_intensity = 0.8
+	env_res.ssr_enabled = ultra
+	env_res.ssr_max_steps = 48
+	env_res.volumetric_fog_enabled = ultra
+	env_res.volumetric_fog_density = 0.006
+	env_res.volumetric_fog_albedo = env_res.fog_light_color
+	env_res.volumetric_fog_anisotropy = 0.6
+	env_res.volumetric_fog_length = 160.0
+	env_res.volumetric_fog_sky_affect = 0.2
+	sun.light_volumetric_fog_energy = 1.4
+	vp.use_taa = ultra
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if ultra else vp.screen_space_aa
 	sun.shadow_enabled = quality > 0
 	env_res.fog_enabled = quality > 0
 	env_res.glow_enabled = quality > 0
-	env_res.glow_intensity = 0.45 if quality == 2 else 0.3
-	env_res.glow_bloom = 0.06 if quality == 2 else 0.03
-	env_res.glow_hdr_threshold = 0.9 if quality == 2 else 1.0
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	env_res.glow_intensity = 0.45 if quality >= 2 else 0.3
+	env_res.glow_bloom = 0.06 if quality >= 2 else 0.03
+	env_res.glow_hdr_threshold = 0.9 if quality >= 2 else 1.0
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_2X][quality]
 	vp.scaling_3d_scale = 0.8 if quality == 0 else 1.0
-	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_4X if quality == 2 else Viewport.ANISOTROPY_2X
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.shadow_blur = 1.6 if quality == 2 else 1.0
-	RenderingServer.directional_shadow_atlas_set_size(4096 if quality == 2 else 2048, true)
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_4X if quality >= 2 else Viewport.ANISOTROPY_2X
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = 1.6 if quality >= 2 else 1.0
+	RenderingServer.directional_shadow_atlas_set_size(4096 if quality >= 2 else 2048, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if quality == 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if quality >= 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	get_tree().call_group("contact_shadow", "set_visible", quality > 0)
+	_apply_vegetation_quality()
 
 
 func toggle_quality() -> void:
 	load_quality()
-	quality = (quality + 1) % 3
+	quality = (quality + 1) % (max_quality() + 1)
 	save_quality()
 	apply_quality()
 
@@ -433,6 +488,7 @@ func _generate_map() -> void:
 	om.set_shader_parameter("map_size", size)
 	ore_mm = _multimesh(Models.box_mesh(Vector3.ONE), om, ore_xfs, ore_cols)
 	_place_props(rng)
+	_place_vegetation(rng)
 
 
 func _place_structure(kind: String, o: Vector2i) -> void:
@@ -531,6 +587,106 @@ func _near_base(c: Vector2i, r: float) -> bool:
 
 
 ## براميل وصناديق عسكرية وإطارات (Poly Haven CC0) حول الساحة
+var vegetation: Array = []
+
+
+## صورة خصلة عشب: أوراق رفيعة مدببة تتفرع من القاعدة
+func _grass_texture() -> Texture2D:
+	var W := 64
+	var img := Image.create_empty(W, W, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var r := RandomNumberGenerator.new()
+	r.seed = 99
+	for b in 16:
+		var x0 := r.randf_range(18, 46)
+		var lean := r.randf_range(-0.45, 0.45)
+		var h := r.randf_range(30, 62)
+		var wid := r.randf_range(1.6, 2.6)
+		for y in int(h):
+			var k := float(y) / h
+			var cx := x0 + lean * y + lean * y * k * 0.6
+			var half := wid * (1.0 - k)
+			for x in range(int(cx - half - 1), int(cx + half + 2)):
+				if x < 0 or x >= W:
+					continue
+				if absf(x - cx) <= half + 0.3:
+					var c := Color(0.85, 0.85, 0.8).lerp(Color(1, 1, 0.9), k) * r.randf_range(0.85, 1.0)
+					img.set_pixel(x, W - 1 - y, Color(c.r, c.g, c.b, 1.0))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## خصلة: ثلاثة مستويات متقاطعة
+func _tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 3:
+		var a := i * PI / 3.0
+		var d := Vector3(cos(a), 0, sin(a)) * 0.5
+		var v := [-d, d, d + Vector3(0, 1, 0), -d + Vector3(0, 1, 0)]
+		var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+		for idx in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(uv[idx])
+			st.add_vertex(v[idx])
+	return st.commit()
+
+
+## غطاء نباتي وحصى حسب البيئة: عشب جاف في الصحراء، أخضر كثيف في الواحة، أعشاب ضارة في المدينة
+func _place_vegetation(rng: RandomNumberGenerator) -> void:
+	var theme: String = map_def.theme
+	var cfg := {"desert": [2200, Color(0.78, 0.66, 0.42), Color(0.62, 0.55, 0.36)],
+		"oasis": [5200, Color(0.42, 0.55, 0.22), Color(0.6, 0.62, 0.3)],
+		"city": [1100, Color(0.55, 0.55, 0.32), Color(0.68, 0.6, 0.4)],
+		"snow": [700, Color(0.7, 0.62, 0.45), Color(0.55, 0.5, 0.4)]}
+	var c: Array = cfg.get(theme, cfg.desert)
+	var xfs: Array = []
+	var cols: Array = []
+	var pebbles: Array = []
+	var pcols: Array = []
+	var world_size := Vector2(Data.MAP_W, Data.MAP_H) * Data.CELL
+	var tries := 0
+	while xfs.size() < int(c[0]) and tries < int(c[0]) * 6:
+		tries += 1
+		# خصلات متجمعة في بقع طبيعية
+		var p := Vector2(rng.randf_range(4, world_size.x - 4), rng.randf_range(4, world_size.y - 4))
+		var cell := grid.to_cell(Vector3(p.x, 0, p.y))
+		if not grid.is_free(cell) or grid.ore_at(cell) > 0.0 or _near_base(cell, 9):
+			continue
+		if terrain._road_dist(p) < 3.5:
+			continue
+		var n := rng.randi_range(2, 6)
+		for k in n:
+			var q := p + Vector2(rng.randf_range(-1.8, 1.8), rng.randf_range(-1.8, 1.8))
+			var y := terrain.height(q.x, q.y)
+			var s := rng.randf_range(0.35, 0.75) * (1.25 if theme == "oasis" else 1.0)
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.3, s, s * 1.3))
+			xfs.append(Transform3D(b, Vector3(q.x, y - 0.03, q.y)))
+			cols.append((c[1] as Color).lerp(c[2], rng.randf()))
+		if rng.randf() < 0.45:
+			var q2 := p + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5))
+			var s2 := rng.randf_range(0.08, 0.22)
+			pebbles.append(Transform3D(Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU).scaled(Vector3(s2, s2 * 0.6, s2)),
+				Vector3(q2.x, terrain.height(q2.x, q2.y) + s2 * 0.1, q2.y)))
+			pcols.append(Color(0.62, 0.58, 0.52).darkened(rng.randf() * 0.35))
+	var gm := ShaderMaterial.new()
+	gm.shader = preload("res://shaders/grass.gdshader")
+	gm.set_shader_parameter("tex", _grass_texture())
+	var mm := _multimesh(_tuft_mesh(), gm, xfs, cols)
+	vegetation.append(mm)
+	var rm := Models.tmat("rock_boulder_dry", Color(0.85, 0.82, 0.78), 1.0, 0.9)
+	rm.vertex_color_use_as_albedo = true
+	var pm := _multimesh(Models.rock_mesh(5), rm, pebbles, pcols)
+	vegetation.append(pm)
+	_apply_vegetation_quality()
+
+
+func _apply_vegetation_quality() -> void:
+	for mm in vegetation:
+		var m := mm as MultiMesh
+		m.visible_instance_count = 0 if quality == 0 else (int(m.instance_count * 0.55) if quality == 1 else -1)
+
+
 func _place_props(rng: RandomNumberGenerator) -> void:
 	var scenes := {}
 	for n in ["Barrel_01", "old_military_crate", "wooden_military_crate", "old_tyre"]:

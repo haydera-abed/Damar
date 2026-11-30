@@ -55,6 +55,13 @@ func _apply() -> void:
 	var pitch := PITCH - (1.0 - (dist - MIN_DIST) / (MAX_DIST - MIN_DIST)) * deg_to_rad(8.0)
 	cam.position = focus + Vector3(0, sin(pitch) * dist, cos(pitch) * dist) + sh
 	cam.look_at(focus + sh, Vector3.UP)
+	# عمق ميدان خفيف: الأفق البعيد يتموّه قليلاً فتتركز العين على المعركة (جودة عالية فما فوق)
+	var ca := cam.attributes as CameraAttributesPractical
+	if ca:
+		ca.dof_blur_far_enabled = Game.quality >= 2
+		ca.dof_blur_far_distance = dist * 1.55
+		ca.dof_blur_far_transition = dist * 1.2
+		ca.dof_blur_amount = 0.06
 
 
 func shake(amount: float, at: Vector3) -> void:
