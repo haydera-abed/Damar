@@ -340,8 +340,9 @@ func _timeline(delta: float) -> void:
 		if t >= s:
 			shot += 1
 	if shot != _last_shot:
+		if shot != 5:
+			_shot_change()
 		_last_shot = shot
-		_shot_change()
 	var a := _base(0)
 	var b := _base(1)
 	var dir := (b - a).normalized()
@@ -376,8 +377,9 @@ func _timeline(delta: float) -> void:
 				shake = 1.6
 				_flash(0.55, 1.4)
 		5:   # الشعار
-			var c := _map_center()
-			_target(c + Vector3(0, 70.0, 40.0), c)
+			var tgt := _strike_point()
+			var k := (t - 27.0) / 6.0
+			_target(tgt - dir * (75.0 + k * 25.0) + side * 30.0 + Vector3(0, 34.0 + k * 8.0, 0), tgt + Vector3(0, 14.0, 0))
 	# إطلاق الصاروخ قبل اللقطة بسبع ثوانٍ (مدة طيرانه)
 	if not fired and t >= 16.4:
 		fired = true
