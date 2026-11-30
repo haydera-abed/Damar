@@ -77,3 +77,10 @@ if(GZH_BUILD_DEVICE)
   gzh_library(WWSHADE ${WW_COMMON} ${WWV}/WW3D2)
   gzh_library(GAMEENGINEDEVICE ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngineDevice/Include)
 endif()
+
+# ---- SDL2 platform layer and the game executable ------------------------------------
+find_package(SDL2 REQUIRED)
+add_library(GZH_PLATFORM STATIC platform/SDLPlatform.cpp platform/sdl_os.cpp platform/sdl_main.cpp)
+target_include_directories(GZH_PLATFORM BEFORE PRIVATE ${GZH_COMPAT} ${GZH_CODE}/GameEngine/Include
+  ${GZH_CODE}/GameEngine/Include/Precompiled ${WW_COMMON} ${CMAKE_CURRENT_SOURCE_DIR}/platform)
+target_link_libraries(GZH_PLATFORM PUBLIC SDL2::SDL2)

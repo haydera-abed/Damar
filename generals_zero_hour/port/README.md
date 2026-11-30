@@ -49,6 +49,16 @@ ninja -C build -k 0      # -k 0: تابع رغم الأخطاء لرؤية ال�
 طبقة الرسوميات/الجهاز (`WW3D2` و `GameEngineDevice`: مفاتيح الخرائط `TheKey_*`، ذاكرة WW3D،
 `MapObject`، الظلال، السماء...) ونقطة بداية البرنامج (`WinMain.cpp`: `CreateGameEngine`، النافذة).
 
+## طبقة المنصة (SDL2)
+
+`platform/` تحل محل `Main/WinMain.cpp`:
+- `sdl_main.cpp`: نقطة البداية `main()`؛ خيارات `-gamedir <مجلد اللعبة>` و `-headless`
+  (أو متغيرا البيئة `GZH_GAMEDIR` و `GZH_HEADLESS`)، ثم `GameMain()` كما في الأصل.
+- `SDLPlatform.*`: النافذة وحلقة أحداث SDL (الخروج، التركيز، انتقال تطبيق أندرويد للخلفية).
+- `sdl_os.cpp`: رسائل التحذير عبر SDL، ومدير أقراص بلا محركات (النسخ المثبتة لا تحتاج قرصاً).
+
+البناء يحتاج `libsdl2-dev` على Linux (و SDL2 من مصدره في مشروع أندرويد).
+
 ## النصوص العريضة (WideChar)
 
 خارج Windows صار `WideChar` = `char16_t` (2 بايت) ليطابق ملفات اللعبة. الأداة
