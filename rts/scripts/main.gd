@@ -1038,6 +1038,7 @@ func start_demo(with_trailer: bool) -> void:
 	hud.top_bar.visible = false
 	hud.bottom.visible = false
 	hud.powers_box.visible = false
+	hud.overlay.visible = false
 	trailer = Trailer.new()
 	trailer.main = self
 	add_child(trailer)
