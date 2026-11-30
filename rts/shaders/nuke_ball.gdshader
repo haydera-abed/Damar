@@ -4,7 +4,7 @@ render_mode unshaded, blend_mix, cull_back, depth_draw_never;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform float heat = 1.0;
 uniform float alpha = 1.0;
-uniform float disp = 0.3;
+uniform float disp = 0.5;
 varying vec3 lp;
 
 float tri(vec3 p) {
@@ -20,7 +20,7 @@ void vertex() {
 void fragment() {
 	float n = tri(lp * 0.9 + vec3(TIME * 0.05, -TIME * 0.12, 0.0));
 	float n2 = tri(lp * 2.3 + vec3(0.0, -TIME * 0.2, TIME * 0.1));
-	float h = clamp(heat * 1.3 + (n - 0.5) * 0.9 + (n2 - 0.5) * 0.45 - 0.15, 0.0, 1.0);
+	float h = clamp(heat * 1.25 + (n - 0.5) * 1.5 + (n2 - 0.5) * 0.8 - 0.15, 0.0, 1.0);
 	vec3 smoke = vec3(0.17, 0.14, 0.12) * (0.6 + n * 0.8);
 	vec3 c = mix(smoke, vec3(0.55, 0.08, 0.0), smoothstep(0.05, 0.3, h));
 	c = mix(c, vec3(1.0, 0.45, 0.05), smoothstep(0.3, 0.6, h));

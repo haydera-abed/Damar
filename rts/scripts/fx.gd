@@ -34,6 +34,8 @@ var _rad_grad: Gradient
 var _grow: Curve
 var _shrink: Curve
 var _fb_curve: Curve
+var _trail_curve: Curve
+var _trail_grad: Gradient
 var _fb_explo_mat: StandardMaterial3D   # صفيحة حركة كرة النار (مرسومة حجمياً)
 var _streak_mat: StandardMaterial3D
 var _streak_mesh: BoxMesh
@@ -83,6 +85,7 @@ func _ready() -> void:
 	_rad_grad = _grad([[0.0, Color(0.5, 0.9, 0.3, 0.0)], [0.2, Color(0.45, 0.85, 0.25, 0.35)], [1.0, Color(0.4, 0.7, 0.2, 0.0)]])
 	_spark_grad = _grad([[0.0, Color(1.0, 0.95, 0.7, 1.0)], [0.5, Color(1.0, 0.6, 0.2, 0.9)], [1.0, Color(0.8, 0.2, 0.05, 0.0)]])
 	_grow = Curve.new()
+	_grow.max_value = 3.0
 	_grow.add_point(Vector2(0, 0.3))
 	_grow.add_point(Vector2(0.25, 0.9))
 	_grow.add_point(Vector2(1, 1.6))
@@ -90,8 +93,16 @@ func _ready() -> void:
 	_shrink.add_point(Vector2(0, 1.0))
 	_shrink.add_point(Vector2(1, 0.1))
 	_fb_curve = Curve.new()
+	_fb_curve.max_value = 3.0
 	_fb_curve.add_point(Vector2(0, 0.85))
 	_fb_curve.add_point(Vector2(1, 1.25))
+	_trail_curve = Curve.new()
+	_trail_curve.max_value = 3.0
+	_trail_curve.add_point(Vector2(0, 0.35))
+	_trail_curve.add_point(Vector2(0.3, 1.1))
+	_trail_curve.add_point(Vector2(1, 1.9))
+	_trail_grad = _grad([[0.0, Color(1.0, 0.85, 0.6, 0.0)], [0.04, Color(0.95, 0.92, 0.88, 0.85)],
+		[0.4, Color(0.8, 0.78, 0.76, 0.5)], [1.0, Color(0.72, 0.71, 0.7, 0.0)]])
 	_nuke_stem_grad = _grad([[0.0, Color(1.0, 0.6, 0.25, 0.0)], [0.08, Color(0.95, 0.5, 0.22, 0.85)],
 		[0.35, Color(0.5, 0.4, 0.33, 0.75)], [1.0, Color(0.55, 0.52, 0.5, 0.0)]])
 	_nuke_cap_grad = _grad([[0.0, Color(1.0, 0.62, 0.28, 0.0)], [0.1, Color(0.9, 0.52, 0.28, 0.9)],
@@ -148,7 +159,7 @@ func _fbize(c: CPUParticles3D) -> void:
 		c.mesh = _sized_quad(avg)
 		c.scale_amount_min = c.scale_amount_min * 1.5 / avg
 		c.scale_amount_max = c.scale_amount_max * 1.5 / avg
-		c.scale_amount_curve = _fb_curve
+		c.scale_amount_curve = _trail_curve if c.color_ramp == _trail_grad else _fb_curve
 
 
 var _quads := {}
@@ -544,8 +555,8 @@ func _rocket_node() -> Node3D:
 	var trail := CPUParticles3D.new()
 	trail.mesh = _quad
 	trail.material_override = _smoke_mat
-	trail.amount = 50
-	trail.lifetime = 2.6
+	trail.amount = 70
+	trail.lifetime = 2.2
 	trail.local_coords = false
 	trail.direction = Vector3(0, 0, -1)
 	trail.spread = 12.0
@@ -557,7 +568,7 @@ func _rocket_node() -> Node3D:
 	trail.scale_amount_min = 0.35
 	trail.scale_amount_max = 0.6
 	trail.scale_amount_curve = _grow
-	trail.color_ramp = _smoke_grad
+	trail.color_ramp = _trail_grad
 	trail.angle_max = 360.0
 	trail.position.z = -0.5
 	_fbize(trail)
@@ -918,9 +929,9 @@ func _scud_node(team: int) -> Node3D:
 	var trail := CPUParticles3D.new()
 	trail.mesh = _quad
 	trail.material_override = _smoke_mat
-	trail.color_ramp = _smoke_grad
-	trail.amount = 40
-	trail.lifetime = 2.5
+	trail.color_ramp = _trail_grad
+	trail.amount = 120
+	trail.lifetime = 3.0
 	trail.local_coords = false
 	trail.direction = Vector3(0, 0, -1)
 	trail.spread = 8.0
@@ -1115,7 +1126,7 @@ func strategic_missile(team: int, from: Vector3, target: Vector3) -> void:
 	var trail := CPUParticles3D.new()
 	trail.mesh = _quad
 	trail.material_override = _smoke_mat
-	trail.color_ramp = _smoke_grad
+	trail.color_ramp = _trail_grad
 	trail.amount = 90
 	trail.lifetime = 4.0
 	trail.local_coords = false
@@ -1128,7 +1139,7 @@ func strategic_missile(team: int, from: Vector3, target: Vector3) -> void:
 	trail.scale_amount_curve = _grow
 	trail.angle_max = 360.0
 	trail.position = Vector3(0, 0, -3.8)
-	trail.amount = 140
+	trail.amount = 220
 	trail.lifetime = 6.0
 	_fbize(trail)
 	m.add_child(trail)
