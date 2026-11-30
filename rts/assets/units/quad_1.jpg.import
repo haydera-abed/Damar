@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://2uw130s4lp7k"
-path="res://.godot/imported/quad_1.jpg-d1078fa7eeb0b99b853e928fc1ae062b.ctex"
+path.s3tc="res://.godot/imported/quad_1.jpg-d1078fa7eeb0b99b853e928fc1ae062b.s3tc.ctex"
+path.etc2="res://.godot/imported/quad_1.jpg-d1078fa7eeb0b99b853e928fc1ae062b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "838a0a3954b6bd9002a7e01245eb12c3"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/quad_1.jpg"
-dest_files=["res://.godot/imported/quad_1.jpg-d1078fa7eeb0b99b853e928fc1ae062b.ctex"]
+dest_files=["res://.godot/imported/quad_1.jpg-d1078fa7eeb0b99b853e928fc1ae062b.s3tc.ctex", "res://.godot/imported/quad_1.jpg-d1078fa7eeb0b99b853e928fc1ae062b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=512
+detect_3d/compress_to=0

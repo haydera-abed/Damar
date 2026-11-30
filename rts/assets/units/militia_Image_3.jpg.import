@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://j5xi2okly830"
-path="res://.godot/imported/militia_Image_3.jpg-b408ae35e753d0067164a180e376c1e4.ctex"
+path.s3tc="res://.godot/imported/militia_Image_3.jpg-b408ae35e753d0067164a180e376c1e4.s3tc.ctex"
+path.etc2="res://.godot/imported/militia_Image_3.jpg-b408ae35e753d0067164a180e376c1e4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ced3aba4119f78cf1a723000cd4b6177"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/militia_Image_3.jpg"
-dest_files=["res://.godot/imported/militia_Image_3.jpg-b408ae35e753d0067164a180e376c1e4.ctex"]
+dest_files=["res://.godot/imported/militia_Image_3.jpg-b408ae35e753d0067164a180e376c1e4.s3tc.ctex", "res://.godot/imported/militia_Image_3.jpg-b408ae35e753d0067164a180e376c1e4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=512
+detect_3d/compress_to=0

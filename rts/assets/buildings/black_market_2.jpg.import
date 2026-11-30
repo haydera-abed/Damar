@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b88c4qw0y57gx"
-path="res://.godot/imported/black_market_2.jpg-215be27ce992f1e8957dcab1ca98176e.ctex"
+path.s3tc="res://.godot/imported/black_market_2.jpg-215be27ce992f1e8957dcab1ca98176e.s3tc.ctex"
+path.etc2="res://.godot/imported/black_market_2.jpg-215be27ce992f1e8957dcab1ca98176e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "40b861bedc83b645cee5f51f0d3e4b44"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/black_market_2.jpg"
-dest_files=["res://.godot/imported/black_market_2.jpg-215be27ce992f1e8957dcab1ca98176e.ctex"]
+dest_files=["res://.godot/imported/black_market_2.jpg-215be27ce992f1e8957dcab1ca98176e.s3tc.ctex", "res://.godot/imported/black_market_2.jpg-215be27ce992f1e8957dcab1ca98176e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=1024
+detect_3d/compress_to=0

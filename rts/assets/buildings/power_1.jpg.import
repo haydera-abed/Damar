@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b38qelqjnhpsn"
-path="res://.godot/imported/power_1.jpg-940ad1b84768e18e820d6ff5fb490f25.ctex"
+path.s3tc="res://.godot/imported/power_1.jpg-940ad1b84768e18e820d6ff5fb490f25.s3tc.ctex"
+path.etc2="res://.godot/imported/power_1.jpg-940ad1b84768e18e820d6ff5fb490f25.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "30185f3936f907b49f95570212c657a2"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/power_1.jpg"
-dest_files=["res://.godot/imported/power_1.jpg-940ad1b84768e18e820d6ff5fb490f25.ctex"]
+dest_files=["res://.godot/imported/power_1.jpg-940ad1b84768e18e820d6ff5fb490f25.s3tc.ctex", "res://.godot/imported/power_1.jpg-940ad1b84768e18e820d6ff5fb490f25.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=1024
+detect_3d/compress_to=0

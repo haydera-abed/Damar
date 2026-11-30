@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://wsd1706br56b"
-path="res://.godot/imported/palm_0.jpg-ee982741e5c07db0e89fd3f9ea40a20d.ctex"
+path.s3tc="res://.godot/imported/palm_0.jpg-ee982741e5c07db0e89fd3f9ea40a20d.s3tc.ctex"
+path.etc2="res://.godot/imported/palm_0.jpg-ee982741e5c07db0e89fd3f9ea40a20d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "690f274213dc0069d580b75f7995e162"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/trees/palm_0.jpg"
-dest_files=["res://.godot/imported/palm_0.jpg-ee982741e5c07db0e89fd3f9ea40a20d.ctex"]
+dest_files=["res://.godot/imported/palm_0.jpg-ee982741e5c07db0e89fd3f9ea40a20d.s3tc.ctex", "res://.godot/imported/palm_0.jpg-ee982741e5c07db0e89fd3f9ea40a20d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=512
+detect_3d/compress_to=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b3ehjclaysybr"
-path="res://.godot/imported/mortar_1.jpg-00d529a232a365fb7df144464414e0cf.ctex"
+path.s3tc="res://.godot/imported/mortar_1.jpg-00d529a232a365fb7df144464414e0cf.s3tc.ctex"
+path.etc2="res://.godot/imported/mortar_1.jpg-00d529a232a365fb7df144464414e0cf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d25dce45016f4ce77a70665f7dd84dfd"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/mortar_1.jpg"
-dest_files=["res://.godot/imported/mortar_1.jpg-00d529a232a365fb7df144464414e0cf.ctex"]
+dest_files=["res://.godot/imported/mortar_1.jpg-00d529a232a365fb7df144464414e0cf.s3tc.ctex", "res://.godot/imported/mortar_1.jpg-00d529a232a365fb7df144464414e0cf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=512
+detect_3d/compress_to=0

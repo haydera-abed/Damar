@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b1alyc8e8up2b"
-path="res://.godot/imported/technical_1.jpg-edaeecec817f022173189a300f66db61.ctex"
+path.s3tc="res://.godot/imported/technical_1.jpg-edaeecec817f022173189a300f66db61.s3tc.ctex"
+path.etc2="res://.godot/imported/technical_1.jpg-edaeecec817f022173189a300f66db61.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d9831d02b769cda676d470648a704471"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/technical_1.jpg"
-dest_files=["res://.godot/imported/technical_1.jpg-edaeecec817f022173189a300f66db61.ctex"]
+dest_files=["res://.godot/imported/technical_1.jpg-edaeecec817f022173189a300f66db61.s3tc.ctex", "res://.godot/imported/technical_1.jpg-edaeecec817f022173189a300f66db61.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=512
+detect_3d/compress_to=0

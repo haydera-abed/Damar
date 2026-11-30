@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://gcxbf1heurmx"
-path="res://.godot/imported/hacker_0.jpg-aa45cf1946c1f311ff85e43dbf4705ef.ctex"
+path.s3tc="res://.godot/imported/hacker_0.jpg-aa45cf1946c1f311ff85e43dbf4705ef.s3tc.ctex"
+path.etc2="res://.godot/imported/hacker_0.jpg-aa45cf1946c1f311ff85e43dbf4705ef.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "620d29592d89325ffe2b9646db684159"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/hacker_0.jpg"
-dest_files=["res://.godot/imported/hacker_0.jpg-aa45cf1946c1f311ff85e43dbf4705ef.ctex"]
+dest_files=["res://.godot/imported/hacker_0.jpg-aa45cf1946c1f311ff85e43dbf4705ef.s3tc.ctex", "res://.godot/imported/hacker_0.jpg-aa45cf1946c1f311ff85e43dbf4705ef.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=1024
+detect_3d/compress_to=0

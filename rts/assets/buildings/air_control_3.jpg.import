@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dctox6w265v8b"
-path="res://.godot/imported/air_control_3.jpg-2bfca07b10b1aaecfa1c5f76a3a4e4dd.ctex"
+path.s3tc="res://.godot/imported/air_control_3.jpg-2bfca07b10b1aaecfa1c5f76a3a4e4dd.s3tc.ctex"
+path.etc2="res://.godot/imported/air_control_3.jpg-2bfca07b10b1aaecfa1c5f76a3a4e4dd.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c88d3d1311ac06d61b332d646113641a"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/air_control_3.jpg"
-dest_files=["res://.godot/imported/air_control_3.jpg-2bfca07b10b1aaecfa1c5f76a3a4e4dd.ctex"]
+dest_files=["res://.godot/imported/air_control_3.jpg-2bfca07b10b1aaecfa1c5f76a3a4e4dd.s3tc.ctex", "res://.godot/imported/air_control_3.jpg-2bfca07b10b1aaecfa1c5f76a3a4e4dd.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=1024
+detect_3d/compress_to=0

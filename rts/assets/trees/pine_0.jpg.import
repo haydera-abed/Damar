@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cyrlvbm6pgbym"
-path="res://.godot/imported/pine_0.jpg-b5743f66c307f0eccc0b29e18e1876dc.ctex"
+path.s3tc="res://.godot/imported/pine_0.jpg-b5743f66c307f0eccc0b29e18e1876dc.s3tc.ctex"
+path.etc2="res://.godot/imported/pine_0.jpg-b5743f66c307f0eccc0b29e18e1876dc.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2eb9c49aaaddce2674f865ba53e8dc2e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/trees/pine_0.jpg"
-dest_files=["res://.godot/imported/pine_0.jpg-b5743f66c307f0eccc0b29e18e1876dc.ctex"]
+dest_files=["res://.godot/imported/pine_0.jpg-b5743f66c307f0eccc0b29e18e1876dc.s3tc.ctex", "res://.godot/imported/pine_0.jpg-b5743f66c307f0eccc0b29e18e1876dc.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=512
+detect_3d/compress_to=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fqfupri7jxek"
-path="res://.godot/imported/gatling_0.jpg-8c372edb65d6d45ad57a56864f2b5ec5.ctex"
+path.s3tc="res://.godot/imported/gatling_0.jpg-8c372edb65d6d45ad57a56864f2b5ec5.s3tc.ctex"
+path.etc2="res://.godot/imported/gatling_0.jpg-8c372edb65d6d45ad57a56864f2b5ec5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "44d60ff7b8f59b84dd3cce9ec06e4787"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/gatling_0.jpg"
-dest_files=["res://.godot/imported/gatling_0.jpg-8c372edb65d6d45ad57a56864f2b5ec5.ctex"]
+dest_files=["res://.godot/imported/gatling_0.jpg-8c372edb65d6d45ad57a56864f2b5ec5.s3tc.ctex", "res://.godot/imported/gatling_0.jpg-8c372edb65d6d45ad57a56864f2b5ec5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=1024
+detect_3d/compress_to=0

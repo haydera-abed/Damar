@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dysjximjqf372"
-path="res://.godot/imported/heli_2.jpg-56527d2063327de6d709f6885c0edf6d.ctex"
+path.s3tc="res://.godot/imported/heli_2.jpg-56527d2063327de6d709f6885c0edf6d.s3tc.ctex"
+path.etc2="res://.godot/imported/heli_2.jpg-56527d2063327de6d709f6885c0edf6d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9240c1ca870438b48200451bee6c6ae6"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/heli_2.jpg"
-dest_files=["res://.godot/imported/heli_2.jpg-56527d2063327de6d709f6885c0edf6d.ctex"]
+dest_files=["res://.godot/imported/heli_2.jpg-56527d2063327de6d709f6885c0edf6d.s3tc.ctex", "res://.godot/imported/heli_2.jpg-56527d2063327de6d709f6885c0edf6d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=512
+detect_3d/compress_to=0

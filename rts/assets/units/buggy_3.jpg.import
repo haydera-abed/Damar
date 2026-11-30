@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://mra3lnndueqc"
-path="res://.godot/imported/buggy_3.jpg-92cb7f32e7aadf1b0e2615142a1868a3.ctex"
+path.s3tc="res://.godot/imported/buggy_3.jpg-92cb7f32e7aadf1b0e2615142a1868a3.s3tc.ctex"
+path.etc2="res://.godot/imported/buggy_3.jpg-92cb7f32e7aadf1b0e2615142a1868a3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1c3d3029cca2f044b40ddab1a0cb99c9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/buggy_3.jpg"
-dest_files=["res://.godot/imported/buggy_3.jpg-92cb7f32e7aadf1b0e2615142a1868a3.ctex"]
+dest_files=["res://.godot/imported/buggy_3.jpg-92cb7f32e7aadf1b0e2615142a1868a3.s3tc.ctex", "res://.godot/imported/buggy_3.jpg-92cb7f32e7aadf1b0e2615142a1868a3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=512
+detect_3d/compress_to=0

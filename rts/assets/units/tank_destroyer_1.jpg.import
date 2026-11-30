@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://h4quh35g64nv"
-path="res://.godot/imported/tank_destroyer_1.jpg-7ab9f4e1d5116512636188b3078ba0db.ctex"
+path.s3tc="res://.godot/imported/tank_destroyer_1.jpg-7ab9f4e1d5116512636188b3078ba0db.s3tc.ctex"
+path.etc2="res://.godot/imported/tank_destroyer_1.jpg-7ab9f4e1d5116512636188b3078ba0db.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8e659c61673e99327326e2be91954867"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/tank_destroyer_1.jpg"
-dest_files=["res://.godot/imported/tank_destroyer_1.jpg-7ab9f4e1d5116512636188b3078ba0db.ctex"]
+dest_files=["res://.godot/imported/tank_destroyer_1.jpg-7ab9f4e1d5116512636188b3078ba0db.s3tc.ctex", "res://.godot/imported/tank_destroyer_1.jpg-7ab9f4e1d5116512636188b3078ba0db.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=512
+detect_3d/compress_to=0

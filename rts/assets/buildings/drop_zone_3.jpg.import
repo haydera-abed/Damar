@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://duaexr6x6crii"
-path="res://.godot/imported/drop_zone_3.jpg-b75107fcc8fa3d0bcfb3b228e3fcd84a.ctex"
+path.s3tc="res://.godot/imported/drop_zone_3.jpg-b75107fcc8fa3d0bcfb3b228e3fcd84a.s3tc.ctex"
+path.etc2="res://.godot/imported/drop_zone_3.jpg-b75107fcc8fa3d0bcfb3b228e3fcd84a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7fcd8e6b04ec2c6b31e0a23bbe51bd81"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/drop_zone_3.jpg"
-dest_files=["res://.godot/imported/drop_zone_3.jpg-b75107fcc8fa3d0bcfb3b228e3fcd84a.ctex"]
+dest_files=["res://.godot/imported/drop_zone_3.jpg-b75107fcc8fa3d0bcfb3b228e3fcd84a.s3tc.ctex", "res://.godot/imported/drop_zone_3.jpg-b75107fcc8fa3d0bcfb3b228e3fcd84a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=1024
+detect_3d/compress_to=0

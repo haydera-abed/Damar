@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dhnhgiii8smsk"
-path="res://.godot/imported/tunnel_2.jpg-7d0518143104e34e98805d10afe7702d.ctex"
+path.s3tc="res://.godot/imported/tunnel_2.jpg-7d0518143104e34e98805d10afe7702d.s3tc.ctex"
+path.etc2="res://.godot/imported/tunnel_2.jpg-7d0518143104e34e98805d10afe7702d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ec24e8a2b134196d9d8324b4eb9e41ce"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/tunnel_2.jpg"
-dest_files=["res://.godot/imported/tunnel_2.jpg-7d0518143104e34e98805d10afe7702d.ctex"]
+dest_files=["res://.godot/imported/tunnel_2.jpg-7d0518143104e34e98805d10afe7702d.s3tc.ctex", "res://.godot/imported/tunnel_2.jpg-7d0518143104e34e98805d10afe7702d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -39,5 +41,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=1024
+detect_3d/compress_to=0
