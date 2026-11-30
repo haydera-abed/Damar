@@ -268,6 +268,24 @@ func _army_center(team: int) -> Vector3:
 	return s / n
 
 
+## مكان الاشتباك: وحدة من جيش اللاعب تقاتل الآن، وإلا مركز جيشه
+var _fight := Vector3.INF
+
+
+func _fight_point() -> Vector3:
+	for u in main.units:
+		if u.alive and u.team == 0 and u.state == Unit.ATTACK:
+			var p: Vector3 = u.position
+			if _fight == Vector3.INF or _fight.distance_to(p) > 25.0:
+				_fight = p
+			else:
+				_fight = _fight.lerp(p, 0.02)
+			return _ground(_fight)
+	if _fight == Vector3.INF:
+		_fight = _army_center(0)
+	return _ground(_fight)
+
+
 func _base(team: int) -> Vector3:
 	return _ground(main.grid.to_world(main.base_cells[team]))
 
@@ -285,11 +303,15 @@ func _apply_cam(delta: float) -> void:
 	# حركة ناعمة نحو الهدف (تمنع الاهتزاز عند تغيّر مركز الجيش)
 	if snap:
 		cam.position = cam_pos
+		cam.position.y = maxf(cam.position.y, main.terrain.height(cam_pos.x, cam_pos.z) + 7.0)
 		snap = false
 		cam.look_at(cam_look, Vector3.UP)
 		return
 	var k := 1.0 - exp(-3.0 * delta)
 	cam.position = cam.position.lerp(cam_pos, k)
+	# لا تدخل الكاميرا في التلال والصخور
+	var gy: float = main.terrain.height(cam.position.x, cam.position.z) + 7.0
+	cam.position.y = maxf(cam.position.y, gy)
 	var cur := cam.global_transform.basis
 	var want := Transform3D().looking_at(cam_look - cam.position, Vector3.UP).basis
 	cam.basis = cur.slerp(want.orthonormalized(), k).orthonormalized()
@@ -338,9 +360,9 @@ func _timeline(delta: float) -> void:
 			var ang := (t - 9.4) * 0.12
 			_target(c + Vector3(cos(ang) * 50.0, 30.0, sin(ang) * 50.0), c)
 		3:   # قلب المعركة: دوران حول الاشتباك وانفجارات
-			var c := (_army_center(0) + _army_center(1)) * 0.5
-			var ang := (t - 15.6) * 0.32 + 0.8
-			_target(c + Vector3(cos(ang) * 24.0, 11.0, sin(ang) * 24.0), c + Vector3(0, 1.5, 0))
+			var c := _fight_point()
+			var ang := (t - 15.6) * 0.25 + 0.8
+			_target(c + Vector3(cos(ang) * 30.0, 15.0, sin(ang) * 30.0), c + Vector3(0, 1.5, 0))
 			if t >= next_boom:
 				next_boom = t + randf_range(0.35, 0.8)
 				var p := c + Vector3(randf_range(-14, 14), 0, randf_range(-14, 14))
