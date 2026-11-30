@@ -27,6 +27,11 @@
 // Desc:   
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
+#if defined(__XFER_H_) && !defined(GZH_XFER_COMPLETE)
+// GZH_PORT: reached through Xfer.h's own includes, before class Xfer is declared.
+// Standard C++ checks these template bodies right away, so they are skipped here and
+// Xfer.h includes this file again once Xfer is complete.
+#else
 #pragma once
 
 #ifndef __BitFlagsIO_H_
@@ -231,3 +236,5 @@ void BitFlags<NUMBITS>::xfer(Xfer* xfer)
 }  // end xfer
 
 #endif
+
+#endif // GZH_PORT

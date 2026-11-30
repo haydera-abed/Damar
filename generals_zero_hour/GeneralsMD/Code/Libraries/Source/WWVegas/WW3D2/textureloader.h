@@ -51,6 +51,7 @@
 class StringClass;
 struct IDirect3DTexture8;
 class TextureLoadTaskClass;
+class TextureLoadTaskListClass; // GZH_PORT: used before its definition
 
 class TextureLoader
 {

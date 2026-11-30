@@ -90,6 +90,8 @@ class OutputStream;
 class DataChunkInput;
 struct DataChunkInfo;
 class AlphaEdgeTextureClass;
+class TerrainTextureClass;      // GZH_PORT: forward declarations
+class AlphaTerrainTextureClass;
 
 #define NUM_ALPHA_TILES 12
 

@@ -21,16 +21,16 @@ struct D3DXVECTOR3 {
   float x, y, z;
   D3DXVECTOR3() {}
   D3DXVECTOR3(float x_, float y_, float z_) : x(x_), y(y_), z(z_) {}
-  float& operator[](int i) { return (&x)[i]; }
-  float operator[](int i) const { return (&x)[i]; }
+  operator float*() { return &x; }
+  operator const float*() const { return &x; }
 };
 
 struct D3DXVECTOR4 {
   float x, y, z, w;
   D3DXVECTOR4() {}
   D3DXVECTOR4(float x_, float y_, float z_, float w_) : x(x_), y(y_), z(z_), w(w_) {}
-  float& operator[](int i) { return (&x)[i]; }
-  float operator[](int i) const { return (&x)[i]; }
+  operator float*() { return &x; }
+  operator const float*() const { return &x; }
 };
 
 struct D3DXMATRIX GZH_D3DX_MATRIX_BASE {
@@ -44,6 +44,8 @@ struct D3DXMATRIX GZH_D3DX_MATRIX_BASE {
   }
   float& operator()(int r, int c) { return m[r][c]; }
   float operator()(int r, int c) const { return m[r][c]; }
+  operator float*() { return &m[0][0]; }
+  operator const float*() const { return &m[0][0]; }
   D3DXMATRIX operator*(const D3DXMATRIX& b) const {
     D3DXMATRIX r;
     for (int i = 0; i < 4; ++i) for (int j = 0; j < 4; ++j)

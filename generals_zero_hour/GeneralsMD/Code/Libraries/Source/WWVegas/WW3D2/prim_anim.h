@@ -160,7 +160,13 @@ protected:
 template<class T>
 class LERPAnimationChannelClass : public PrimitiveAnimationChannelClass<T>
 {
+protected:
+	// GZH_PORT: two-phase lookup needs the dependent base members spelled out.
+	typedef typename PrimitiveAnimationChannelClass<T>::KeyClass KeyClass;
+	using PrimitiveAnimationChannelClass<T>::m_Data;
+	using PrimitiveAnimationChannelClass<T>::m_LastIndex;
 public:
+	using PrimitiveAnimationChannelClass<T>::Get_Key_Count;
 
 	/////////////////////////////////////////////////////////
 	//	Public methods
@@ -182,7 +188,7 @@ int PrimitiveAnimationChannelClass<T>::Get_Key_Count (void) const
 //	Set_Key_Value
 /////////////////////////////////////////////////////////
 template<class T>
-const PrimitiveAnimationChannelClass<T>::KeyClass &PrimitiveAnimationChannelClass<T>::Get_Key (int index) const
+const typename PrimitiveAnimationChannelClass<T>::KeyClass &PrimitiveAnimationChannelClass<T>::Get_Key (int index) const
 {
 	return m_Data[index];
 }

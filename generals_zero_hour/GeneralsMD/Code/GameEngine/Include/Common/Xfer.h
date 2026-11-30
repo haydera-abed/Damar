@@ -186,5 +186,9 @@ protected:
 			
 };
 
+// GZH_PORT: BitFlags I/O templates need the complete Xfer class (see BitFlagsIO.h).
+#define GZH_XFER_COMPLETE
+#include "Common/BitFlagsIO.h"
+
 #endif // __XFER_H_
 
