@@ -2,6 +2,15 @@
 // GCC/Clang on Linux and Android. Grows as the port progresses; anything that
 // really needs the OS should move to a proper platform layer (SDL) instead.
 #pragma once
+#if !defined(_WIN32) && defined(GZH_USE_DXVK)
+// DXVK Native brings its own Windows base types for its D3D8/D3D9 headers; build
+// on top of them so renderer and engine agree. Its MEMORYSTATUS has only two
+// fields, so it is renamed out of the way and the full one below is used.
+#define MEMORYSTATUS gzh_dxvk_unused_MEMORYSTATUS
+#include <windows_base.h>
+#undef MEMORYSTATUS
+#define GZH_HAVE_DXVK_WINBASE 1
+#endif
 #ifndef _WIN32
 
 #include <cstddef>
@@ -92,7 +101,7 @@ typedef uintptr_t      DWORD_PTR;
 typedef intptr_t       LPARAM;
 typedef uintptr_t      WPARAM;
 typedef intptr_t       LRESULT;
-typedef long           HRESULT;
+typedef int32_t        HRESULT;
 typedef DWORD          COLORREF;
 typedef void*          HANDLE;
 typedef HANDLE*        LPHANDLE;
@@ -115,6 +124,7 @@ typedef void*          HMONITOR;
 typedef HKEY*          PHKEY;
 typedef int (*FARPROC)();
 
+#ifndef GZH_HAVE_DXVK_WINBASE
 typedef union _LARGE_INTEGER {
   struct { DWORD LowPart; LONG HighPart; };
   struct { DWORD LowPart; LONG HighPart; } u;
@@ -129,6 +139,12 @@ typedef struct _GUID { uint32_t Data1; uint16_t Data2, Data3; uint8_t Data4[8]; 
 typedef const GUID& REFGUID;
 typedef const IID&  REFIID;
 typedef const CLSID& REFCLSID;
+#else
+typedef LARGE_INTEGER* PLARGE_INTEGER;
+typedef SIZE* LPSIZE;
+typedef const RECT* LPCRECT;
+typedef GUID CLSID;
+#endif
 typedef struct _FILETIME { DWORD dwLowDateTime, dwHighDateTime; } FILETIME, *LPFILETIME;
 typedef struct _SYSTEMTIME {
   WORD wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds;

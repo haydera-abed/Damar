@@ -17,6 +17,20 @@ add_compile_options(-finput-charset=CP1252)
 add_compile_definitions(NDEBUG _RELEASE GZH_PORT IG_DEBUG_STACKTRACE)
 add_compile_options("SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/compat/win32_compat.h")
 
+# Renderer: DirectX 8 through DXVK Native (Vulkan). See build_dxvk.sh.
+option(GZH_USE_DXVK "Build the renderer against DXVK Native's D3D8" OFF)
+set(GZH_DXVK_DIR "" CACHE PATH "DXVK source checkout (see build_dxvk.sh)")
+set(GZH_DXVK_BUILD "" CACHE PATH "DXVK meson build directory")
+if(GZH_USE_DXVK)
+  if(NOT EXISTS "${GZH_DXVK_DIR}/include/native/directx/d3d8.h")
+    message(FATAL_ERROR "GZH_DXVK_DIR must point at a DXVK checkout (run build_dxvk.sh)")
+  endif()
+  add_compile_definitions(GZH_USE_DXVK)
+  # After compat/ (whose windows.h etc. chain to these with #include_next).
+  include_directories(AFTER "${GZH_DXVK_DIR}/include/native/windows" "${GZH_DXVK_DIR}/include/native/directx"
+                      "${GZH_DXVK_DIR}/include/native/wsi")
+endif()
+
 # Compatibility layer replacing Win32/MSVC headers (see compat/README.md).
 set(GZH_COMPAT "${CMAKE_CURRENT_SOURCE_DIR}/compat")
 

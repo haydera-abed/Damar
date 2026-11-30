@@ -59,6 +59,21 @@ ninja -C build -k 0      # -k 0: تابع رغم الأخطاء لرؤية ال�
 
 البناء يحتاج `libsdl2-dev` على Linux (و SDL2 من مصدره في مشروع أندرويد).
 
+## الرسوميات: DirectX 8 عبر DXVK (Vulkan)
+
+اخترنا DXVK Native (رخصة zlib) لترجمة DirectX 8 إلى Vulkan؛ هاتف الهدف (Galaxy S24 Ultra،
+Adreno 750) يدعم Vulkan 1.3 الذي يتطلبه DXVK. DXVK غير مخزّن في المستودع:
+`build_dxvk.sh <مجلد>` يجلبه بالإصدار المختبَر ويبنيه، ثم:
+
+```bash
+cmake -S port -B build -G Ninja -DGZH_BUILD_DEVICE=ON -DGZH_USE_DXVK=ON \
+      -DGZH_DXVK_DIR=<مجلد>/dxvk -DGZH_DXVK_BUILD=<مجلد>/dxvk-build
+```
+
+`compat/windows.h` و `objbase.h` و `ocidl.h` تمرّر إلى ملفات DXVK (COM و IUnknown)، و
+`win32_compat.h` يبني فوق أنواع DXVK الأساسية بدل تكرارها. دوال D3DX المساعدة (تحميل
+الخامات، المصفوفات...) ليست جزءاً من DXVK وستُكتب في `compat/`.
+
 ## النصوص العريضة (WideChar)
 
 خارج Windows صار `WideChar` = `char16_t` (2 بايت) ليطابق ملفات اللعبة. الأداة
