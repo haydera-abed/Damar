@@ -576,7 +576,7 @@ func _attack(delta: float) -> void:
 	var d: float = target.edge_distance(position)
 	var rng: float = weapon.range
 	if data.get("c4", false) and target.is_building():
-		rng = 1.6       # يقترب ليزرع العبوة الناسفة
+		rng = 3.2       # يقترب ليزرع العبوة الناسفة
 	var min_r: float = weapon.get("min_range", 0.0)
 	if d < min_r:
 		# قريب جداً للمدفعية: نتراجع قليلاً
@@ -652,7 +652,7 @@ func _c4_blast(b) -> void:
 	if Entity.valid(b):
 		b.remove_meta("c4")
 		main.fx.explosion(b.position + Vector3(0, 1.0, 0), 2.6)
-		b.take_damage(b.max_hp * 0.7 + 1200.0, self if is_instance_valid(self) else null)
+		b.take_damage(b.max_hp * 0.55 + 900.0, self if is_instance_valid(self) else null)
 
 
 func _follow(delta: float) -> bool:

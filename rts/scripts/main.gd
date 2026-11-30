@@ -1892,7 +1892,8 @@ func place_site(team: int, kind: String, o: Vector2i) -> Building:
 	buildings.append(b)
 	for y in b.size.y:
 		for x in b.size.x:
-			grid.set_block(o + Vector2i(x, y), MapGrid.BUILDING)
+			if not Data.BUILDINGS[kind].get("mine", false):   # الألغام لا تعيق الحركة
+				grid.set_block(o + Vector2i(x, y), MapGrid.BUILDING)
 	# أزل الزينة تحت المبنى
 	var r := b.rect().grow(0.5)
 	for n in world.get_children():
@@ -2739,6 +2740,56 @@ var _super_i := 0
 
 
 var feature_test := false
+var _st_step := 0
+var _st: Dictionary = {}
+
+
+## اختبار التخفي والكشف والألغام والعبوات الناسفة
+func _stealth_step() -> void:
+	var mid := grid.to_world(grid.nearest_free(Vector2i(Data.MAP_W - 22, Data.MAP_H - 22)))
+	if _st_step == 0 and time > 3.0:
+		_st_step = 1
+		var c := spawn_at(1, "commando", mid)
+		var r := spawn_at(0, "tank", mid + Vector3(22, 0, 0))
+		r.cmd_stop()
+		c.cmd_stop()
+		_st = {"c": c, "r": r}
+	elif _st_step == 1 and time > 5.0:
+		_st_step = 2
+		var e = find_enemy(_st.r.position, 0, 30.0, _st.r.weapon)
+		print("STEALTH hidden_from_tank=%s" % (e != _st.c))
+		var j := spawn_at(0, "jeep", mid + Vector3(8, 0, 4))
+		j.cmd_stop()
+	elif _st_step == 2 and time > 7.0:
+		_st_step = 3
+		var e = find_enemy(_st.r.position, 0, 30.0, _st.r.weapon)
+		print("STEALTH detected_by_jeep=%s" % (e == _st.c))
+		if Entity.valid(_st.c):
+			_st.c.take_damage(99999.0, null)
+		var mc := grid.to_cell(mid + Vector3(-20, 0, 0))
+		var mb := place_site(1, "minefield", mc)
+		mb.finish_instantly()
+		_st.mine = mb
+		var t := spawn_at(0, "tank", mb.position + Vector3(-6, 0, 0))
+		t.cmd_move(mb.position + Vector3(8, 0, 0))
+		print("MINE tank_start_dist=%.1f" % t.position.distance_to(mb.position))
+		_st.tank = t
+		print("MINE stealthed=%s visible_to_player=%s" % [mb.stealthed(), detected(mb, 0)])
+	elif _st_step == 3 and time > 16.0:
+		_st_step = 4
+		print("MINE exploded=%s tank_hp=%.0f/%.0f" % [not Entity.valid(_st.mine), _st.tank.hp, _st.tank.max_hp])
+		# العبوة الناسفة: البطل يهاجم مبنى معادياً
+		var hq1 = null
+		for b in buildings:
+			if b.team == 1 and b.kind == "hq":
+				hq1 = b
+		var cm := spawn_at(0, "commando", hq1.position + Vector3(9, 0, 9))
+		cm.cmd_attack(hq1)
+		_st.hq = hq1
+		_st.hq_hp = hq1.hp
+	elif _st_step == 4 and time > 32.0:
+		_st_step = 5
+		print("C4 hq_hp %.0f -> %.0f" % [_st.hq_hp, _st.hq.hp if Entity.valid(_st.hq) else 0.0])
 var save_test := false
 var jet_test := false
 static var _save_test_done := false
@@ -2887,6 +2938,8 @@ func _autotest_step(delta: float) -> void:
 		return
 	if feature_test:
 		_feature_step()
+	if "--stealth-test" in OS.get_cmdline_user_args():
+		_stealth_step()
 	# اختبار الأسلحة الاستراتيجية: يطلق كل سلاح على قاعدة الخصم بالتتابع
 	if super_test and time > 20.0 + _super_i * 12.0 and _super_i < Data.FACTIONS.size():
 		var tgt := Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL * 0.5
