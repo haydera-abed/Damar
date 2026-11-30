@@ -10,6 +10,8 @@ var explored := PackedByteArray()
 var pixels := PackedByteArray()
 var img: Image
 var tex: ImageTexture
+var big: Image                 # نسخة مكبّرة ناعمة للعرض (حواف ضباب دائرية بدل المربعات)
+const UP := 4
 var reveal_all := false
 var _stamps := {}
 
@@ -21,7 +23,9 @@ func _init(width: int, height: int) -> void:
 	explored.resize(w * h)
 	pixels.resize(w * h * 2)
 	img = Image.create_from_data(w, h, false, Image.FORMAT_RG8, pixels)
-	tex = ImageTexture.create_from_image(img)
+	big = img.duplicate()
+	big.resize(w * UP, h * UP, Image.INTERPOLATE_CUBIC)
+	tex = ImageTexture.create_from_image(big)
 
 
 func _stamp_offsets(r: int) -> Array[Vector2i]:
@@ -55,11 +59,13 @@ func update(main: Node, team: int) -> void:
 		if v:
 			explored[i] = 1
 		elif explored[i]:
-			v = 120
+			v = 140
 		pixels[i * 2] = v
 		pixels[i * 2 + 1] = int(clampf(g.ore[i] / 700.0, 0.0, 1.0) * 255.0)
 	img.set_data(w, h, false, Image.FORMAT_RG8, pixels)
-	tex.update(img)
+	big.copy_from(img)
+	big.resize(w * UP, h * UP, Image.INTERPOLATE_CUBIC)
+	tex.update(big)
 
 
 func is_visible(c: Vector2i) -> bool:

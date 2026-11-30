@@ -58,7 +58,7 @@ const TURRET_SPLIT := {
 }
 static var _split_cache := {}
 
-const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "wall"]
+const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy"]
 ## دوران النماذج المولَّدة للمباني حتى تتجه فوهاتها إلى +Z
 const BUILDING_YAW := {}
 

@@ -678,17 +678,38 @@ func _build_river() -> void:
 	water.material_override = wm
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(water)
-	var deck := Models.concrete(Models.CONCRETE.darkened(0.1))
-	var rail := Models.tmat("metal_plate", Models.METAL, 0.8, 0.6)
+	# جسر خرساني: سطح أسفلتي فوق مستوى الأرض قليلاً، عوارض جانبية تنزل إلى الماء، دعامات، ودرابزين
+	var deck := Models.tmat("asphalt_02", Color(0.55, 0.55, 0.55), 0.6, 0.0)
+	var conc := Models.concrete(Models.CONCRETE.darkened(0.15))
+	var dark := Models.concrete(Models.CONCRETE.darkened(0.4))
+	var rail := Models.tmat("metal_plate", Color(0.5, 0.52, 0.5), 0.8, 0.6)
+	var stripe := Models.mat(Color(0.95, 0.85, 0.35), 0.6, 0.0)
 	for b: Vector2 in terrain.bridges:
 		var n := Node3D.new()
 		n.position = Vector3(b.x, 0.0, b.y)
 		var span := (Terrain.RIVER_W + 6.0) * 2.0
-		Models.bx(n, Vector3(span, 0.5, 7.0), Vector3(0, 0.1, 0), deck)
-		for z in [-3.4, 3.4]:
-			Models.bx(n, Vector3(span, 0.6, 0.15), Vector3(0, 0.65, z), rail)
-		for x in [-span * 0.25, span * 0.25]:
-			Models.bx(n, Vector3(1.2, 3.0, 1.2), Vector3(x, -1.4, 0), deck)
+		var top := 0.47
+		Models.bx(n, Vector3(span, 0.3, 7.6), Vector3(0, top - 0.15, 0), deck)
+		# خط أصفر في المنتصف
+		for i in int(span / 3.0):
+			Models.bx(n, Vector3(1.4, 0.02, 0.16), Vector3(-span * 0.5 + 1.5 + i * 3.0, top + 0.01, 0), stripe)
+		for z in [-1.0, 1.0]:
+			# حافة الرصيف والعارضة الجانبية حتى الماء
+			Models.bx(n, Vector3(span, 0.3, 0.6), Vector3(0, top + 0.15, z * 3.95), conc)
+			Models.bx(n, Vector3(span, 2.0, 0.5), Vector3(0, top - 1.15, z * 3.85), dark)
+			# درابزين: أعمدة وقضيبان
+			var posts := int(span / 2.0)
+			for i in posts + 1:
+				Models.bx(n, Vector3(0.12, 0.9, 0.12), Vector3(-span * 0.5 + i * span / posts, top + 0.75, z * 3.95), rail)
+			Models.bx(n, Vector3(span, 0.08, 0.1), Vector3(0, top + 1.15, z * 3.95), rail)
+			Models.bx(n, Vector3(span, 0.06, 0.08), Vector3(0, top + 0.75, z * 3.95), rail)
+		# دعامات في النهر
+		for x in [-span * 0.18, span * 0.18]:
+			Models.bx(n, Vector3(1.6, 3.4, 8.4), Vector3(x, top - 2.0, 0), conc)
+			Models.bx(n, Vector3(2.0, 0.4, 8.8), Vector3(x, -1.0, 0), dark)
+		# كتل الطرفين
+		for x in [-span * 0.5, span * 0.5]:
+			Models.bx(n, Vector3(1.0, 1.2, 8.6), Vector3(x, top - 0.5, 0), conc)
 		world.add_child(n)
 
 
@@ -2845,6 +2866,19 @@ func _frame_battle() -> void:
 			lay = []
 			for i in shot_lay.size():
 				lay.append([shot_lay[i], Vector3((i % 4) * 5.5 - 8.0, 0, floorf(i / 4.0) * -6.0 + 3.0)])
+		if not shot_lay.is_empty() and Data.BUILDINGS.has(shot_lay[0]):
+			# لقطة مبانٍ: صف من المباني المطلوبة أمام القاعدة
+			var c0 := grid.to_cell(c) + Vector2i(-3, 7)
+			var ox := 0
+			for k in shot_lay:
+				var bsz: Vector2i = Data.BUILDINGS[k].size
+				var bb := place_site(0, k, c0 + Vector2i(ox, 0))
+				bb.finish_instantly()
+				ox += bsz.x + (1 if k != "wall" else 0)
+			input_ctrl.center_on(grid.to_world(c0 + Vector2i(ox / 2, 1)))
+			input_ctrl.dist = shot_dist
+			input_ctrl._apply()
+			return
 		for l in lay:
 			var u := spawn_unit(0, l[0], hq)
 			u.position = c + (l[1] as Vector3)

@@ -552,8 +552,13 @@ static func building_model(kind: String, size: Vector2i, tc: Color) -> Dictionar
 				d.spinner = pivot(root, Vector3(0, hh + 2.5, 0))
 				bx(d.spinner, Vector3(2.4, 1.0, 0.1), Vector3.ZERO, steel)
 		"wall":
-			bx(root, Vector3(w, 2.2, dd), Vector3(0, 1.1, 0), wall)
-			bx(root, Vector3(w + 0.1, 0.2, dd + 0.1), Vector3(0, 2.25, 0), wall_dark)
+			# جدار خرساني متين يتصل بجيرانه في كل الاتجاهات: قاعدة عريضة، جسم مشطوف، غطاء وحلقات رفع
+			var cw := concrete(Color(0.72, 0.7, 0.66))
+			bx(root, Vector3(w, 0.9, dd), Vector3(0, 0.45, 0), cw)
+			bx(root, Vector3(w - 0.35, 1.9, dd - 0.35), Vector3(0, 1.85, 0), cw)
+			bx(root, Vector3(w - 0.2, 0.18, dd - 0.2), Vector3(0, 2.86, 0), concrete(Color(0.6, 0.58, 0.55)))
+			bx(root, Vector3(w + 0.02, 0.16, dd + 0.02), Vector3(0, 0.7, 0), mat(tc, 0.6, 0.0, 0.2))
+			cy(root, 0.08, 0.05, Vector3(0, 2.98, 0), mat(DARK, 0.5, 0.6), Vector3(0, 0, PI / 2), -1.0, 8)
 		"aa":
 			add(root, cyl_mesh(1.1, 1.5, 0.9, 10), concrete(), Vector3(0, 0.45, 0))
 			add(root, cyl_mesh(1.2, 1.2, 0.14, 10), trim, Vector3(0, 0.95, 0))
@@ -862,8 +867,9 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	var w := size.x * Data.CELL
 	var dd := size.y * Data.CELL
 	var gun := kind in ["turret", "aa", "gatling"]
-	# الأبراج: رأس دوّار فوق منصة محصّنة، فيُصغَّر قليلاً ليجلس داخل حلقة أكياس الرمل
-	var g := ModelLib.instance(kind, tc, Vector2(w, dd) * (0.82 if gun else 0.99))
+	if gun:
+		return _defense_building(kind, w, dd, tc)
+	var g := ModelLib.instance(kind, tc, Vector2(w, dd) * 0.99)
 	if g.is_empty():
 		return {}
 	var root := Node3D.new()
@@ -904,12 +910,89 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 
 
 
+## برج دفاعي: منصة محصّنة ورأس دوّار مبني بدقة (مدفع ثقيل، قاذف صواريخ جوية، رشاش دوّار)
+static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> Dictionary:
+	var root := Node3D.new()
+	var d := {"root": root, "turret": null, "spinner": null, "muzzle": Vector3.ZERO, "glow": null,
+		"doors": [], "missile": null, "barrels": null}
+	bx(root, Vector3(w - 0.3, 1.6, dd - 0.3), Vector3(0, -0.82, 0), concrete(CONCRETE.darkened(0.35)))
+	var r := minf(w, dd) * 0.5
+	var lift := _fort_base(root, r, tc)
+	var tur := pivot(root, Vector3(0, lift, 0))
+	tur.scale = Vector3.ONE * 1.3
+	var armor := mat(Color(0.5, 0.53, 0.37), 0.7, 0.15)
+	var armor_d := mat(Color(0.4, 0.43, 0.3), 0.75, 0.15)
+	var steel := mat(Color(0.3, 0.31, 0.3), 0.5, 0.45)
+	var team := mat(tc, 0.55, 0.15, 0.25)
+	cy(tur, r * 0.5, 0.25, Vector3(0, 0.12, 0), steel, Vector3.ZERO, -1.0, 16)
+	match kind:
+		"turret":
+			# بيت مدفع مدرع بزوايا مائلة ومدفعان طويلان
+			bx(tur, Vector3(1.9, 0.8, 2.0), Vector3(0, 0.65, -0.1), armor)
+			bx(tur, Vector3(1.9, 0.55, 0.9), Vector3(0, 0.82, 0.95), armor, Vector3(-0.55, 0, 0))
+			bx(tur, Vector3(1.5, 0.32, 1.5), Vector3(0, 1.2, -0.25), armor_d)
+			bx(tur, Vector3(2.1, 0.5, 1.6), Vector3(0, 0.55, -0.2), armor_d, Vector3(0, 0, 0))
+			bx(tur, Vector3(1.05, 0.55, 0.4), Vector3(0, 0.78, 1.15), steel)
+			for sx in [-1.0, 1.0]:
+				cy(tur, 0.12, 2.6, Vector3(sx * 0.3, 0.8, 2.45), steel, Vector3(PI / 2, 0, 0), 0.1, 10)
+				bx(tur, Vector3(0.3, 0.24, 0.42), Vector3(sx * 0.3, 0.8, 3.75), steel)
+				cy(tur, 0.15, 0.5, Vector3(sx * 0.3, 0.8, 1.5), armor_d, Vector3(PI / 2, 0, 0), -1.0, 10)
+				bx(tur, Vector3(0.05, 0.2, 1.3), Vector3(sx * 1.07, 0.6, -0.1), team)
+			cy(tur, 0.26, 0.12, Vector3(0.45, 1.42, -0.5), armor_d, Vector3.ZERO, -1.0, 12)
+			bx(tur, Vector3(0.22, 0.25, 0.2), Vector3(-0.45, 1.48, -0.2), steel)
+			bx(tur, Vector3(1.4, 0.3, 0.5), Vector3(0, 0.75, -1.25), steel)
+			d.muzzle = Vector3(0, 0.8, 4.0)
+		"aa":
+			# حاملة قاذفين بأربعة صواريخ لكل منهما ورادار دوّار
+			bx(tur, Vector3(1.0, 0.7, 1.1), Vector3(0, 0.6, 0), armor)
+			bx(tur, Vector3(2.4, 0.25, 0.5), Vector3(0, 0.95, 0.1), steel)
+			for sx in [-1.0, 1.0]:
+				var pod := pivot(tur, Vector3(sx * 0.95, 1.15, 0.1))
+				pod.rotation.x = -0.45
+				bx(pod, Vector3(0.72, 0.72, 1.9), Vector3.ZERO, armor)
+				bx(pod, Vector3(0.05, 0.18, 1.4), Vector3(sx * 0.37, 0.15, 0), team)
+				for k in 4:
+					var q := Vector3(-0.17 + (k % 2) * 0.34, -0.17 + (k / 2) * 0.34, 0.96)
+					cy(pod, 0.13, 0.04, q, mat(Color(0.85, 0.85, 0.8), 0.6), Vector3(PI / 2, 0, 0), -1.0, 10)
+					cy(pod, 0.06, 0.05, q + Vector3(0, 0, 0.02), mat(Color(0.7, 0.15, 0.1), 0.5), Vector3(PI / 2, 0, 0), -1.0, 8)
+			cy(tur, 0.06, 1.0, Vector3(0, 1.4, -0.45), steel)
+			var dish := pivot(tur, Vector3(0, 1.95, -0.45))
+			add(dish, cyl_mesh(0.55, 0.2, 0.18, 14), steel, Vector3(0, 0, 0.05), Vector3(PI / 2 - 0.3, 0, 0))
+			cy(dish, 0.03, 0.4, Vector3(0, 0.05, 0.25), steel, Vector3(PI / 2, 0, 0))
+			d.spinner = dish
+			d.muzzle = Vector3(0, 1.4, 1.3)
+		"gatling":
+			# رشاش دوّار بستة سبطانات، درع أمامي، وصندوق ذخيرة
+			bx(tur, Vector3(1.1, 0.8, 1.3), Vector3(0, 0.6, -0.1), armor)
+			bx(tur, Vector3(1.6, 1.0, 0.16), Vector3(0, 0.75, 0.62), armor_d, Vector3(-0.15, 0, 0))
+			cy(tur, 0.38, 0.55, Vector3(-0.85, 0.6, -0.1), armor_d, Vector3(0, 0, PI / 2), -1.0, 14)
+			bx(tur, Vector3(0.5, 0.12, 0.35), Vector3(-0.45, 0.8, 0.1), steel)
+			bx(tur, Vector3(0.05, 0.22, 1.0), Vector3(0.56, 0.62, -0.1), team)
+			var bar := pivot(tur, Vector3(0, 0.78, 0.7))
+			cy(bar, 0.22, 0.5, Vector3(0, 0, 0.2), steel, Vector3(PI / 2, 0, 0), -1.0, 12)
+			for k in 6:
+				var a := k * TAU / 6.0
+				cy(bar, 0.055, 1.9, Vector3(cos(a) * 0.15, sin(a) * 0.15, 1.2), steel, Vector3(PI / 2, 0, 0), -1.0, 6)
+			cy(bar, 0.24, 0.1, Vector3(0, 0, 1.25), steel, Vector3(PI / 2, 0, 0), -1.0, 12)
+			cy(bar, 0.24, 0.12, Vector3(0, 0, 2.05), steel, Vector3(PI / 2, 0, 0), -1.0, 12)
+			d.barrels = bar
+			d.muzzle = Vector3(0, 0.78, 2.6)
+	d.turret = tur
+	d.muzzle = (d.muzzle as Vector3) * 1.3
+	var fl := make_flag(tc, cur_faction, 3.0, 1.0, 0.62)
+	(fl.root as Node3D).position = Vector3(w * 0.42, 0, dd * 0.42)
+	(fl.root as Node3D).rotation.y = randf_range(-0.4, 0.4) - PI * 0.75
+	root.add_child(fl.root)
+	return d
+
+
 ## منصة دفاعية محصّنة: قاعدة خرسانية ثمانية الأضلاع، حلقة مزدوجة من أكياس الرمل، وحزام بلون الفريق.
 ## تعيد ارتفاع سطح المنصة الذي يجلس عليه البرج.
 static func _fort_base(root: Node3D, r: float, tc: Color) -> float:
 	var h := 0.55
 	cy(root, r * 0.86, h, Vector3(0, h * 0.5, 0), concrete(CONCRETE.darkened(0.12)), Vector3.ZERO, r * 0.8, 8)
-	cy(root, r * 0.9, 0.12, Vector3(0, h - 0.02, 0), mat(tc.darkened(0.25), 0.6, 0.2), Vector3.ZERO, r * 0.9, 8)
+	# حزام رفيع بلون الفريق حول جانب المنصة
+	cy(root, r * 0.85, 0.12, Vector3(0, h * 0.55, 0), mat(tc, 0.6, 0.0, 0.25), Vector3.ZERO, r * 0.85, 8)
 	var sand := tmat("burned_ground_01", Color(0.78, 0.68, 0.5), 1.2, 0.0)
 	for layer in 2:
 		var n := 18

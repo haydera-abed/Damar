@@ -273,6 +273,9 @@ func tick(delta: float) -> void:
 	var to: Vector3 = target.position - position
 	var want := atan2(to.x, to.z)
 	turret.rotation.y = lerp_angle(turret.rotation.y, want, minf(1.0, delta * 5.0))
+	if model.get("barrels"):
+		# سبطانات الرشاش تدور أثناء الاشتباك
+		(model.barrels as Node3D).rotate_object_local(Vector3(0, 0, 1), delta * 22.0)
 	if cooldown <= 0.0 and absf(wrapf(turret.rotation.y - want, -PI, PI)) < 0.15:
 		cooldown = weapon.cooldown
 		var muzzle: Vector3 = turret.global_transform * (model.muzzle as Vector3)
