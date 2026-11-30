@@ -287,7 +287,8 @@ func _add_life() -> void:
 		turret_base = turret.position
 	if DOORS.has(kind) and door == null:
 		var w: float = DOORS[kind]
-		var h := minf(3.2, data.height * 0.62) if kind != "barracks" else 2.0
+		# ارتفاع الباب حسب الارتفاع الفعلي لنموذج المبنى
+		var h := clampf(minf(data.height * 0.36, _model_height() * 0.6), 1.0, 2.4)
 		var dz := signf(dock_point().z - position.z)
 		var face := dz * (size.y * Data.CELL * 0.5 + 0.06)
 		var frame := Node3D.new()
@@ -297,7 +298,6 @@ func _add_life() -> void:
 		Models.bx(frame, Vector3(w + 0.5, 0.3, 0.2), Vector3(0, h + 0.15, 0), Models.mat(Color(0.3, 0.3, 0.28), 0.7, 0.4))
 		for sx in [-1.0, 1.0]:
 			Models.bx(frame, Vector3(0.25, h, 0.2), Vector3(sx * (w * 0.5 + 0.12), h * 0.5, 0), Models.mat(Color(0.3, 0.3, 0.28), 0.7, 0.4))
-		Models.bx(frame, Vector3(w, h, 0.05), Vector3(0, h * 0.5, -dz * 0.05), dark)
 		door = Node3D.new()
 		frame.add_child(door)
 		var panel := Models.tmat("corrugated_iron", Color(0.55, 0.57, 0.5), 1.0, 0.4)
@@ -330,6 +330,19 @@ func fortify_visual() -> void:
 	Models.sandbags(n, Vector3(hw, 0, -hd), Vector3(hw, 0, hd))
 	Models.sandbags(n, Vector3(-hw, 0, hd * fz), Vector3(-hw * 0.35, 0, hd * fz))
 	Models.sandbags(n, Vector3(hw * 0.35, 0, hd * fz), Vector3(hw, 0, hd * fz))
+
+
+func _model_height() -> float:
+	var top := 0.0
+	var stack: Array = [model.root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+			var mi := n as MeshInstance3D
+			var bb := mi.global_transform * mi.mesh.get_aabb() if mi.is_inside_tree() else mi.mesh.get_aabb()
+			top = maxf(top, bb.end.y - (global_position.y if is_inside_tree() else 0.0))
+		stack.append_array(n.get_children())
+	return top if top > 0.1 else data.height
 
 
 func open_door() -> void:

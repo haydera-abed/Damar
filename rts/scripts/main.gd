@@ -384,7 +384,7 @@ func _build_environment() -> void:
 	e.ambient_light_sky_contribution = 0.85
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 1.05
+	e.tonemap_exposure = 0.9
 	e.tonemap_white = 6.0
 	e.glow_enabled = true
 	e.glow_intensity = 0.3
@@ -394,7 +394,7 @@ func _build_environment() -> void:
 	e.fog_density = 0.0009
 	e.fog_sky_affect = 0.3
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.12
+	e.adjustment_contrast = 1.06
 	e.adjustment_saturation = 1.08
 	# تدرّج لوني سينمائي: ظلال تميل للزرقة الخفيفة وإضاءات دافئة
 	var grad := Gradient.new()
@@ -411,7 +411,7 @@ func _build_environment() -> void:
 	add_child(env)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, 32, 0)
-	sun.light_energy = 1.75
+	sun.light_energy = 1.35
 	sun.light_color = th.sun
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
@@ -460,7 +460,7 @@ func apply_quality() -> void:
 	env_res.glow_enabled = quality > 0
 	env_res.glow_intensity = 0.45 if quality >= 2 else 0.3
 	env_res.glow_bloom = 0.06 if quality >= 2 else 0.03
-	env_res.glow_hdr_threshold = 0.9 if quality >= 2 else 1.0
+	env_res.glow_hdr_threshold = 1.25 if quality >= 2 else 1.4
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_2X][quality]
 	vp.scaling_3d_scale = 0.8 if quality == 0 else 1.0
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_4X if quality >= 2 else Viewport.ANISOTROPY_2X

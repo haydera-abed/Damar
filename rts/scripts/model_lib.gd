@@ -92,7 +92,8 @@ static func _fix_materials(n: Node, done: Dictionary, bright := 1.0) -> void:
 				done[m] = true
 				var bm := m as BaseMaterial3D
 				# السطوع موحّد حسب جدول الأسلوب (ModelStyle)
-				bm.albedo_color = Color(0.9, 0.88, 0.85) * bright
+				# لا نفتّح النماذج أكثر من حدّ معتدل حتى لا تبهت تحت الشمس
+				bm.albedo_color = Color(0.82, 0.8, 0.77) * minf(bright, 1.08)
 				bm.roughness = maxf(bm.roughness, 0.85)
 				bm.metallic = minf(bm.metallic, 0.15)
 				bm.metallic_specular = 0.3
