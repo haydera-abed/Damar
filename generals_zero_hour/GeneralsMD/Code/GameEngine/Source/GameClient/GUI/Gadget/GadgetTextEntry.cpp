@@ -137,7 +137,7 @@ WindowMsgHandledType GadgetTextEntryInput( GameWindow *window, UnsignedInt msg,
 				if( e->charPos < e->maxTextLen-1 )
 				{
 						e->text->appendChar( ch );
-						e->sText->appendChar( L'*' );
+						e->sText->appendChar( WCHR('*') );
 						e->charPos++;
 						TheWindowManager->winSendSystemMsg( window->winGetOwner(), 
 																						GEM_UPDATE_TEXT,
@@ -345,7 +345,7 @@ WindowMsgHandledType GadgetTextEntrySystem( GameWindow *window, UnsignedInt msg,
 			e->sText->setText( UnicodeString::TheEmptyString );
 			Int len = ustr->getLength();
 			for( Int i = 0; i < len; i++ )
-				e->sText->appendChar( L'*' );
+				e->sText->appendChar( WCHR('*') );
 
 			break;
 
@@ -462,16 +462,16 @@ void InformEntry( WideChar c )
 		// we must eat the following keys
 		switch( c )
 		{
-			case L'\a':
-			case L'\b':
-			case L'\f':
-			case L'\t':
-			case L'\v':
+			case WCHR('\a'):
+			case WCHR('\b'):
+			case WCHR('\f'):
+			case WCHR('\t'):
+			case WCHR('\v'):
 				return;
 
 			// we must completely ignore the return key
-			case L'\r':
-			case L'\n':
+			case WCHR('\r'):
+			case WCHR('\n'):
 				e->receivedUnichar = FALSE;
 				return;
 		}

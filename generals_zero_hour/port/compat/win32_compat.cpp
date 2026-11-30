@@ -226,6 +226,28 @@ BOOL GetUserName(char* buf, DWORD* len) {
 }
 BOOL GetComputerName(char* buf, DWORD* len) { if (gethostname(buf, *len) != 0) snprintf(buf, *len, "localhost"); *len = (DWORD)strlen(buf); return TRUE; }
 DWORD FormatMessageW(DWORD, const void*, DWORD id, DWORD, wchar_t* buf, DWORD size, va_list*) { swprintf(buf, size, L"error %u", (unsigned)id); return (DWORD)wcslen(buf); }
+DWORD FormatMessageW(DWORD, const void*, DWORD id, DWORD, char16_t* buf, DWORD size, va_list*) {
+  // 'size' is in characters for the W variant; callers in the game pass sizeof(buffer), so stay well inside it.
+  char tmp[64]; snprintf(tmp, sizeof tmp, "error %u", (unsigned)id);
+  DWORD n = 0; for (; tmp[n] && n + 1 < size / 2; ++n) buf[n] = (char16_t)tmp[n]; if (size) buf[n] = 0; return n;
+}
+static int fmt_date(DWORD flags, const SYSTEMTIME* t, char* out, int size) {
+  SYSTEMTIME now; if (!t) { GetLocalTime(&now); t = &now; }
+  return snprintf(out, size, "%04u-%02u-%02u", t->wYear, t->wMonth, t->wDay);
+}
+static int fmt_time(DWORD flags, const SYSTEMTIME* t, char* out, int size) {
+  SYSTEMTIME now; if (!t) { GetLocalTime(&now); t = &now; }
+  if (flags & TIME_NOSECONDS) return snprintf(out, size, "%02u:%02u", t->wHour, t->wMinute);
+  return snprintf(out, size, "%02u:%02u:%02u", t->wHour, t->wMinute, t->wSecond);
+}
+int GetDateFormat(DWORD, DWORD flags, const SYSTEMTIME* t, const char*, char* buf, int size) { char tmp[64]; int n = fmt_date(flags, t, tmp, sizeof tmp); if (!size) return n + 1; snprintf(buf, size, "%s", tmp); return n + 1; }
+int GetTimeFormat(DWORD, DWORD flags, const SYSTEMTIME* t, const char*, char* buf, int size) { char tmp[64]; int n = fmt_time(flags, t, tmp, sizeof tmp); if (!size) return n + 1; snprintf(buf, size, "%s", tmp); return n + 1; }
+static int widen_out(const char* tmp, int n, char16_t* buf, int size) {
+  // The game passes sizeof(buffer) (bytes); never write past size/2 characters.
+  int cap = size / 2; if (cap <= 0) return n + 1; int k = 0; for (; k < n && k + 1 < cap; ++k) buf[k] = (char16_t)tmp[k]; buf[k] = 0; return k + 1;
+}
+int GetDateFormatW(DWORD, DWORD flags, const SYSTEMTIME* t, const char16_t*, char16_t* buf, int size) { char tmp[64]; int n = fmt_date(flags, t, tmp, sizeof tmp); return widen_out(tmp, n, buf, size); }
+int GetTimeFormatW(DWORD, DWORD flags, const SYSTEMTIME* t, const char16_t*, char16_t* buf, int size) { char tmp[64]; int n = fmt_time(flags, t, tmp, sizeof tmp); return widen_out(tmp, n, buf, size); }
 UINT GetDoubleClickTime() { return 500; }
 DWORD FormatMessage(DWORD, const void*, DWORD id, DWORD, char* buf, DWORD size, va_list*) { snprintf(buf, size, "error %u", (unsigned)id); return (DWORD)strlen(buf); }
 

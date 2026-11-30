@@ -9,7 +9,9 @@ set(GZH_CODE "${CMAKE_CURRENT_SOURCE_DIR}/../GeneralsMD/Code")
 include(${CMAKE_CURRENT_SOURCE_DIR}/sources.cmake)
 
 # Old MSVC6 code: be permissive and quiet, we only care about hard errors for now.
-add_compile_options(-fpermissive -w -fno-strict-aliasing -fmax-errors=5)
+add_compile_options(-fpermissive -w -fno-strict-aliasing -fmax-errors=100)
+# The sources are Windows-1252 text (accented characters inside string literals).
+add_compile_options(-finput-charset=CP1252)
 add_compile_definitions(NDEBUG _RELEASE GZH_PORT)
 add_compile_options("SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/compat/win32_compat.h")
 
@@ -23,7 +25,7 @@ function(gzh_library name)
 endfunction()
 
 # Implementations behind compat/win32_compat.h.
-add_library(GZH_COMPAT STATIC compat/win32_compat.cpp)
+add_library(GZH_COMPAT STATIC compat/win32_compat.cpp compat/wide16.cpp)
 target_include_directories(GZH_COMPAT PRIVATE ${GZH_COMPAT})
 
 set(WWV "${GZH_CODE}/Libraries/Source/WWVegas")
@@ -40,7 +42,11 @@ gzh_library(COMPRESSION ${GZH_CODE}/Libraries/Source/Compression ${GZH_CODE}/Lib
 # reference GameSpy are being guarded one by one (see README.md).
 option(GZH_ENABLE_GAMESPY "Build the GameSpy online code (needs the GameSpy SDK)" OFF)
 if(NOT GZH_ENABLE_GAMESPY)
+  # ThreadUtils.cpp only holds a UTF-8 helper that core code (GameInfo.cpp) uses.
   list(FILTER GAMEENGINE_SOURCES EXCLUDE REGEX "/GameNetwork/GameSpy/|/GameNetwork/GameSpy[A-Za-z]*\\.cpp$|/GameNetwork/WOLBrowser/|/Menus/WOL[A-Za-z]*\\.cpp$|/Menus/PopupLadderSelect\\.cpp$|/Menus/PopupPlayerInfo\\.cpp$|/INI/INIWebpageURL\\.cpp$")
+endif()
+if(NOT GZH_ENABLE_GAMESPY)
+  list(APPEND GAMEENGINE_SOURCES "${GZH_CODE}/GameEngine/Source/GameNetwork/GameSpy/Thread/ThreadUtils.cpp")
 endif()
 gzh_library(GAMEENGINE ${WW_COMMON} ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngine/Include/Precompiled)
 

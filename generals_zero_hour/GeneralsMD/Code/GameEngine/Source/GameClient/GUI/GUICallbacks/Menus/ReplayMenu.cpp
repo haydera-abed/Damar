@@ -172,7 +172,7 @@ void PopulateReplayFileListbox(GameWindow *listbox)
 
 				UnicodeString displayTimeBuffer = getUnicodeTimeBuffer(header.timeVal);
 
-				//displayTimeBuffer.format( L"%ls", timeBuffer);
+				//displayTimeBuffer.format( WSTR("%ls"), timeBuffer);
 
 				// version (no-op)
 
@@ -197,7 +197,7 @@ void PopulateReplayFileListbox(GameWindow *listbox)
 //					Int mins = totalSeconds/60;
 //					Int secs = totalSeconds%60;
 //					Real fps = header.frameDuration/totalSeconds;
-//					extraStr.format(L"%d:%d (%g fps) %hs", mins, secs, fps, header.desyncGame?"OOS ":"");
+//					extraStr.format(WSTR("%d:%d (%g fps) %hs"), mins, secs, fps, header.desyncGame?"OOS ":"");
 //
 //					for (Int i=0; i<MAX_SLOTS; ++i)
 //					{
@@ -205,9 +205,9 @@ void PopulateReplayFileListbox(GameWindow *listbox)
 //						if (slot && slot->isHuman())
 //						{
 //							if (i)
-//								extraStr.concat(L", ");
+//								extraStr.concat(WSTR(", "));
 //							if (header.playerDiscons[i])
-//								extraStr.concat(L'*');
+//								extraStr.concat(WCHR('*'));
 //							extraStr.concat(info.getConstSlot(i)->getName());
 //						}
 //					}
@@ -219,7 +219,7 @@ void PopulateReplayFileListbox(GameWindow *listbox)
 //					Int mins = totalSeconds/60;
 //					Int secs = totalSeconds%60;
 //					Real fps = header.frameDuration/totalSeconds;
-//					extraStr.format(L"%d:%d (%g fps)", mins, secs, fps);
+//					extraStr.format(WSTR("%d:%d (%g fps)"), mins, secs, fps);
 //				}
 
 				// pick a color
@@ -296,7 +296,7 @@ void ReplayMenuInit( WindowLayout *layout, void *userData )
 	instData.init();
 	BitSet( instData.m_style, GWS_PUSH_BUTTON | GWS_MOUSE_TRACK );
 	instData.m_textLabelString = "Debug: Analyze Replay";
-	instData.setTooltipText(UnicodeString(L"Only Used in Debug and Internal!"));
+	instData.setTooltipText(UnicodeString(WSTR("Only Used in Debug and Internal!")));
 	buttonAnalyzeReplay = TheWindowManager->gogoGadgetPushButton( parentReplayMenu, 
 																									 WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, 
 																									 4, 4, 
@@ -521,7 +521,7 @@ WindowMsgHandledType ReplayMenuSystem( GameWindow *window, UnsignedInt msg,
 					GadgetListBoxGetSelected( listboxReplayFiles,  &selected );
 					if(selected < 0)
 					{
-						MessageBoxOk(UnicodeString(L"Blah Blah"),UnicodeString(L"Please select something munkee boy"), NULL);
+						MessageBoxOk(UnicodeString(WSTR("Blah Blah")),UnicodeString(WSTR("Please select something munkee boy")), NULL);
 						break;
 					}
 
@@ -668,7 +668,7 @@ void copyReplay( void )
 	newFilename.concat(translate);
 	if(CopyFile(filename.str(),newFilename.str(), FALSE) == 0)
 	{
-		wchar_t buffer[1024];
+		WideChar buffer[1024];
 		FormatMessageW( FORMAT_MESSAGE_FROM_SYSTEM, NULL, GetLastError(), 0, buffer, sizeof(buffer), NULL);
 		UnicodeString errorStr;
 		errorStr.set(buffer);

@@ -647,7 +647,7 @@ protected:
 
 	struct MilitarySubtitleData
 	{
-		UnicodeString subtitle;										///< The complete subtitle to be drawn, each line is separated by L"\n"
+		UnicodeString subtitle;										///< The complete subtitle to be drawn, each line is separated by WSTR("\n")
 		UnsignedInt index;												///< the current index that we are at through the sibtitle
 		ICoord2D position;												///< Where on the screen the subtitle should be drawn
 		DisplayString *displayStrings[MAX_SUBTITLE_LINES];	///< We'll only allow MAX_SUBTITLE_LINES worth of display strings

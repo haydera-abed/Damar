@@ -324,7 +324,7 @@ bool WideStringClass::Convert_From (const char *text)
 		
 		int length;
 
-		length = MultiByteToWideChar (CP_ACP, 0, text, -1, NULL, 0);
+		length = MultiByteToWideChar (CP_ACP, 0, text, -1, (wchar_t *)NULL, 0);
 		if (length > 0) {
 
 			Uninitialised_Grow (length);

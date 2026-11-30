@@ -274,9 +274,9 @@ UnicodeString ProductionPrerequisite::getRequiresList(const Player *player) cons
 			{
 				unit = m_prereqUnits[i-1].unit;
 				unitName = unit->getDisplayName();
-				unitName.concat( L" " );
+				unitName.concat( WSTR(" ") );
 				unitName.concat(TheGameText->fetch("CONTROLBAR:OrRequirement", NULL));
-				unitName.concat( L" " );
+				unitName.concat( WSTR(" ") );
 				requiresList.concat(unitName);
 			}
 
@@ -293,7 +293,7 @@ UnicodeString ProductionPrerequisite::getRequiresList(const Player *player) cons
 			if (firstRequirement)
 				firstRequirement = false;
 			else
-				unitName.concat(L"\n");
+				unitName.concat(WSTR("\n"));
 
 			// add it to the list
 			requiresList.concat(unitName);
@@ -312,7 +312,7 @@ UnicodeString ProductionPrerequisite::getRequiresList(const Player *player) cons
 		if (firstRequirement) {
 			firstRequirement = false;
 		} else {
-			unitName.concat(L"\n");
+			unitName.concat(WSTR("\n"));
 		}
 		requiresList.concat(TheGameText->fetch("CONTROLBAR:GeneralsPromotion", NULL));
 	}

@@ -678,7 +678,7 @@ void SidesList::addPlayerByTemplate(AsciiString playerTemplateName)
 	if (playerTemplateName.isEmpty())
 	{
 		playerName.set("");	// magic code for "neutral"
-		playerDisplayName = L"Neutral";
+		playerDisplayName = WSTR("Neutral");
 		isHuman = false;
 	}
 	else

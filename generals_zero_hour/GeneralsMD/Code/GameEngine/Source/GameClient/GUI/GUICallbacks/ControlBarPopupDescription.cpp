@@ -329,7 +329,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 							obi = (*bmi)->getOverchargeBehaviorInterface();
 							if( obi )
 							{
-								descrip.concat( L"\n" );
+								descrip.concat( WSTR("\n") );
 								if( obi->isOverchargeActive() )
 									descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipNukeReactorOverChargeIsOn" ) );
 								else
@@ -346,19 +346,19 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 					switch( makeType )
 					{
 						case CANMAKE_NO_MONEY:
-							descrip.concat( L"\n\n" );
+							descrip.concat( WSTR("\n\n") );
 							descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipNotEnoughMoneyToBuild" ) );
 							break;
 						case CANMAKE_QUEUE_FULL:
-							descrip.concat( L"\n\n" );
+							descrip.concat( WSTR("\n\n") );
 							descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipCannotPurchaseBecauseQueueFull" ) );
 							break;
 						case CANMAKE_PARKING_PLACES_FULL:
-							descrip.concat( L"\n\n" );
+							descrip.concat( WSTR("\n\n") );
 							descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipCannotBuildUnitBecauseParkingFull" ) );
 							break;
 						case CANMAKE_MAXED_OUT_FOR_PLAYER:
-							descrip.concat( L"\n\n" );
+							descrip.concat( WSTR("\n\n") );
               if ( thingTemplate->isKindOf( KINDOF_STRUCTURE ) )
               {
                 descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipCannotBuildBuildingBecauseMaximumNumber" ) );
@@ -369,7 +369,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
               }
 							break;
 						//case CANMAKE_NO_PREREQ:
-						//	descrip.concat( L"\n\n" );
+						//	descrip.concat( WSTR("\n\n") );
 						//	descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipCannotBuildDueToPrerequisites" ) );
 						//	break;
 					}
@@ -384,12 +384,12 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 						ProductionUpdateInterface *pui = selectedObject->getProductionUpdateInterface();
 						if( pui && pui->getProductionCount() == MAX_BUILD_QUEUE_BUTTONS )
 						{
-							descrip.concat( L"\n\n" );
+							descrip.concat( WSTR("\n\n") );
 							descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipCannotPurchaseBecauseQueueFull" ) );
 						}
 						else if( !TheUpgradeCenter->canAffordUpgrade( ThePlayerList->getLocalPlayer(), upgradeTemplate, FALSE ) )
 						{
-							descrip.concat( L"\n\n" );
+							descrip.concat( WSTR("\n\n") );
 							descrip.concat( TheGameText->fetch( "TOOLTIP:TooltipNotEnoughMoneyToBuild" ) );
 						}
 					}
@@ -425,7 +425,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 					if (firstRequirement)
 						firstRequirement = false;
 					else
-						requires.concat(L", ");
+						requires.concat(WSTR(", "));
 				}
 				requires.concat(requiresList);
 			}
@@ -434,7 +434,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 				UnicodeString requireFormat = TheGameText->fetch("CONTROLBAR:Requirements");
 				requires.format(requireFormat.str(), requires.str());
 				if(!descrip.isEmpty())
-					descrip.concat(L"\n");
+					descrip.concat(WSTR("\n"));
 				descrip.concat(requires);
 
 			}
@@ -513,7 +513,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 				if( missingScience )
 				{
 					if( !descrip.isEmpty() )
-						descrip.concat(L"\n");
+						descrip.concat(WSTR("\n"));
 					requires.format( TheGameText->fetch( "CONTROLBAR:Requirements" ).str(), TheGameText->fetch( "CONTROLBAR:GeneralsPromotion" ).str() );
 					descrip.concat( requires );
 				}
@@ -543,7 +543,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 						if (firstRequirement)
 							firstRequirement = false;
 						else
-							requires.concat(L", ");
+							requires.concat(WSTR(", "));
 					}
 					requires.concat(requiresList);
 				}
@@ -552,7 +552,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 					UnicodeString requireFormat = TheGameText->fetch("CONTROLBAR:Requirements");
 					requires.format(requireFormat.str(), requires.str());
 					if(!descrip.isEmpty())
-						descrip.concat(L"\n");
+						descrip.concat(WSTR("\n"));
 					descrip.concat(requires);
 				}
 			}

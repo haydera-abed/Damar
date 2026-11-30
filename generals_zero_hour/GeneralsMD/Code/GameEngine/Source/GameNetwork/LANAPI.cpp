@@ -52,12 +52,12 @@ const UnsignedInt LANAPI::s_resendDelta = 10 * 1000;	///< This is how often we a
 /*
 LANGame::LANGame( void )
 {
-	m_gameName = L"";
+	m_gameName = WSTR("");
 
 	int player;
 	for (player = 0; player < MAX_SLOTS; ++player)
 	{
-		m_playerName[player] = L"";
+		m_playerName[player] = WSTR("");
 		m_playerIP[player]= 0;
 		m_playerAccepted[player] = false;
 	}
@@ -79,7 +79,7 @@ LANAPI::LANAPI( void ) : m_transport(NULL)
 	//
 	m_lobbyPlayers = NULL;
 	m_games = NULL;
-	m_name = L""; // safe default?
+	m_name = WSTR(""); // safe default?
 	m_pendingAction = ACT_NONE;
 	m_expiration = 0;
 	m_localIP = 0;
@@ -118,7 +118,7 @@ void LANAPI::init( void )
 	
 	m_lastGameopt = "";
 
-	unsigned long bufSize = UNLEN + 1;
+	DWORD bufSize = UNLEN + 1;
 	char userName[UNLEN + 1];
 	if (!GetUserName(userName, &bufSize))
 	{
@@ -306,7 +306,7 @@ void LANAPI::checkMOTD( void )
 
 				UnicodeString uniLine;
 				uniLine.translate(line);
-				OnChat( UnicodeString(L"MOTD"), 0, uniLine, LANCHAT_SYSTEM );
+				OnChat( UnicodeString(WSTR("MOTD")), 0, uniLine, LANCHAT_SYSTEM );
 			}
 		}
 	}
@@ -681,7 +681,7 @@ void LANAPI::RequestGameLeave( void )
 	LANMessage msg;
 	msg.LANMessageType = LANMessage::MSG_REQUEST_GAME_LEAVE;
 	fillInLANMessage( &msg );
-	wcsncpy(msg.GameToLeave.gameName, (m_currentGame)?m_currentGame->getName().str():L"", g_lanGameNameLength);
+	wcsncpy(msg.GameToLeave.gameName, (m_currentGame)?m_currentGame->getName().str():WSTR(""), g_lanGameNameLength);
 	msg.GameToLeave.gameName[g_lanGameNameLength] = 0;
 	sendMessage(&msg);
 	m_transport->update();  // Send immediately, before OnPlayerLeave below resets everything.
@@ -764,20 +764,20 @@ void LANAPI::RequestHasMap( void )
 		Bool willTransfer = TRUE;
 		if (mapData)
 		{
-			mapDisplayName.format(L"%ls", mapData->m_displayName.str());
+			mapDisplayName.format(WSTR("%ls"), mapData->m_displayName.str());
 			if (mapData->m_isOfficial)
 				willTransfer = FALSE;
 		}
 		else
 		{
-			mapDisplayName.format(L"%hs", TheGameState->getMapLeafName(m_currentGame->getMap()).str());
+			mapDisplayName.format(WSTR("%hs"), TheGameState->getMapLeafName(m_currentGame->getMap()).str());
 			willTransfer = WouldMapTransfer(m_currentGame->getMap());
 		}
 		if (willTransfer)
 			text.format(TheGameText->fetch("GUI:LocalPlayerNoMapWillTransfer"), mapDisplayName.str());
 		else
 			text.format(TheGameText->fetch("GUI:LocalPlayerNoMap"), mapDisplayName.str());
-		OnChat(UnicodeString(L"SYSTEM"), m_localIP, text, LANCHAT_SYSTEM);
+		OnChat(UnicodeString(WSTR("SYSTEM")), m_localIP, text, LANCHAT_SYSTEM);
 	}
 }
 
@@ -785,7 +785,7 @@ void LANAPI::RequestChat( UnicodeString message, ChatType format )
 {
 	LANMessage msg;
 	fillInLANMessage( &msg );
-	wcsncpy(msg.Chat.gameName, (m_currentGame)?m_currentGame->getName().str():L"", g_lanGameNameLength);
+	wcsncpy(msg.Chat.gameName, (m_currentGame)?m_currentGame->getName().str():WSTR(""), g_lanGameNameLength);
 	msg.Chat.gameName[g_lanGameNameLength] = 0;
 	msg.LANMessageType = LANMessage::MSG_CHAT;
 	msg.Chat.chatType = format;
@@ -893,7 +893,7 @@ void LANAPI::RequestGameCreate( UnicodeString gameName, Bool isDirectConnect )
 //	myGame->setInProgress(false);
 	myGame->enterGame();
 	UnicodeString s;
-	s.format(L"%8.8X%8.8X", m_localIP, myGame->getSeed());
+	s.format(WSTR("%8.8X%8.8X"), m_localIP, myGame->getSeed());
 	if (gameName.isEmpty())
 		s.concat(m_name);
 	else
@@ -929,7 +929,7 @@ void LANAPI::RequestGameCreate( UnicodeString gameName, Bool isDirectConnect )
 /// @todo: Need to initialize the players elsewere.
 /*	for (int player = 1; player < MAX_SLOTS; ++player)
 	{
-		myGame->setPlayerName(player, UnicodeString(L""));
+		myGame->setPlayerName(player, UnicodeString(WSTR("")));
 		myGame->setIP(player, 0);
 		myGame->setAccepted(player, false);
 	}*/

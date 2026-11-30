@@ -531,7 +531,7 @@ void ThingFactory::postProcessLoad()
 		{
 			reportMissingNameInTemplate( thingTemplate->getName() );
 		}
-		else if (wcsstr(thingTemplate->getDisplayName().str(), L"MISSING:"))
+		else if (wcsstr(thingTemplate->getDisplayName().str(), WSTR("MISSING:")))
 		{
 			AsciiString asciiName;
 			asciiName.translate(thingTemplate->getDisplayName());

@@ -333,7 +333,7 @@ Bool UnicodeString::nextToken(UnicodeString* tok, UnicodeString delimiters)
 		return false;
 
 	if (delimiters.isEmpty())
-		delimiters = UnicodeString(L" \t\n\r");
+		delimiters = UnicodeString(WSTR(" \t\n\r"));
 
 	Int offset;
 

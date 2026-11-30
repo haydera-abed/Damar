@@ -1728,7 +1728,7 @@ void InGameUI::update( void )
 				// first grab the letter we want to add
 				WideChar tempWChar = m_militarySubtitle->subtitle.getCharAt(m_militarySubtitle->index);
 				// if that letter is a return, add a new line
-				if(tempWChar == L'\n')
+				if(tempWChar == WCHR('\n'))
 				{
 					// increment the Block position's Y value to draw it on the next line
 					Int height;
@@ -2360,7 +2360,7 @@ void InGameUI::createMouseoverHint( const GameMessage *msg )
 				AsciiString txtTemp;
 				txtTemp.format("ThingTemplate:%s", obj->getTemplate()->getName().str());
 				str = TheGameText->fetch(txtTemp);
-				//str.format(L"ThingTemplate:'%hs'", obj->getTemplate()->getName().str());
+				//str.format(WSTR("ThingTemplate:'%hs'"), obj->getTemplate()->getName().str());
 			}
 
 #ifdef AI_DEBUG_TOOLTIPS
@@ -2391,21 +2391,21 @@ void InGameUI::createMouseoverHint( const GameMessage *msg )
 				{
 					if (!teamName.isEmpty())
 					{
-						str.format(L"%hs(%hs): %s", teamName.str(), objName.str(), str.str());
+						str.format(WSTR("%hs(%hs): %s"), teamName.str(), objName.str(), str.str());
 					}
 					else
 					{
-						str.format(L"%hs: %s", objName.str(), str.str());
+						str.format(WSTR("%hs: %s"), objName.str(), str.str());
 					}
 				}
 				else
 				{
 					if (!teamName.isEmpty())
 					{
-						str.format(L"%hs: %s", teamName.str(), str.str());
+						str.format(WSTR("%hs: %s"), teamName.str(), str.str());
 					}
 				}
-				str.format(L"%s - %hs", str.str(), stateName.str());
+				str.format(WSTR("%s - %hs"), str.str(), stateName.str());
 
 			}
 #endif
@@ -2426,7 +2426,7 @@ void InGameUI::createMouseoverHint( const GameMessage *msg )
 				UnicodeString tooltip;
 				//if (TheRecorder->isMultiplayer() && player->getPlayerType() == PLAYER_HUMAN)
 				if (TheRecorder->isMultiplayer() && player->isPlayableSide())
-					tooltip.format(L"%s\n%s", str.str(), ((Player *)player)->getPlayerDisplayName().str());
+					tooltip.format(WSTR("%s\n%s"), str.str(), ((Player *)player)->getPlayerDisplayName().str());
 				else
 					tooltip = str;
 
@@ -3540,7 +3540,7 @@ void InGameUI::postDraw( void )
 						if ( startY >= bottomMargin)
 						{
 							UnicodeString ellipsis;
-							ellipsis.format(L"...");
+							ellipsis.format(WSTR("..."));
 							info->setText( ellipsis, ellipsis );
 							info->setFont( m_superweaponReadyFont, m_superweaponNormalPointSize, m_superweaponNormalBold );
 							info->drawTime( startX,	startY, m_superweaponFlashColor, bgColor );
@@ -3670,8 +3670,8 @@ void InGameUI::postDraw( void )
                     AsciiString strIndex;
                     strIndex.format("GUI:%s", templateName.str());
                     UnicodeString name, time;
-                    name.format(L"%ls: ", TheGameText->fetch(strIndex.str()).str());
-                    time.format(L"%d:%2.2d", min, sec);
+                    name.format(WSTR("%ls: "), TheGameText->fetch(strIndex.str()).str());
+                    time.format(WSTR("%d:%2.2d"), min, sec);
                     info->setText(name, time);
                   }
 
@@ -3765,13 +3765,13 @@ void InGameUI::postDraw( void )
 					Int sec = readySecs - min*60;
 					
 					if (!info->isCountdown)
-						line.format(L"%s %d", info->timerText.str(), framesLeft);
+						line.format(WSTR("%s %d"), info->timerText.str(), framesLeft);
 					else
 					{
 						if (sec >= 10)
-							line.format(L"%s %d:%d", info->timerText.str(), min, sec);
+							line.format(WSTR("%s %d:%d"), info->timerText.str(), min, sec);
 						else
-							line.format(L"%s %d:0%d", info->timerText.str(), min, sec);
+							line.format(WSTR("%s %d:0%d"), info->timerText.str(), min, sec);
 					}
 					info->displayString->setText(line);
 				}
@@ -5599,7 +5599,7 @@ void InGameUI::showIdleWorkerLayout( void )
 //	else
 //	{
 //		UnicodeString number;
-//		number.format(L"%d",m_currentIdleWorkerDisplay);
+//		number.format(WSTR("%d"),m_currentIdleWorkerDisplay);
 //		GadgetButtonSetText(m_idleWorkerWin, number);
 //	}
 }

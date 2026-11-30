@@ -360,7 +360,7 @@ static void insertChat( BuddyMessage msg )
 		UnicodeString timeStr;
 		if (localSender /*&& recipientIt != m->end()*/)
 		{
-			s.format(L"[%hs -> %hs] %s", TheGameSpyInfo->getLocalBaseName().str(), msg.m_recipientNick.str(), msg.m_message.str());
+			s.format(WSTR("[%hs -> %hs] %s"), TheGameSpyInfo->getLocalBaseName().str(), msg.m_recipientNick.str(), msg.m_message.str());
 			Int index = GadgetListBoxAddEntryText( buddyControls.listboxChat, s, GameSpyColor[GSCOLOR_PLAYER_SELF], -1, -1 );
 			GadgetListBoxAddEntryText( buddyControls.listboxChat, timeStr, GameSpyColor[GSCOLOR_PLAYER_SELF], index, 1);
 		}
@@ -374,7 +374,7 @@ static void insertChat( BuddyMessage msg )
 			}
 			else
 			{
-				s.format(L"[%hs] %s", msg.m_senderNick.str(), msg.m_message.str());
+				s.format(WSTR("[%hs] %s"), msg.m_senderNick.str(), msg.m_message.str());
 				Int index = GadgetListBoxAddEntryText( buddyControls.listboxChat, s, GameSpyColor[GSCOLOR_PLAYER_BUDDY], -1, -1 );
 				GadgetListBoxAddEntryText( buddyControls.listboxChat, timeStr, GameSpyColor[GSCOLOR_PLAYER_BUDDY], index, 1);
 			}
@@ -422,19 +422,19 @@ void updateBuddyInfo( void )
 		// insert status into box
 		AsciiString marker;
 		marker.format("Buddy:%ls", info.m_statusString.str());
-		if (!info.m_statusString.compareNoCase(L"Offline") ||
-			!info.m_statusString.compareNoCase(L"Online") ||
-			!info.m_statusString.compareNoCase(L"Matching"))
+		if (!info.m_statusString.compareNoCase(WSTR("Offline")) ||
+			!info.m_statusString.compareNoCase(WSTR("Online")) ||
+			!info.m_statusString.compareNoCase(WSTR("Matching")))
 		{
 			formatStr = TheGameText->fetch(marker);
 		}
-		else if (!info.m_statusString.compareNoCase(L"Staging") ||
-			!info.m_statusString.compareNoCase(L"Loading") ||
-			!info.m_statusString.compareNoCase(L"Playing"))
+		else if (!info.m_statusString.compareNoCase(WSTR("Staging")) ||
+			!info.m_statusString.compareNoCase(WSTR("Loading")) ||
+			!info.m_statusString.compareNoCase(WSTR("Playing")))
 		{
 			formatStr.format(TheGameText->fetch(marker), info.m_locationString.str());
 		}
-		else if (!info.m_statusString.compareNoCase(L"Chatting"))
+		else if (!info.m_statusString.compareNoCase(WSTR("Chatting")))
 		{
 			UnicodeString roomName;
 			GroupRoomMap::iterator gIt = TheGameSpyInfo->getGroupRoomList()->find( _wtoi(info.m_locationString.str()) );
@@ -514,7 +514,7 @@ void HandleBuddyResponses( void )
 				break;
 			case BuddyResponse::BUDDYRESPONSE_MESSAGE:
 				{
-					if ( !wcscmp(resp.arg.message.text, L"I have authorized your request to add me to your list") )
+					if ( !wcscmp(resp.arg.message.text, WSTR("I have authorized your request to add me to your list")) )
 						break;
 
 					if (TheGameSpyInfo->isSavedIgnored(resp.profile))
@@ -614,8 +614,8 @@ void HandleBuddyResponses( void )
 					RefreshGameListBoxes();
 					if ( (newStatus == GP_OFFLINE && seenPreviously) ||
 						(newStatus == GP_ONLINE && (oldStatus == GP_OFFLINE || !seenPreviously)) )
-					//if (!info.m_statusString.compareNoCase(L"Offline") ||
-					//!info.m_statusString.compareNoCase(L"Online"))
+					//if (!info.m_statusString.compareNoCase(WSTR("Offline")) ||
+					//!info.m_statusString.compareNoCase(WSTR("Online")))
 					{
 						// insert status into box
 						AsciiString marker;
@@ -1018,7 +1018,7 @@ WindowMsgHandledType WOLBuddyOverlaySystem( GameWindow *window, UnsignedInt msg,
 							gpGetBuddyStatus(TheGPConnection, rowSelected, &status);
 
 							UnicodeString string;
-							string.format(L"To join %s in %hs:", buddyName.str(), status.locationString);
+							string.format(WSTR("To join %s in %hs:"), buddyName.str(), status.locationString);
 							GameSpyAddText(string, GSCOLOR_DEFAULT);
 
 							if (status.status == GP_CHATTING)
@@ -1029,14 +1029,14 @@ WindowMsgHandledType WOLBuddyOverlaySystem( GameWindow *window, UnsignedInt msg,
 								location.nextToken(&val, "/");
 								location.nextToken(&val, "/");
 
-								string.format(L"  ???");
+								string.format(WSTR("  ???"));
 								if (!val.isEmpty())
 								{
 									Int groupRoom = atoi(val.str());
 									if (TheGameSpyChat->getCurrentGroupRoomID() == groupRoom)
 									{
 										// already there
-										string.format(L"  nothing");
+										string.format(WSTR("  nothing"));
 										GameSpyAddText(string, GSCOLOR_DEFAULT);
 									}
 									else
@@ -1051,7 +1051,7 @@ WindowMsgHandledType WOLBuddyOverlaySystem( GameWindow *window, UnsignedInt msg,
 												// he's in a different room
 												if (TheGameSpyChat->getCurrentGroupRoomID())
 												{
-													string.format(L"  leave group room");
+													string.format(WSTR("  leave group room"));
 													GameSpyAddText(string, GSCOLOR_DEFAULT);
 
 													TheGameSpyChat->leaveRoom(GroupRoom);
@@ -1060,13 +1060,13 @@ WindowMsgHandledType WOLBuddyOverlaySystem( GameWindow *window, UnsignedInt msg,
 												{
 													if (TheGameSpyGame->isGameInProgress())
 													{
-														string.format(L"  can't leave game in progress");
+														string.format(WSTR("  can't leave game in progress"));
 														GameSpyAddText(string, GSCOLOR_DEFAULT);
 														needToJoin = false;
 													}
 													else
 													{
-														string.format(L"  leave game setup");
+														string.format(WSTR("  leave game setup"));
 														GameSpyAddText(string, GSCOLOR_DEFAULT);
 
 														TheGameSpyChat->leaveRoom(StagingRoom);
@@ -1075,7 +1075,7 @@ WindowMsgHandledType WOLBuddyOverlaySystem( GameWindow *window, UnsignedInt msg,
 												}
 												if (needToJoin)
 												{
-													string.format(L"  join lobby %d", groupRoom);
+													string.format(WSTR("  join lobby %d"), groupRoom);
 													TheGameSpyChat->joinGroupRoom(groupRoom);
 													GameSpyAddText(string, GSCOLOR_DEFAULT);
 												}

@@ -3855,17 +3855,17 @@ Bool GameWindowManager::initTestGUI( void )
 																								100, 100,
 																								&instData,
 																								&listData, NULL, TRUE );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Listbox text"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Listbox text")), 
 												 TheWindowManager->winMakeColor( 255, 255, 255, 255 ), -1, 0 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"More text"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("More text")), 
 												 TheWindowManager->winMakeColor( 105, 105, 255, 255 ), -1, 0 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Nothing"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Nothing")), 
 												 TheWindowManager->winMakeColor( 105, 105, 255, 255 ), -1, 0 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Seasons"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Seasons")), 
 												 TheWindowManager->winMakeColor( 105, 205, 255, 255 ), -1, 0 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Misery"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Misery")), 
 												 TheWindowManager->winMakeColor( 235, 105, 255, 255 ), -1, 0 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Natural"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Natural")), 
 												 TheWindowManager->winMakeColor( 105, 205, 45, 255 ), -1, 0 );
 	window->winSetFont( TheFontLibrary->getFont( AsciiString("Times New Roman"), 12, FALSE ) );
 
@@ -3888,17 +3888,17 @@ Bool GameWindowManager::initTestGUI( void )
 																								100, 100,
 																								&instData,
 																								&listData, NULL, TRUE );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Listbox text"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Listbox text")), 
 												 TheWindowManager->winMakeColor( 255, 255, 255, 255 ), -1, -1 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"More text"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("More text")), 
 												 TheWindowManager->winMakeColor( 105, 105, 255, 255 ), -1, -1 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Nothing"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Nothing")), 
 												 TheWindowManager->winMakeColor( 105, 105, 255, 255 ), -1, -1 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Seasons"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Seasons")), 
 												 TheWindowManager->winMakeColor( 105, 205, 255, 255 ), -1, -1 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Misery"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Misery")), 
 												 TheWindowManager->winMakeColor( 235, 105, 255, 255 ), -1, -1 );
-	GadgetListBoxAddEntryText( window, UnicodeString(L"Natural"), 
+	GadgetListBoxAddEntryText( window, UnicodeString(WSTR("Natural")), 
 												 TheWindowManager->winMakeColor( 105, 205, 45, 255 ), -1, -1 );
 
 	// make a vert slider

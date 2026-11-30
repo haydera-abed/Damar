@@ -58,7 +58,7 @@ void LanguageFilter::init() {
 		return;
 	}
 
-	wchar_t word[128];
+	WideChar word[128];
 	while (readWord(file1, word)) {
 		Int wordLen = wcslen(word);
 		if (wordLen == 0) {
@@ -84,7 +84,7 @@ void LanguageFilter::reset() {
 void LanguageFilter::update() {
 }
 
-wchar_t ignoredChars[] = L"-_*'\"";
+WideChar ignoredChars[] = WSTR("-_*'\"");
 
 void LanguageFilter::filterLine(UnicodeString &line) 
 {
@@ -92,10 +92,10 @@ void LanguageFilter::filterLine(UnicodeString &line)
 	wcscpy(buf, line.str());
 
 	UnicodeString newLine(line);
-	UnicodeString token(L"");
+	UnicodeString token(WSTR(""));
 
-	while (newLine.nextToken(&token, UnicodeString(L" ;,.!?:=\\/><`~()&^%#\n\t"))) {
-		wchar_t *pos = wcsstr(buf, token.str());
+	while (newLine.nextToken(&token, UnicodeString(WSTR(" ;,.!?:=\\/><`~()&^%#\n\t")))) {
+		WideChar *pos = wcsstr(buf, token.str());
 		if (pos == NULL) {
 			DEBUG_CRASH(("Couldn't find the token in its own string."));
 			continue;
@@ -108,7 +108,7 @@ void LanguageFilter::filterLine(UnicodeString &line)
 		if (iter != m_wordList.end()) {
 			DEBUG_LOG(("Found word %ls in bad word list. Token was %ls\n", (*iter).first.str(), token.str()));
 			for (Int i = 0; i < len; ++i) {
-				*pos = L'*';
+				*pos = WCHR('*');
 				++pos;
 			}
 		}
@@ -120,37 +120,37 @@ void LanguageFilter::filterLine(UnicodeString &line)
 
 void LanguageFilter::unHaxor(UnicodeString &word) {
 	Int len = word.getLength();
-	UnicodeString newWord(L"");
+	UnicodeString newWord(WSTR(""));
 	for (Int i = 0; i < len; ++i) {
-		wchar_t c = word.getCharAt(i);
-		if ((c == L'p') || (c == L'P')) {
-			if (((i + 1) < len) && ((word.getCharAt(i+1) == L'h') || (word.getCharAt(i+1) == L'H'))) {
-				newWord.concat(L'f');
+		WideChar c = word.getCharAt(i);
+		if ((c == WCHR('p')) || (c == WCHR('P'))) {
+			if (((i + 1) < len) && ((word.getCharAt(i+1) == WCHR('h')) || (word.getCharAt(i+1) == WCHR('H')))) {
+				newWord.concat(WCHR('f'));
 				++i; // skip the h
 			} else {
 				// not a problem at all.
 				newWord.concat(c);
 			}
-		} else if (c == L'1') {
-			newWord.concat(L'l');
-		} else if (c == L'3') {
-			newWord.concat(L'e');
-		} else if (c == L'4') {
-			newWord.concat(L'a');
-		} else if (c == L'5') {
-			newWord.concat(L's');
-		} else if (c == L'6') {
-			newWord.concat(L'b');
-		} else if (c == L'7') {
-			newWord.concat(L't');
-		} else if (c == L'0') {
-			newWord.concat(L'o');
-		} else if (c == L'@') {
-			newWord.concat(L'a');
-		} else if (c == L'$') {
-			newWord.concat(L's');
-		} else if (c == L'+') {
-			newWord.concat(L't');
+		} else if (c == WCHR('1')) {
+			newWord.concat(WCHR('l'));
+		} else if (c == WCHR('3')) {
+			newWord.concat(WCHR('e'));
+		} else if (c == WCHR('4')) {
+			newWord.concat(WCHR('a'));
+		} else if (c == WCHR('5')) {
+			newWord.concat(WCHR('s'));
+		} else if (c == WCHR('6')) {
+			newWord.concat(WCHR('b'));
+		} else if (c == WCHR('7')) {
+			newWord.concat(WCHR('t'));
+		} else if (c == WCHR('0')) {
+			newWord.concat(WCHR('o'));
+		} else if (c == WCHR('@')) {
+			newWord.concat(WCHR('a'));
+		} else if (c == WCHR('$')) {
+			newWord.concat(WCHR('s'));
+		} else if (c == WCHR('+')) {
+			newWord.concat(WCHR('t'));
 		} else if (wcsrchr(ignoredChars, c) == NULL) {
 			newWord.concat(c);
 		}
@@ -173,14 +173,14 @@ Bool LanguageFilter::readWord(File *file1, UnsignedShort *buf) {
 	}
 	buf[index] = c;
 
-	while (buf[index] != L' ') {
+	while (buf[index] != WCHR(' ')) {
 		++index;
 		val = file1->read(&c, sizeof(UnsignedShort));
 		if ((val == -1) || (val == 0)) {
 			c = WEOF;
 		}
 
-		if ((c == WEOF) || (c == L' ')) {
+		if ((c == WEOF) || (c == WCHR(' '))) {
 			buf[index] = 0;
 			if (c == WEOF) {
 				retval = FALSE;

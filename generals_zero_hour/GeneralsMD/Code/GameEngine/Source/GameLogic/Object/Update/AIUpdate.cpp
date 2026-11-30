@@ -4784,7 +4784,7 @@ void AIUpdateInterface::evaluateMoraleBonus( void )
 
 /*
 	UnicodeString msg;
-	msg.format( L"'%S' Horde=%d,Nationalism=%d,Demoralized=%d",
+	msg.format( WSTR("'%S' Horde=%d,Nationalism=%d,Demoralized=%d"),
 							us->getTemplate()->getName().str(), horde, nationalism, demoralized );
 	TheInGameUI->message( msg );
 */

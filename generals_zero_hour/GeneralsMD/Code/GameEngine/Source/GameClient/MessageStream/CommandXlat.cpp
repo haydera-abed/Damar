@@ -3250,8 +3250,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 				#endif
 				{
 					TheWritableGlobalData->m_TiVOFastMode = 1 - TheGlobalData->m_TiVOFastMode;
-					TheInGameUI->message( UnicodeString( L"m_TiVOFastMode: %s" ),
-																TheGlobalData->m_TiVOFastMode ? L"ON" : L"OFF" );
+					TheInGameUI->message( UnicodeString( WSTR("m_TiVOFastMode: %s") ),
+																TheGlobalData->m_TiVOFastMode ? WSTR("ON") : WSTR("OFF") );
 				}
 			}  // end if
 
@@ -3293,8 +3293,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 				{
 
 					TheWritableGlobalData->m_specialPowerUsesDelay = 1 - TheGlobalData->m_specialPowerUsesDelay;
-					TheInGameUI->message( UnicodeString( L"Special Power (Superweapon) Delay: %s" ),
-																TheGlobalData->m_specialPowerUsesDelay ? L"ON" : L"OFF" );
+					TheInGameUI->message( UnicodeString( WSTR("Special Power (Superweapon) Delay: %s") ),
+																TheGlobalData->m_specialPowerUsesDelay ? WSTR("ON") : WSTR("OFF") );
 
 				}  // end if
 
@@ -3395,7 +3395,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 						}
 					}
 				}
-				TheInGameUI->message( UnicodeString( L"Granting all sciences!" ));
+				TheInGameUI->message( UnicodeString( WSTR("Granting all sciences!") ));
 				disp = DESTROY_MESSAGE;
 			}
 			break;
@@ -3407,7 +3407,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 				Player *player = ThePlayerList->getLocalPlayer();
 				if (player)
 					player->addSciencePurchasePoints(1);
-				TheInGameUI->message( UnicodeString( L"Adding a SciencePurchasePoint" ));
+				TheInGameUI->message( UnicodeString( WSTR("Adding a SciencePurchasePoint") ));
 				disp = DESTROY_MESSAGE;
 			}
 			break;
@@ -3417,8 +3417,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			if ( !TheGameLogic->isInMultiplayerGame() )
 			{
 				TheWritableGlobalData->m_showObjectHealth = 1 - TheGlobalData->m_showObjectHealth;
-				TheInGameUI->message( UnicodeString( L"Object Health %s" ),
-															TheGlobalData->m_showObjectHealth ? L"ON" : L"OFF" );
+				TheInGameUI->message( UnicodeString( WSTR("Object Health %s") ),
+															TheGlobalData->m_showObjectHealth ? WSTR("ON") : WSTR("OFF") );
 			}
 			break;
 	
@@ -4147,7 +4147,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			TheGameLODManager->setDynamicLODLevel((DynamicGameLODLevel)level);
 
 			UnicodeString lodName;
-			lodName.format(L"Dynamic Game Detail %hs",TheGameLODManager->getDynamicGameLODLevelName((DynamicGameLODLevel)level));
+			lodName.format(WSTR("Dynamic Game Detail %hs"),TheGameLODManager->getDynamicGameLODLevelName((DynamicGameLODLevel)level));
 			TheInGameUI->message(lodName);
 
 			disp = DESTROY_MESSAGE;
@@ -4261,7 +4261,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEBUG_INCR_ANIM_SKATE_SPEED:
 		{
 			TheSkateDistOverride += 0.25f;
-			TheInGameUI->message( UnicodeString( L"Skate Distance Override is now %f" ), TheSkateDistOverride );
+			TheInGameUI->message( UnicodeString( WSTR("Skate Distance Override is now %f") ), TheSkateDistOverride );
 			break;
 		}
 
@@ -4270,7 +4270,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEBUG_DECR_ANIM_SKATE_SPEED:
 		{
 			TheSkateDistOverride -= 0.25f;
-			TheInGameUI->message( UnicodeString( L"Skate Distance Override is now %f" ), TheSkateDistOverride );
+			TheInGameUI->message( UnicodeString( WSTR("Skate Distance Override is now %f") ), TheSkateDistOverride );
 			break;
 		}
 
@@ -4581,10 +4581,10 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		{
 			if (TheAudio->isMusicPlaying()) {
 				TheAudio->stopAudio(AudioAffect_Music);
-				TheInGameUI->message( UnicodeString( L"Stopping Music" ));
+				TheInGameUI->message( UnicodeString( WSTR("Stopping Music") ));
 			} else {
 				TheAudio->resumeAudio(AudioAffect_Music);
-				TheInGameUI->message( UnicodeString( L"Resuming Music" ));
+				TheInGameUI->message( UnicodeString( WSTR("Resuming Music") ));
 			}
 
 			disp = DESTROY_MESSAGE;
@@ -4597,7 +4597,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		{
 			TheAudio->nextMusicTrack();
 			UnicodeString ustr;
-			ustr.format(L"Playing Track: %hs", TheAudio->getMusicTrackName().str());
+			ustr.format(WSTR("Playing Track: %hs"), TheAudio->getMusicTrackName().str());
 			TheInGameUI->message( ustr );
 			disp = DESTROY_MESSAGE;
 			break;
@@ -4609,7 +4609,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		{
 			TheAudio->prevMusicTrack();
 			UnicodeString ustr;
-			ustr.format(L"Playing Track: %hs", TheAudio->getMusicTrackName().str());
+			ustr.format(WSTR("Playing Track: %hs"), TheAudio->getMusicTrackName().str());
 			TheInGameUI->message( ustr );
 			disp = DESTROY_MESSAGE;
 			break;
@@ -4638,8 +4638,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			if (TheGlobalData->m_debugAI >= AI_DEBUG_END) 
 				TheWritableGlobalData->m_debugAI=AI_DEBUG_NONE;
 			UnicodeString line;
-			line.format(L"Level %d", TheGlobalData->m_debugAI);
-			TheInGameUI->message( UnicodeString( L"Debug AI Mode is %s" ), TheGlobalData->m_debugAI ? line.str() : L"OFF" );
+			line.format(WSTR("Level %d"), TheGlobalData->m_debugAI);
+			TheInGameUI->message( UnicodeString( WSTR("Debug AI Mode is %s") ), TheGlobalData->m_debugAI ? line.str() : WSTR("OFF") );
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4650,7 +4650,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		{
 			TheWritableGlobalData->m_debugSupplyCenterPlacement = !TheWritableGlobalData->m_debugSupplyCenterPlacement;
 
-			TheInGameUI->message( UnicodeString( L"Log SupplyCenter Placement is %s" ), TheGlobalData->m_debugSupplyCenterPlacement ? L"ON" : L"OFF" );
+			TheInGameUI->message( UnicodeString( WSTR("Log SupplyCenter Placement is %s") ), TheGlobalData->m_debugSupplyCenterPlacement ? WSTR("ON") : WSTR("OFF") );
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4662,7 +4662,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			Player *player = ThePlayerList->getLocalPlayer();
 			if (player)
 				player->addSciencePurchasePoints(1);
-			TheInGameUI->message( UnicodeString( L"Adding a SciencePurchasePoint" ));
+			TheInGameUI->message( UnicodeString( WSTR("Adding a SciencePurchasePoint") ));
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4685,7 +4685,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 					}
 				}
 			}
-			TheInGameUI->message( UnicodeString( L"Granting all sciences!" ));
+			TheInGameUI->message( UnicodeString( WSTR("Granting all sciences!") ));
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4697,7 +4697,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			Player *player = ThePlayerList->getLocalPlayer();
 			if (player)
 				player->setRankLevel(player->getRankLevel() + 1);
-			TheInGameUI->message( UnicodeString( L"Adding a RankLevel" ));
+			TheInGameUI->message( UnicodeString( WSTR("Adding a RankLevel") ));
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4709,7 +4709,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			Player *player = ThePlayerList->getLocalPlayer();
 			if (player)
 				player->setRankLevel(player->getRankLevel() - 1);
-			TheInGameUI->message( UnicodeString( L"Subtracting a RankLevel" ));
+			TheInGameUI->message( UnicodeString( WSTR("Subtracting a RankLevel") ));
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4719,7 +4719,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEMO_TOGGLE_CAMERA_DEBUG:
 		{
 			TheWritableGlobalData->m_debugCamera = !TheGlobalData->m_debugCamera;
-			TheInGameUI->message( UnicodeString( L"Debug Camera Mode is %s" ), TheGlobalData->m_debugCamera ? L"On" : L"OFF" );
+			TheInGameUI->message( UnicodeString( WSTR("Debug Camera Mode is %s") ), TheGlobalData->m_debugCamera ? WSTR("On") : WSTR("OFF") );
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4793,7 +4793,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEMO_TOGGLE_VISIONDEBUG:
 		{
 			TheWritableGlobalData->m_debugVisibility = !TheGlobalData->m_debugVisibility;
-			TheInGameUI->message( UnicodeString( L"Debug Vision Mode is %s" ), TheGlobalData->m_debugVisibility? L"On" : L"OFF" );
+			TheInGameUI->message( UnicodeString( WSTR("Debug Vision Mode is %s") ), TheGlobalData->m_debugVisibility? WSTR("On") : WSTR("OFF") );
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4803,7 +4803,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEMO_TOGGLE_PROJECTILEDEBUG:
 		{
 			TheWritableGlobalData->m_debugProjectilePath = !TheGlobalData->m_debugProjectilePath;
-			TheInGameUI->message( UnicodeString( L"Debug Projectile Path Mode is %s" ), TheGlobalData->m_debugProjectilePath? L"On" : L"OFF" );
+			TheInGameUI->message( UnicodeString( WSTR("Debug Projectile Path Mode is %s") ), TheGlobalData->m_debugProjectilePath? WSTR("On") : WSTR("OFF") );
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4816,7 +4816,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			if (TheGlobalData->m_debugThreatMap) {
 				TheWritableGlobalData->m_debugCashValueMap = false;
 			}
-			TheInGameUI->message( UnicodeString( L"Debug Threat Map is %s" ), TheGlobalData->m_debugThreatMap? L"On" : L"OFF" );
+			TheInGameUI->message( UnicodeString( WSTR("Debug Threat Map is %s") ), TheGlobalData->m_debugThreatMap? WSTR("On") : WSTR("OFF") );
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4829,7 +4829,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			if (TheGlobalData->m_debugCashValueMap) {
 				TheWritableGlobalData->m_debugThreatMap = false;
 			}
-			TheInGameUI->message( UnicodeString( L"Debug Cash Value Map is %s" ), TheGlobalData->m_debugCashValueMap? L"On" : L"OFF" );
+			TheInGameUI->message( UnicodeString( WSTR("Debug Cash Value Map is %s") ), TheGlobalData->m_debugCashValueMap? WSTR("On") : WSTR("OFF") );
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4847,16 +4847,16 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_DEBUG_SHOW_EXTENTS:
 			TheWritableGlobalData->m_showCollisionExtents = 1 - TheGlobalData->m_showCollisionExtents;
-			TheInGameUI->message( UnicodeString( L"Show Object Extents %s" ),
-				                    TheGlobalData->m_showCollisionExtents ? L"ON" : L"OFF" );
+			TheInGameUI->message( UnicodeString( WSTR("Show Object Extents %s") ),
+				                    TheGlobalData->m_showCollisionExtents ? WSTR("ON") : WSTR("OFF") );
 			break;
 
     //------------------------------------------------------------------------------- DEMO MESSAGES
     //-----------------------------------------------------------------------------------------
     case GameMessage::MSG_META_DEBUG_SHOW_AUDIO_LOCATIONS:
       TheWritableGlobalData->m_showAudioLocations = 1 - TheGlobalData->m_showAudioLocations;
-      TheInGameUI->message( UnicodeString( L"Show AudioLocations %s" ),
-                            TheGlobalData->m_showAudioLocations ? L"ON" : L"OFF" );
+      TheInGameUI->message( UnicodeString( WSTR("Show AudioLocations %s") ),
+                            TheGlobalData->m_showAudioLocations ? WSTR("ON") : WSTR("OFF") );
       break;       
 
     //------------------------------------------------------------------------------- DEMO MESSAGES
@@ -4865,8 +4865,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		{
 
 			TheWritableGlobalData->m_showObjectHealth = 1 - TheGlobalData->m_showObjectHealth;
-			TheInGameUI->message( UnicodeString( L"Object Health %s" ),
-				                    TheGlobalData->m_showObjectHealth ? L"ON" : L"OFF" );
+			TheInGameUI->message( UnicodeString( WSTR("Object Health %s") ),
+				                    TheGlobalData->m_showObjectHealth ? WSTR("ON") : WSTR("OFF") );
 			break;
 	
 		}
@@ -4895,8 +4895,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			{
 
 				TheTacticalView->setZoomLimited( !TheTacticalView->isZoomLimited() );
-				TheInGameUI->message( UnicodeString( L"Camera Zoom Limit: %s" ),
-				                      TheTacticalView->isZoomLimited() ? L"ON" : L"OFF" );
+				TheInGameUI->message( UnicodeString( WSTR("Camera Zoom Limit: %s") ),
+				                      TheTacticalView->isZoomLimited() ? WSTR("ON") : WSTR("OFF") );
 
 			}  // end if
 
@@ -4914,8 +4914,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			{
 
 				TheWritableGlobalData->m_specialPowerUsesDelay = 1 - TheGlobalData->m_specialPowerUsesDelay;
-				TheInGameUI->message( UnicodeString( L"Special Power (Superweapon) Delay: %s" ),
-															TheGlobalData->m_specialPowerUsesDelay ? L"ON" : L"OFF" );
+				TheInGameUI->message( UnicodeString( WSTR("Special Power (Superweapon) Delay: %s") ),
+															TheGlobalData->m_specialPowerUsesDelay ? WSTR("ON") : WSTR("OFF") );
 
 			}  // end if
 
@@ -4962,7 +4962,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEBUG_VTUNE_ON:
 		{
 			TheScriptEngine->setEnableVTune(true);
-			TheInGameUI->message( UnicodeString( L"VTune Gathering is ON" ));
+			TheInGameUI->message( UnicodeString( WSTR("VTune Gathering is ON") ));
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4973,7 +4973,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEBUG_VTUNE_OFF:
 		{
 			TheScriptEngine->setEnableVTune(false);
-			TheInGameUI->message( UnicodeString( L"VTune Gathering is OFF" ));
+			TheInGameUI->message( UnicodeString( WSTR("VTune Gathering is OFF") ));
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -4983,7 +4983,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEBUG_TOGGLE_FEATHER_WATER:
 		{
 			//TheScriptEngine->setEnableVTune(false);
-			//TheInGameUI->message( UnicodeString( L"VTune Gathering is OFF" ));
+			//TheInGameUI->message( UnicodeString( WSTR("VTune Gathering is OFF") ));
 			--TheWritableGlobalData->m_featherWater;
 			if (TheGlobalData->m_featherWater < 0) 
 				TheWritableGlobalData->m_featherWater = 5;
@@ -4997,7 +4997,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEBUG_WIN:
 		{
 			TheScriptEngine->debugVictory();
-			TheInGameUI->message( UnicodeString( L"Instant Win" ));
+			TheInGameUI->message( UnicodeString( WSTR("Instant Win") ));
 			disp = DESTROY_MESSAGE;
 			break;
 		}
@@ -5018,7 +5018,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_DEBUG_SLEEPY_UPDATE_PERFORMANCE:
 		{
-			TheInGameUI->message( UnicodeString(L"Number of Sleepy Modules: %d."), TheGameLogic->getNumberSleepyUpdates() );
+			TheInGameUI->message( UnicodeString(WSTR("Number of Sleepy Modules: %d.")), TheGameLogic->getNumberSleepyUpdates() );
 			break;
 		}
 
@@ -5039,7 +5039,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			QueryPerformanceCounter((LARGE_INTEGER *)&endTime64);
 			double timeToUpdate = ((double)(endTime64-startTime64) / (double)(freq64));
 
-			TheInGameUI->message( UnicodeString(L"Time to run %d ObjectID lookups is %f.  Next index is %d."), numberLookups, timeToUpdate, (Int)TheGameLogic->getObjectIDCounter() );
+			TheInGameUI->message( UnicodeString(WSTR("Time to run %d ObjectID lookups is %f.  Next index is %d.")), numberLookups, timeToUpdate, (Int)TheGameLogic->getObjectIDCounter() );
 
 
 			QueryPerformanceCounter((LARGE_INTEGER *)&startTime64);
@@ -5053,7 +5053,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			QueryPerformanceCounter((LARGE_INTEGER *)&endTime64);
 			timeToUpdate = ((double)(endTime64-startTime64) / (double)(freq64));
 
-			TheInGameUI->message( UnicodeString(L"Time to run %d ObjectID lookups is %f.  Next index is %d."), numberLookups, timeToUpdate, (Int)TheGameLogic->getObjectIDCounter() );
+			TheInGameUI->message( UnicodeString(WSTR("Time to run %d ObjectID lookups is %f.  Next index is %d.")), numberLookups, timeToUpdate, (Int)TheGameLogic->getObjectIDCounter() );
 
 
 			QueryPerformanceCounter((LARGE_INTEGER *)&startTime64);
@@ -5067,7 +5067,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			QueryPerformanceCounter((LARGE_INTEGER *)&endTime64);
 			timeToUpdate = ((double)(endTime64-startTime64) / (double)(freq64));
 
-			TheInGameUI->message( UnicodeString(L"Time to run %d ObjectID lookups is %f.  Next index is %d."), numberLookups, timeToUpdate, (Int)TheGameLogic->getObjectIDCounter() );
+			TheInGameUI->message( UnicodeString(WSTR("Time to run %d ObjectID lookups is %f.  Next index is %d.")), numberLookups, timeToUpdate, (Int)TheGameLogic->getObjectIDCounter() );
 
 			break;
 		}
@@ -5089,7 +5089,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			QueryPerformanceCounter((LARGE_INTEGER *)&endTime64);
 			double timeToUpdate = ((double)(endTime64-startTime64) / (double)(freq64));
 
-			TheInGameUI->message( UnicodeString(L"Time to run %d DrawableID lookups is %f.  Next index is %d."), numberLookups, timeToUpdate, (Int)TheGameClient->getDrawableIDCounter() );
+			TheInGameUI->message( UnicodeString(WSTR("Time to run %d DrawableID lookups is %f.  Next index is %d.")), numberLookups, timeToUpdate, (Int)TheGameClient->getDrawableIDCounter() );
 
 
 			QueryPerformanceCounter((LARGE_INTEGER *)&startTime64);
@@ -5103,7 +5103,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			QueryPerformanceCounter((LARGE_INTEGER *)&endTime64);
 			timeToUpdate = ((double)(endTime64-startTime64) / (double)(freq64));
 
-			TheInGameUI->message( UnicodeString(L"Time to run %d DrawableID lookups is %f.  Next index is %d."), numberLookups, timeToUpdate, (Int)TheGameClient->getDrawableIDCounter() );
+			TheInGameUI->message( UnicodeString(WSTR("Time to run %d DrawableID lookups is %f.  Next index is %d.")), numberLookups, timeToUpdate, (Int)TheGameClient->getDrawableIDCounter() );
 
 
 			QueryPerformanceCounter((LARGE_INTEGER *)&startTime64);
@@ -5117,7 +5117,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			QueryPerformanceCounter((LARGE_INTEGER *)&endTime64);
 			timeToUpdate = ((double)(endTime64-startTime64) / (double)(freq64));
 
-			TheInGameUI->message( UnicodeString(L"Time to run %d DrawableID lookups is %f.  Next index is %d."), numberLookups, timeToUpdate, (Int)TheGameClient->getDrawableIDCounter() );
+			TheInGameUI->message( UnicodeString(WSTR("Time to run %d DrawableID lookups is %f.  Next index is %d.")), numberLookups, timeToUpdate, (Int)TheGameClient->getDrawableIDCounter() );
 
 			break;
 		}
@@ -5148,7 +5148,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_DEMO_PERFORM_STATISTICAL_DUMP:
 			//Dump performance statistics for this frame.
 			TheWritableGlobalData->m_dumpPerformanceStatistics = TRUE;
-			TheInGameUI->message( UnicodeString( L"Statistics dump made on frame: %d" ), TheGameLogic->getFrame() );
+			TheInGameUI->message( UnicodeString( WSTR("Statistics dump made on frame: %d") ), TheGameLogic->getFrame() );
 			break;
 #endif // DUMP_PERF_STATS
 

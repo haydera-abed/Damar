@@ -839,13 +839,13 @@ void WOLQuickMatchMenuInit( WindowLayout *layout, void *userData )
 
 
 	UnicodeString s;
-//	s.format(L"%d", pref.getMaxDisconnects());
+//	s.format(WSTR("%d"), pref.getMaxDisconnects());
 //	GadgetTextEntrySetText(textEntryMaxDisconnects, s);
-//	s.format(L"%d", pref.getMaxPoints());
+//	s.format(WSTR("%d"), pref.getMaxPoints());
 //	GadgetTextEntrySetText(textEntryMaxPoints, s);
-//	s.format(L"%d", pref.getMinPoints());
+//	s.format(WSTR("%d"), pref.getMinPoints());
 //	GadgetTextEntrySetText(textEntryMinPoints, s);
-	//s.format(L"%d", pref.getWaitTime());
+	//s.format(WSTR("%d"), pref.getWaitTime());
 	//GadgetTextEntrySetText(textEntryWaitTime, s);
 	maxPoints= pref.getMaxPoints();
 	minPoints = pref.getMinPoints();
@@ -864,7 +864,7 @@ void WOLQuickMatchMenuInit( WindowLayout *layout, void *userData )
 	GadgetComboBoxAddEntry( comboBoxMaxDisconnects, TheGameText->fetch("GUI:Any"), c);
 	for( i = 1; i < MAX_DISCONNECTS_COUNT; ++i )
 	{
-		s.format(L"%d", MAX_DISCONNECTS[i]);
+		s.format(WSTR("%d"), MAX_DISCONNECTS[i]);
 		GadgetComboBoxAddEntry( comboBoxMaxDisconnects, s, c );
 	}
 	Int maxDisconIndex = max(0, pref.getMaxDisconnects());
@@ -1194,32 +1194,32 @@ void WOLQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 				/*
 				if (resp.joinGroupRoom.ok)
 				{
-					TheGameSpyInfo->addText(UnicodeString(L"Joined group room"), GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
+					TheGameSpyInfo->addText(UnicodeString(WSTR("Joined group room")), GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
 				}
 				else
 				{
-					TheGameSpyInfo->addText(UnicodeString(L"Didn't join group room"), GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
+					TheGameSpyInfo->addText(UnicodeString(WSTR("Didn't join group room")), GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
 				}
 				*/
 				break;
 			case PeerResponse::PEERRESPONSE_PLAYERJOIN:
 				{
 					//UnicodeString str;
-					//str.format(L"Player %hs joined the room", resp.nick.c_str());
+					//str.format(WSTR("Player %hs joined the room"), resp.nick.c_str());
 					//TheGameSpyInfo->addText(str, GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
 				}
 				break;
 			case PeerResponse::PEERRESPONSE_PLAYERLEFT:
 				{
 					//UnicodeString str;
-					//str.format(L"Player %hs left the room", resp.nick.c_str());
+					//str.format(WSTR("Player %hs left the room"), resp.nick.c_str());
 					//TheGameSpyInfo->addText(str, GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
 				}
 				break;
 			case PeerResponse::PEERRESPONSE_MESSAGE:
 				{
 					//UnicodeString m;
-					//m.format(L"[%hs]: %ls", resp.nick.c_str(), resp.text.c_str());
+					//m.format(WSTR("[%hs]: %ls"), resp.nick.c_str(), resp.text.c_str());
 					//TheGameSpyInfo->addText(m, GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
 				}
 				break;
@@ -1250,13 +1250,13 @@ void WOLQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 					{
 						// Woohoo!  On to our next screen!
 						UnicodeString str;
-						str.format(L"Created staging room");
+						str.format(WSTR("Created staging room"));
 						TheGameSpyInfo->addText(str, GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
 					}
 					else
 					{
 						UnicodeString s;
-						s.format(L"createStagingRoom result: %d", resp.createStagingRoom.result);
+						s.format(WSTR("createStagingRoom result: %d"), resp.createStagingRoom.result);
 						TheGameSpyInfo->addText( s, GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow );
 					}
 				}
@@ -1267,13 +1267,13 @@ void WOLQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 					{
 						// Woohoo!  On to our next screen!
 						UnicodeString s;
-						s.format(L"joinStagingRoom result: %d", resp.joinStagingRoom.ok);
+						s.format(WSTR("joinStagingRoom result: %d"), resp.joinStagingRoom.ok);
 						TheGameSpyInfo->addText( s, GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow );
 					}
 					else
 					{
 						UnicodeString s;
-						s.format(L"joinStagingRoom result: %d", resp.joinStagingRoom.ok);
+						s.format(WSTR("joinStagingRoom result: %d"), resp.joinStagingRoom.ok);
 						TheGameSpyInfo->addText( s, GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow );
 					}
 				}
@@ -1281,7 +1281,7 @@ void WOLQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 			case PeerResponse::PEERRESPONSE_STAGINGROOM:
 				{
 					UnicodeString str;
-					str.format(L"Staging room list callback", resp.nick.c_str());
+					str.format(WSTR("Staging room list callback"), resp.nick.c_str());
 					TheGameSpyInfo->addText(str, GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
 				}
 				break;
@@ -1291,7 +1291,7 @@ void WOLQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 					switch( resp.qmStatus.status )
 					{
 					case QM_IDLE:
-						//TheGameSpyInfo->addText(UnicodeString(L"Status: QM_IDLE"), GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
+						//TheGameSpyInfo->addText(UnicodeString(WSTR("Status: QM_IDLE")), GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
 						break;
 					case QM_JOININGQMCHANNEL:
 						TheGameSpyInfo->addText(TheGameText->fetch("QM:JOININGQMCHANNEL"), GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
@@ -1452,7 +1452,7 @@ void WOLQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 		if (frameTime > 100 || responses.size() > 20)
 		{
 			UnicodeString munkee;
-			munkee.format(L"inQM:%d %d ms, %d messages", s_inQM, frameTime, responses.size());
+			munkee.format(WSTR("inQM:%d %d ms, %d messages"), s_inQM, frameTime, responses.size());
 			TheGameSpyInfo->addText(munkee, GameSpyColor[GSCOLOR_DEFAULT], quickmatchTextWindow);
 			PERF_LOG(("%ls\n", munkee.str()));
 

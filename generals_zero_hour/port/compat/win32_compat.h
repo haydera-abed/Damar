@@ -586,3 +586,23 @@ inline BOOL IsDialogMessage(HWND, MSG*) { return FALSE; }
 inline BOOL SetWindowTextW(HWND, const wchar_t*) { return TRUE; }
 DWORD FormatMessageW(DWORD flags, const void* src, DWORD id, DWORD lang, wchar_t* buf, DWORD size, va_list* args);
 #endif
+
+#ifndef _WIN32
+#include "wide16.h"
+#endif
+
+#ifndef _WIN32
+// ---- batch 4: WideChar (char16_t) variants and date/time formatting ----------
+DWORD FormatMessageW(DWORD flags, const void* src, DWORD id, DWORD lang, char16_t* buf, DWORD size, va_list* args);
+inline BOOL SetWindowTextW(HWND, const char16_t*) { return TRUE; }
+#define DATE_SHORTDATE 0x1
+#define DATE_LONGDATE 0x2
+#define TIME_NOSECONDS 0x2
+#define TIME_NOTIMEMARKER 0x4
+#define TIME_FORCE24HOURFORMAT 0x8
+// Formats are fixed (YYYY-MM-DD, HH:MM[:SS]); the game passes NULL as the format.
+int GetDateFormat(DWORD locale, DWORD flags, const SYSTEMTIME* t, const char* fmt, char* buf, int size);
+int GetTimeFormat(DWORD locale, DWORD flags, const SYSTEMTIME* t, const char* fmt, char* buf, int size);
+int GetDateFormatW(DWORD locale, DWORD flags, const SYSTEMTIME* t, const char16_t* fmt, char16_t* buf, int size);
+int GetTimeFormatW(DWORD locale, DWORD flags, const SYSTEMTIME* t, const char16_t* fmt, char16_t* buf, int size);
+#endif

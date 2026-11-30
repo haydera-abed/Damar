@@ -145,7 +145,17 @@ typedef unsigned __int64	UnsignedInt64;	  	// 8 bytes
 #include "Lib/trig.h"
 
 //-----------------------------------------------------------------------------
-typedef wchar_t WideChar;  ///< multi-byte character representations
+#ifdef _WIN32
+typedef wchar_t WideChar;
+#define WSTR(s) L##s
+#define WCHR(c) L##c
+#else
+// GZH_PORT: game text is 16-bit (UTF-16) in every data file; wchar_t is 32-bit
+// outside Windows, so use char16_t and the helpers in compat/wide16.h.
+typedef char16_t WideChar;
+#define WSTR(s) u##s
+#define WCHR(c) u##c
+#endif  ///< multi-byte character representations
 
 //-----------------------------------------------------------------------------
 template <typename NUM>
