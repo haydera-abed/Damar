@@ -555,7 +555,11 @@ func _generate_map() -> void:
 	var half := rock_xf.size() / 2
 	_multimesh(Models.rock_mesh(3), rm, rock_xf.slice(0, half), rock_col.slice(0, half))
 	_multimesh(Models.rock_mesh(8), rm, rock_xf.slice(half), rock_col.slice(half))
-	# صناديق الإمداد: كومة صناديق عسكرية في كل خلية موارد تتناقص مع الجمع
+	# الإمداد: منصات صناديق عسكرية حقيقية تتحول إلى صناديق ثم كومة صغيرة مع الجمع
+	if _place_supply_models(rng):
+		_place_props(rng)
+		_place_vegetation(rng)
+		return
 	var ore_xfs: Array = []
 	var ore_cols: Array = []
 	var crate_cols := [Color(0.42, 0.44, 0.3), Color(0.5, 0.45, 0.32), Color(0.36, 0.4, 0.33), Color(0.55, 0.5, 0.38)]
@@ -587,6 +591,53 @@ func _generate_map() -> void:
 	ore_mm = _multimesh(Models.box_mesh(Vector3.ONE), om, ore_xfs, ore_cols)
 	_place_props(rng)
 	_place_vegetation(rng)
+
+
+const SUPPLY_KINDS := ["supply_pallet", "supply_crates", "supply_pile"]
+const SUPPLY_HEIGHT := [1.7, 1.25, 0.75]
+var ore_models := false
+var ore_mms: Array = []          # MultiMesh لكل شكل
+var ore_vxf: Array = [[], [], []] # تحويلات كل شكل
+var ore_cells := {}               # خلية → {slots, base}
+
+
+func _place_supply_models(rng: RandomNumberGenerator) -> bool:
+	var assets: Array = []
+	for v in 3:
+		var a := _tree_asset(SUPPLY_KINDS[v], "res://assets/supplies/%s.glb" % SUPPLY_KINDS[v], SUPPLY_HEIGHT[v], 0.0)
+		if a.is_empty():
+			return false
+		assets.append(a)
+	for i in grid.w * grid.h:
+		if grid.ore[i] <= 0.0:
+			continue
+		var cp := grid.to_world(Vector2i(i % grid.w, i / grid.w))
+		var pos := cp + Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
+		pos.y = terrain.height(pos.x, pos.z) - 0.05
+		# صفوف مرتبة كمستودع ميداني مع انحراف بسيط
+		var yaw := rng.randi_range(0, 3) * PI * 0.5 + rng.randf_range(-0.18, 0.18)
+		var amt: float = grid.ore_init[i]
+		var base := 3 if amt >= 550.0 else (2 if amt >= 420.0 else 1)
+		var slots: Array = []
+		for v in 3:
+			var sc := rng.randf_range(0.9, 1.1)
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), pos) * (assets[v].norm as Transform3D)
+			slots.append(ore_vxf[v].size())
+			ore_vxf[v].append(xf)
+		ore_cells[i] = {"slots": slots, "base": base}
+		ore_dirty[i] = true
+	for v in 3:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = assets[v].mesh
+		mm.instance_count = ore_vxf[v].size()
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		world.add_child(mi)
+		ore_mms.append(mm)
+	ore_models = true
+	_flush_ore()
+	return true
 
 
 func _place_structure(kind: String, o: Vector2i) -> void:
@@ -686,8 +737,9 @@ const THEME_TREES := {"desert": ["dead_tree", "bush"], "oasis": ["palm", "bush"]
 var tree_count := 0
 
 
-func _tree_asset(kind: String) -> Dictionary:
-	var path := "res://assets/trees/%s.glb" % kind
+func _tree_asset(kind: String, path := "", height := 0.0, sway := -1.0) -> Dictionary:
+	if path == "":
+		path = "res://assets/trees/%s.glb" % kind
 	if not ResourceLoader.exists(path):
 		return {}
 	var root: Node3D = (load(path) as PackedScene).instantiate()
@@ -718,8 +770,8 @@ func _tree_asset(kind: String) -> Dictionary:
 			if b.normal_enabled and b.normal_texture:
 				sm.set_shader_parameter("normal_tex", b.normal_texture)
 				sm.set_shader_parameter("use_normal", true)
-		sm.set_shader_parameter("sway", 0.0 if kind == "dead_tree" else 1.0)
-		sm.set_shader_parameter("height", TREE_HEIGHT.get(kind, 8.0))
+		sm.set_shader_parameter("sway", sway if sway >= 0.0 else (0.0 if kind == "dead_tree" else 1.0))
+		sm.set_shader_parameter("height", height if height > 0.0 else TREE_HEIGHT.get(kind, 8.0))
 		mats.append(sm)
 	root.free()
 	if mesh is ArrayMesh:
@@ -727,7 +779,7 @@ func _tree_asset(kind: String) -> Dictionary:
 		for i in mats.size():
 			(mesh as ArrayMesh).surface_set_material(i, mats[i])
 	var h := maxf(aabb.size.y, 0.01)
-	var s: float = TREE_HEIGHT.get(kind, 8.0) / h
+	var s: float = (height if height > 0.0 else TREE_HEIGHT.get(kind, 8.0)) / h
 	# تحويل يجعل قاعدة الشجرة عند الأصل وبالارتفاع المطلوب
 	var c := aabb.get_center()
 	var norm := Transform3D(Basis().scaled(Vector3.ONE * s), Vector3(-c.x, -aabb.position.y, -c.z) * s) * xf
@@ -1496,6 +1548,22 @@ func on_ore_changed(c: Vector2i) -> void:
 
 
 func _flush_ore() -> void:
+	if ore_models:
+		var hidden := Basis().scaled(Vector3.ONE * 0.001)
+		for i in ore_dirty:
+			if not ore_cells.has(i):
+				continue
+			var c: Dictionary = ore_cells[i]
+			var f: float = clampf(grid.ore[i] / maxf(grid.ore_init[i], 1.0), 0.0, 1.0)
+			var base: int = c.base
+			var lvl := 0 if grid.ore[i] <= 0.0 else clampi(ceili(f * base), 1, base)
+			for v in 3:
+				var slot: int = c.slots[v]
+				var xf: Transform3D = ore_vxf[v][slot]
+				var show := lvl > 0 and v == 3 - lvl
+				(ore_mms[v] as MultiMesh).set_instance_transform(slot, xf if show else Transform3D(hidden, xf.origin))
+		ore_dirty.clear()
+		return
 	for i in ore_dirty:
 		if not ore_inst.has(i):
 			continue
