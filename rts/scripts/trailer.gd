@@ -5,6 +5,23 @@ extends CanvasLayer
 ## بعده تبقى المعركة تدور خلف القائمة الرئيسية بكاميرا تدور ببطء.
 
 const LENGTH := 33.0
+const VIDEO := "res://assets/trailer/trailer.ogv"
+## مع الفيديو السينمائي: عبارات فوق اللقطات، ثم القادة والشعار على خلفية سوداء
+const VIDEO_CAPTIONS := [
+	[0.8, 4.6, "في عالمٍ مزّقته الحروب..."],
+	[5.4, 9.4, "جيوشٌ تتقدّم... وأرضٌ تحترق"],
+	[10.6, 14.6, "حين تتكلم المدافع، يصمت كل شيء"],
+	[15.4, 19.4, "كل قرار... يحسم المعركة"],
+	[20.8, 25.0, "أطلق سلاحك الفتّاك"],
+	[30.6, 36.2, "ستة جيوش. ستة قادة. أرضٌ واحدة."],
+]
+var video_mode := false
+var video: VideoStreamPlayer
+var length := LENGTH
+var cap_list: Array = []
+var mont_a := 9.4
+var mont_b := 15.6
+var title_t := 27.8
 
 var main: Node
 var cam: Camera3D
@@ -190,7 +207,26 @@ func play() -> void:
 	playing = true
 	t = 0.0
 	skip_btn.visible = true
-	main.audio.play_music("battle_action", 0.3)
+	cap_list = CAPTIONS
+	if ResourceLoader.exists(VIDEO):
+		video_mode = true
+		video = VideoStreamPlayer.new()
+		video.stream = load(VIDEO)
+		video.expand = true
+		video.set_anchors_preset(Control.PRESET_FULL_RECT)
+		video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		video.bus = "Effects" if AudioServer.get_bus_index("Effects") >= 0 else "Master"
+		root.add_child(video)
+		root.move_child(video, 0)
+		video.play()
+		cap_list = VIDEO_CAPTIONS
+		mont_a = 30.4
+		mont_b = 36.4
+		title_t = 37.0
+		length = 42.0
+		main.audio.play_music("battle_action", 0.3)
+	else:
+		main.audio.play_music("battle_action", 0.3)
 
 
 func skip() -> void:
@@ -214,6 +250,10 @@ func _input(ev: InputEvent) -> void:
 ## ينهي العرض ويظهر القائمة فوق المعركة الحية
 func to_menu(animated: bool) -> void:
 	playing = false
+	if video:
+		video.stop()
+		video.queue_free()
+		video = null
 	menu_mode = true
 	skip_btn.visible = false
 	caption.text = ""
@@ -241,9 +281,15 @@ func _process(delta: float) -> void:
 	if playing:
 		# خطوة محدودة: عند بطء الإطارات الأولى يتباطأ العرض بدل أن يقفز
 		delta = minf(delta, 0.05)
-		t += delta
-		_timeline(delta)
-		if t >= LENGTH:
+		if video_mode and video and video.is_playing():
+			t = maxf(t, video.stream_position)
+		else:
+			t += delta
+		if video_mode:
+			_timeline_video(delta)
+		else:
+			_timeline(delta)
+		if t >= length:
 			to_menu(true)
 	elif menu_mode:
 		_menu_cam(delta)
@@ -401,6 +447,26 @@ func _timeline(delta: float) -> void:
 	_title()
 
 
+## العرض بالفيديو: الأشرطة السينمائية، الإظلام عند نهاية اللقطات، ثم القادة والشعار
+func _timeline_video(delta: float) -> void:
+	_menu_cam(delta)
+	_set_bars(70.0)
+	var vend := 29.6
+	if video and not video.is_playing() and t < vend:
+		vend = t
+	if t < 0.8:
+		fade.color.a = 1.0 - t / 0.8
+	elif t < vend:
+		fade.color.a = 0.0
+	else:
+		fade.color.a = clampf((t - vend) / 0.6, 0.0, 1.0)
+	if video and t > vend + 0.7:
+		video.visible = false
+	_captions()
+	_montage()
+	_title()
+
+
 func _strike_point() -> Vector3:
 	var a := _base(0)
 	var b := _base(1)
@@ -410,7 +476,7 @@ func _strike_point() -> Vector3:
 func _captions() -> void:
 	var txt := ""
 	var al := 0.0
-	for c in CAPTIONS:
+	for c in cap_list:
 		if t >= c[0] and t < c[1]:
 			txt = c[2]
 			al = clampf(minf(t - c[0], c[1] - t) / 0.5, 0.0, 1.0)
@@ -419,19 +485,19 @@ func _captions() -> void:
 
 
 func _montage() -> void:
-	montage.visible = t >= 9.4 and t < 15.6
+	montage.visible = t >= mont_a and t < mont_b
 	for i in cards.size():
-		var start := 9.8 + i * 0.6
+		var start := mont_a + 0.4 + i * 0.6
 		var k := clampf((t - start) / 0.4, 0.0, 1.0)
-		if t > 15.0:
-			k = minf(k, (15.6 - t) / 0.6)
+		if t > mont_b - 0.6:
+			k = minf(k, (mont_b - t) / 0.6)
 		cards[i].modulate.a = k
 		if k > 0.0 and k < 1.0 and t - get_process_delta_time() < start + 0.02 and t >= start:
 			main.fx.sfx.play("cannon", cam.position, -6.0, 0.7)
 
 
 func _title() -> void:
-	if t < 27.8:
+	if t < title_t:
 		return
 	if title.modulate.a == 0.0:
 		_flash(0.9, 1.6)
