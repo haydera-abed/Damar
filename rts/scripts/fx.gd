@@ -33,6 +33,14 @@ var _spark_grad: Gradient
 var _rad_grad: Gradient
 var _grow: Curve
 var _shrink: Curve
+var _fb_curve: Curve
+var _fb_explo_mat: StandardMaterial3D   # صفيحة حركة كرة النار (مرسومة حجمياً)
+var _streak_mat: StandardMaterial3D
+var _streak_mesh: BoxMesh
+var _nuke_stem_grad: Gradient
+var _nuke_cap_grad: Gradient
+var _noise_tex: NoiseTexture2D
+var seqs: Array = []         # تسلسلات طويلة (الانفجار النووي)
 
 
 func _ready() -> void:
@@ -45,8 +53,17 @@ func _ready() -> void:
 	_debris_mesh = BoxMesh.new()
 	_debris_mesh.size = Vector3(0.22, 0.14, 0.3)
 	_fire_mat = _pmat(_tex_fire(), true)
-	_smoke_mat = _pmat(_tex_smoke(7), false)
-	_dust_mat = _pmat(_tex_smoke(19), false)
+	_smoke_mat = _fbmat("smoke", _tex_smoke(7))
+	_dust_mat = _fbmat("smoke", _tex_smoke(19))
+	_fb_explo_mat = _fbmat("explosion", _tex_fire())
+	_streak_mat = StandardMaterial3D.new()
+	_streak_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_streak_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_streak_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_streak_mat.vertex_color_use_as_albedo = true
+	_streak_mat.albedo_color = Color(1.4, 1.1, 0.8)
+	_streak_mesh = BoxMesh.new()
+	_streak_mesh.size = Vector3(0.05, 0.75, 0.05)
 	_spark_mat = _pmat(_tex_spark(), true)
 	_flash_mat = _pmat(_tex_star(), true)
 	_flash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -59,8 +76,8 @@ func _ready() -> void:
 		[0.45, Color(0.9, 0.3, 0.05, 0.7)], [0.75, Color(0.3, 0.1, 0.03, 0.35)], [1.0, Color(0.1, 0.08, 0.06, 0.0)]])
 	_smoke_grad = _grad([[0.0, Color(0.25, 0.22, 0.2, 0.0)], [0.08, Color(0.22, 0.2, 0.18, 0.75)],
 		[0.6, Color(0.35, 0.33, 0.31, 0.45)], [1.0, Color(0.45, 0.43, 0.4, 0.0)]])
-	_black_smoke_grad = _grad([[0.0, Color(0.08, 0.07, 0.06, 0.0)], [0.1, Color(0.07, 0.06, 0.05, 0.85)],
-		[0.6, Color(0.16, 0.15, 0.14, 0.55)], [1.0, Color(0.3, 0.29, 0.28, 0.0)]])
+	_black_smoke_grad = _grad([[0.0, Color(0.2, 0.18, 0.16, 0.0)], [0.1, Color(0.22, 0.2, 0.18, 0.72)],
+		[0.6, Color(0.32, 0.3, 0.28, 0.45)], [1.0, Color(0.42, 0.4, 0.38, 0.0)]])
 	_dust_grad = _grad([[0.0, Color(0.62, 0.53, 0.4, 0.0)], [0.1, Color(0.6, 0.52, 0.4, 0.6)],
 		[1.0, Color(0.65, 0.58, 0.46, 0.0)]])
 	_rad_grad = _grad([[0.0, Color(0.5, 0.9, 0.3, 0.0)], [0.2, Color(0.45, 0.85, 0.25, 0.35)], [1.0, Color(0.4, 0.7, 0.2, 0.0)]])
@@ -72,6 +89,13 @@ func _ready() -> void:
 	_shrink = Curve.new()
 	_shrink.add_point(Vector2(0, 1.0))
 	_shrink.add_point(Vector2(1, 0.1))
+	_fb_curve = Curve.new()
+	_fb_curve.add_point(Vector2(0, 0.85))
+	_fb_curve.add_point(Vector2(1, 1.25))
+	_nuke_stem_grad = _grad([[0.0, Color(1.0, 0.6, 0.25, 0.0)], [0.08, Color(0.95, 0.5, 0.22, 0.85)],
+		[0.35, Color(0.5, 0.4, 0.33, 0.75)], [1.0, Color(0.55, 0.52, 0.5, 0.0)]])
+	_nuke_cap_grad = _grad([[0.0, Color(1.0, 0.62, 0.28, 0.0)], [0.1, Color(0.9, 0.52, 0.28, 0.9)],
+		[0.45, Color(0.58, 0.5, 0.44, 0.78)], [1.0, Color(0.62, 0.6, 0.58, 0.0)]])
 
 
 # ------------------------------------------------------------------ الخامات المولَّدة
@@ -98,6 +122,45 @@ func _pmat(tex: Texture2D, additive: bool) -> StandardMaterial3D:
 	if additive:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	return m
+
+
+## مادة صفيحة حركة 8×8 (انفجار/دخان مرسوم حجمياً)، وإن لم توجد نستعمل الخامة البديلة
+func _fbmat(name: String, fallback: Texture2D) -> StandardMaterial3D:
+	var path := "res://assets/fx/%s.png" % name
+	if not ResourceLoader.exists(path):
+		return _pmat(fallback, false)
+	var m := _pmat(load(path), false)
+	m.particles_anim_h_frames = 8
+	m.particles_anim_v_frames = 8
+	m.particles_anim_loop = false
+	m.set_meta("fb", true)
+	return m
+
+
+## يجعل باعث الجسيمات يعرض صفيحة الحركة كاملة على مدى عمر الجسيم
+func _fbize(c: CPUParticles3D) -> void:
+	var m := c.material_override as BaseMaterial3D
+	if m and m.has_meta("fb"):
+		c.anim_speed_min = 1.0
+		c.anim_speed_max = 1.0
+		# الحجم داخل الشبكة نفسها: بعض المصيّرات (OpenGL) تتجاهل مقياس الجسيمات في وضع اللوحة
+		var avg := (c.scale_amount_min + c.scale_amount_max) * 0.75
+		c.mesh = _sized_quad(avg)
+		c.scale_amount_min = c.scale_amount_min * 1.5 / avg
+		c.scale_amount_max = c.scale_amount_max * 1.5 / avg
+		c.scale_amount_curve = _fb_curve
+
+
+var _quads := {}
+
+
+func _sized_quad(size: float) -> QuadMesh:
+	var k := snappedf(maxf(size, 0.1), 0.25)
+	if not _quads.has(k):
+		var q := QuadMesh.new()
+		q.size = Vector2(k, k)
+		_quads[k] = q
+	return _quads[k]
 
 
 func _tex_smoke(seed_value: int) -> Texture2D:
@@ -206,6 +269,8 @@ func _ps(p: Vector3, mat: Material, grad: Gradient, amount: int, life: float, ve
 	c.position = p
 	c.local_coords = false
 	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if mesh == null:
+		_fbize(c)
 	add_child(c)
 	c.emitting = true
 	temps.append([c, life + 0.3 if one_shot else 1e9, "plain", life])
@@ -495,6 +560,7 @@ func _rocket_node() -> Node3D:
 	trail.color_ramp = _smoke_grad
 	trail.angle_max = 360.0
 	trail.position.z = -0.5
+	_fbize(trail)
 	r.add_child(trail)
 	add_child(r)
 	return r
@@ -506,24 +572,30 @@ func _rocket_node() -> Node3D:
 func explosion(p: Vector3, size: float, ground := true) -> void:
 	var gy: float = main.ground_y(p.x, p.z)
 	var on_ground := ground and p.y - gy < 3.0
-	# وميض وضوء
-	_billboard(p + Vector3(0, 0.4, 0), 2.5 + size * 4.0, 0.09 + size * 0.03, Color(1.0, 0.85, 0.55))
-	_light(p + Vector3(0, 1.0 + size, 0), 3.0 + size * 4.0, 6.0 + size * 8.0, 0.15 + size * 0.12)
-	# كرة النار
-	_ps(p, _fire_mat, _fire_grad, int(10 + 18 * size), 0.55 + 0.35 * size, Vector2(1.5, 5.0) * (0.6 + size * 0.7),
-		Vector2(1.0, 2.0) * (0.5 + size), Vector3(0, 2.5, 0), 70.0)
-	# شرر
-	_ps(p, _spark_mat, _spark_grad, int(8 + 16 * size), 0.9, Vector2(6.0, 14.0) * (0.6 + size * 0.4),
-		Vector2(0.1, 0.2), Vector3(0, -9.8, 0), 65.0)
-	# دخان أسود كثيف يرتفع ويبقى
+	# وميض أبيض قصير وضوء قوي يضيء ما حوله
+	_billboard(p + Vector3(0, 0.5, 0), 3.0 + size * 5.0, 0.07 + size * 0.04, Color(1.0, 0.9, 0.7))
+	_light(p + Vector3(0, 1.0 + size, 0), 4.0 + size * 5.0, 7.0 + size * 9.0, 0.2 + size * 0.15)
+	# كرة النار: إطارات مرسومة حجمياً تتمدد ثم تبرد وتتحول إلى دخان أسود
+	_ps(p + Vector3(0, 0.3 * size, 0), _fb_explo_mat, null, clampi(int(2 + 3.5 * size), 2, 14), 0.8 + 0.45 * size,
+		Vector2(0.4, 1.8) * (0.5 + 0.6 * size), Vector2(1.1, 1.7) * (0.55 + 0.85 * size), Vector3(0, 1.5, 0), 75.0)
+	if size >= 1.0:
+		# كرات نار صغيرة تُقذف للخارج
+		_ps(p + Vector3(0, 0.5, 0), _fb_explo_mat, null, int(3 + 2 * size), 0.7, Vector2(5.0, 9.0) * (0.6 + 0.2 * size),
+			Vector2(0.5, 0.8) * (0.6 + 0.3 * size), Vector3(0, -5.0, 0), 60.0)
+	# شرر متطاير على شكل خطوط مضيئة
+	var sp := _ps(p, _streak_mat, _spark_grad, int(8 + 18 * size), 0.75, Vector2(7.0, 16.0) * (0.6 + size * 0.35),
+		Vector2(0.6, 1.1), Vector3(0, -9.8, 0), 70.0, Vector3.UP, _streak_mesh)
+	sp.particle_flag_align_y = true
+	# دخان أسود كثيف يرتفع ببطء ويبقى
 	if size >= 0.3:
-		_ps(p + Vector3(0, 0.6, 0), _smoke_mat, _black_smoke_grad, int(6 + 12 * size), 3.0 + 2.0 * size,
-			Vector2(0.8, 2.5) * (0.5 + size * 0.5), Vector2(1.6, 2.8) * (0.5 + size * 0.8), Vector3(0.4, 1.6, 0), 40.0)
+		_ps(p + Vector3(0, 0.8, 0), _smoke_mat, _black_smoke_grad, int(3 + 5 * size), 4.0 + 2.5 * size,
+			Vector2(0.6, 2.0) * (0.5 + size * 0.5), Vector2(1.3, 2.0) * (0.5 + size * 0.8), Vector3(0.5, 1.2, 0), 35.0)
 	if on_ground:
 		var g := Vector3(p.x, gy + 0.2, p.z)
-		# غبار وتراب يُقذف
-		_ps(g, _dust_mat, _dust_grad, int(6 + 10 * size), 1.8 + size, Vector2(2.0, 6.0) * (0.5 + size * 0.5),
-			Vector2(1.2, 2.4) * (0.5 + size * 0.6), Vector3(0, -0.5, 0), 85.0)
+		# حلقة غبار تندفع على الأرض
+		var dr := _ps(g, _dust_mat, _dust_grad, int(5 + 9 * size), 1.6 + 0.9 * size, Vector2(3.0, 7.0) * (0.5 + size * 0.5),
+			Vector2(0.9, 1.5) * (0.5 + size * 0.6), Vector3(0, 0.4, 0), 180.0, Vector3(1, 0, 0))
+		dr.flatness = 1.0
 		_ps(g, _dirt_mat, null, int(4 + 10 * size), 1.4, Vector2(5.0, 11.0) * (0.6 + size * 0.3),
 			Vector2(0.4, 1.0), Vector3(0, -9.8, 0), 40.0, Vector3.UP, _debris_mesh)
 		if size >= 0.2:
@@ -621,6 +693,7 @@ func make_dust() -> CPUParticles3D:
 	c.color_ramp = _dust_grad
 	c.angle_max = 360.0
 	c.position = Vector3(0, 0.3, -1.4)
+	_fbize(c)
 	return c
 
 
@@ -642,6 +715,7 @@ func make_smoke_column(size: float) -> Node3D:
 	p.scale_amount_max = 2.6 * size
 	p.scale_amount_curve = _grow
 	p.angle_max = 360.0
+	_fbize(p)
 	return p
 
 
@@ -856,6 +930,7 @@ func _scud_node(team: int) -> Node3D:
 	trail.scale_amount_max = 2.0
 	trail.scale_amount_curve = _grow
 	trail.position = Vector3(0, 0, -1.8)
+	_fbize(trail)
 	m.add_child(trail)
 	return m
 
@@ -1053,7 +1128,16 @@ func strategic_missile(team: int, from: Vector3, target: Vector3) -> void:
 	trail.scale_amount_curve = _grow
 	trail.angle_max = 360.0
 	trail.position = Vector3(0, 0, -3.8)
+	trail.amount = 140
+	trail.lifetime = 6.0
+	_fbize(trail)
 	m.add_child(trail)
+	var ml := OmniLight3D.new()
+	ml.light_color = Color(1.0, 0.65, 0.3)
+	ml.light_energy = 5.0
+	ml.omni_range = 16.0
+	ml.position = Vector3(0, 0, -4.5)
+	m.add_child(ml)
 	var flame := MeshInstance3D.new()
 	flame.mesh = _quad
 	var fm := _flash_mat.duplicate() as StandardMaterial3D
@@ -1072,24 +1156,121 @@ func strategic_missile(team: int, from: Vector3, target: Vector3) -> void:
 
 
 func _nuke(p: Vector3, team: int) -> void:
-	explosion(p, 3.5)
-	for b in 8:
-		explosion(p + Vector3(randf_range(-11, 11), randf_range(0, 2), randf_range(-11, 11)), 1.4)
-	# عمود نار وسحابة على شكل فطر
-	_ps(p, _fire_mat, _fire_grad, 60, 3.0, Vector2(6.0, 14.0), Vector2(4.0, 7.0), Vector3(0, 4.0, 0), 15.0)
-	_ps(p + Vector3(0, 14, 0), _fire_mat, _fire_grad, 40, 3.5, Vector2(4.0, 9.0), Vector2(5.0, 9.0), Vector3(0, 1.0, 0), 90.0, Vector3.UP)
-	_ps(p + Vector3(0, 6, 0), _smoke_mat, _black_smoke_grad, 60, 12.0, Vector2(3.0, 9.0), Vector2(6.0, 12.0), Vector3(0.6, 1.8, 0), 25.0)
-	_ps(p + Vector3(0, 1, 0), _dust_mat, _dust_grad, 50, 6.0, Vector2(10.0, 22.0), Vector2(4.0, 8.0), Vector3(0, 0.2, 0), 88.0,
-		Vector3(0, 0.05, 0))
-	_shockwave(p, 38.0, 1.4)
-	_light(p + Vector3(0, 10, 0), 16.0, 80.0, 1.6, Color(1.0, 0.8, 0.55))
+	var g: float = main.ground_y(p.x, p.z)
+	p.y = g
+	explosion(p + Vector3(0, 1, 0), 3.5)
+	for b in 6:
+		explosion(p + Vector3(randf_range(-12, 12), randf_range(0, 2), randf_range(-12, 12)), 1.4)
+	if _noise_tex == null:
+		_noise_tex = NoiseTexture2D.new()
+		var nz := FastNoiseLite.new()
+		nz.frequency = 0.02
+		nz.fractal_octaves = 4
+		_noise_tex.noise = nz
+		_noise_tex.seamless = true
+		_noise_tex.width = 128
+		_noise_tex.height = 128
+		_noise_tex.generate_mipmaps = true
+	# كرة النار
+	var ball := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 32
+	sm.rings = 16
+	ball.mesh = sm
+	var bm := ShaderMaterial.new()
+	bm.shader = preload("res://shaders/nuke_ball.gdshader")
+	bm.set_shader_parameter("noise_tex", _noise_tex)
+	ball.material_override = bm
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ball.position = p + Vector3(0, 2, 0)
+	ball.scale = Vector3.ONE * 2.0
+	add_child(ball)
+	# قبة التكاثف (موجة الضغط)
+	var dome := MeshInstance3D.new()
+	dome.mesh = sm
+	var dm := ShaderMaterial.new()
+	dm.shader = preload("res://shaders/shock_dome.gdshader")
+	dome.material_override = dm
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dome.position = p
+	add_child(dome)
+	# عمود الفطر: دخان مضاء بالنار يصعد من الأرض
+	var stem := _ps(p + Vector3(0, 1, 0), _smoke_mat, _nuke_stem_grad, 70, 6.0, Vector2(5.0, 9.0), Vector2(3.5, 5.5),
+		Vector3(0.3, 0.0, 0), 8.0, Vector3.UP, null, false)
+	stem.damping_min = 0.1
+	stem.damping_max = 0.3
+	stem.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	stem.emission_sphere_radius = 2.5
+	# قبعة الفطر: حلقة دخان تتدحرج حول كرة النار الصاعدة
+	var cap := _ps(ball.position, _smoke_mat, _nuke_cap_grad, 120, 7.0, Vector2(1.0, 3.0), Vector2(5.5, 8.5),
+		Vector3(0.6, 0.25, 0), 70.0, Vector3.UP, null, false)
+	cap.damping_min = 0.3
+	cap.damping_max = 0.8
+	cap.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	cap.emission_ring_axis = Vector3.UP
+	cap.emission_ring_height = 2.0
+	cap.emission_ring_radius = 4.0
+	cap.emission_ring_inner_radius = 2.0
+	cap.emitting = false
+	# موجة غبار هائلة تندفع على الأرض
+	var ring := _ps(p + Vector3(0, 0.8, 0), _dust_mat, _dust_grad, 80, 4.5, Vector2(26.0, 42.0), Vector2(4.0, 6.5),
+		Vector3(0, 0.6, 0), 180.0, Vector3(1, 0, 0))
+	ring.flatness = 1.0
+	ring.damping_min = 6.0
+	ring.damping_max = 9.0
+	# حرائق باقية على الأرض
+	for f in 6:
+		var fp := p + Vector3(randf_range(-14, 14), 0, randf_range(-14, 14))
+		fp.y = main.ground_y(fp.x, fp.z)
+		var fire := make_fire(randf_range(1.2, 2.2))
+		fire.position = fp
+		add_child(fire)
+		temps.append([fire, randf_range(12.0, 20.0), "plain", 16.0])
+	_shockwave(p, 48.0, 1.6)
+	_light(p + Vector3(0, 12, 0), 30.0, 150.0, 3.0, Color(1.0, 0.82, 0.6))
+	seqs.append({"t": 0.0, "p": p, "ball": ball, "bm": bm, "dome": dome, "dm": dm, "stem": stem, "cap": cap,
+		"light": null})
 	if main.input_ctrl:
-		main.input_ctrl.shake(1.6, p)
+		main.input_ctrl.shake(2.0, p)
 	if main.hud:
 		main.hud.flash_screen()
 	main.area_damage(p, 20.0, 2600.0, team)
 	# إشعاع يبقى بعد الانفجار ويؤذي من يدخل المنطقة
 	zones.append({"kind": "radiation", "team": team, "t": 0.0, "dur": 20.0, "pos": p, "r": 13.0, "dps": 70.0, "tick": 1.0})
+
+
+func _process_seqs(delta: float) -> void:
+	for i in range(seqs.size() - 1, -1, -1):
+		var q: Dictionary = seqs[i]
+		q.t += delta
+		var t: float = q.t
+		var p: Vector3 = q.p
+		var ball: MeshInstance3D = q.ball
+		var rise := 34.0 * (1.0 - exp(-t / 4.5))
+		var r := 2.0 + minf(t / 0.6, 1.0) * 9.0 + rise * 0.12
+		ball.position = p + Vector3(0, 2.0 + rise, 0)
+		ball.scale = Vector3(r, r * lerpf(1.0, 0.72, minf(t / 5.0, 1.0)), r)
+		(q.bm as ShaderMaterial).set_shader_parameter("heat", clampf(1.0 - t / 7.0, 0.0, 1.0))
+		(q.bm as ShaderMaterial).set_shader_parameter("alpha", clampf(1.8 - t / 8.0, 0.0, 1.0))
+		var dome: MeshInstance3D = q.dome
+		if t < 1.4:
+			dome.scale = Vector3.ONE * (3.0 + t / 1.4 * 52.0)
+			(q.dm as ShaderMaterial).set_shader_parameter("alpha", 0.6 * (1.0 - t / 1.4))
+		else:
+			dome.visible = false
+		var cap: CPUParticles3D = q.cap
+		cap.position = ball.position
+		cap.emission_ring_radius = 3.0 + rise * 0.32
+		cap.emission_ring_inner_radius = cap.emission_ring_radius * 0.5
+		cap.emitting = t > 0.8 and t < 11.0
+		(q.stem as CPUParticles3D).emitting = t < 9.0
+		if t > 24.0:
+			for k in ["ball", "dome", "stem", "cap"]:
+				if is_instance_valid(q[k]):
+					q[k].queue_free()
+			seqs.remove_at(i)
 
 
 func supply_drop(p: Vector3) -> void:
@@ -1105,6 +1286,7 @@ func supply_drop(p: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	_process_zones(delta)
+	_process_seqs(delta)
 	_fade_tracks(delta)
 	for i in range(temps.size() - 1, -1, -1):
 		var t: Array = temps[i]

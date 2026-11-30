@@ -152,6 +152,8 @@ var shot_showcase := false
 var reveal_map := false
 var shot_trailer := -1.0
 var shot_preview := false
+var shot_fxt := ""          # اختبار المؤثرات: boom=T أو nuke=T أو missile=T
+var shot_fxt_t := 1.0
 var shot_lay: Array = []
 var shot_run := false
 var shot_fx := false
@@ -187,6 +189,10 @@ func _ready() -> void:
 			shot_showcase = true
 		elif a.begins_with("--shot-trailer="):
 			shot_trailer = float(a.split("=")[1])
+		elif a.begins_with("--shot-fxt="):
+			var kv := a.split("=")[1].split(":")
+			shot_fxt = kv[0]
+			shot_fxt_t = float(kv[1])
 		elif a == "--shot-preview":
 			shot_preview = true
 		elif a == "--reveal":
@@ -283,6 +289,9 @@ func _ready() -> void:
 	if shot_path != "":
 		if shot_preview:
 			_preview_shot.call_deferred()
+			return
+		if shot_fxt != "":
+			_fx_test.call_deferred()
 			return
 		if shot_menu or shot_trailer >= 0.0:
 			start_demo(shot_trailer >= 0.0)
@@ -1013,6 +1022,51 @@ func start_game() -> void:
 	hud.selection_changed()
 
 
+## لقطة اختبار للمؤثرات بعد زمن محدد من إطلاقها
+func _fx_test() -> void:
+	fog.reveal_all = true
+	fog.update(self, 0)
+	_apply_visibility()
+	hud.root.visible = false
+	running = true
+	var c := grid.to_world(grid.nearest_free(Vector2i(Data.MAP_W / 2, Data.MAP_H / 2)))
+	c.y = ground_y(c.x, c.z)
+	var cam := Camera3D.new()
+	cam.fov = 50.0
+	cam.far = 900.0
+	add_child(cam)
+	cam.make_current()
+	# تسخين: أول ظهور للمواد يُترجم المظلّلات ويبطئ الإطار كثيراً
+	for i in 20:
+		await get_tree().process_frame
+	fx.explosion(c + Vector3(0, 0, -300), 2.5)
+	if shot_fxt == "nuke":
+		fx._nuke(c + Vector3(0, 0, -400), 1)
+	for i in 30:
+		await get_tree().process_frame
+	match shot_fxt:
+		"boom":
+			cam.position = c + Vector3(0, 14, 26)
+			cam.look_at(c + Vector3(0, 3, 0))
+			fx.explosion(c + Vector3(-10, 0, 0), 0.4)
+			fx.explosion(c, 1.2)
+			fx.explosion(c + Vector3(11, 0, 0), 2.5)
+		"nuke":
+			cam.position = c + Vector3(0, 30, 110)
+			cam.look_at(c + Vector3(0, 22, 0))
+			fx._nuke(c, 1)
+		"missile":
+			cam.position = c + Vector3(-20, 18, 50)
+			cam.look_at(c + Vector3(10, 10, 0))
+			fx.superweapon("scud", 1, c + Vector3(-40, 2, 0), c + Vector3(30, 0, 0))
+			fx.strategic_missile(1, c + Vector3(-30, 2, 10), c + Vector3(60, 0, -20))
+	# يُشغَّل مع --fixed-fps 30 فيتقدم كل إطار 1/30 ثانية بالضبط
+	for i in int(shot_fxt_t * 30.0):
+		await get_tree().process_frame
+	shot_frames = 1
+	_take_shot()
+
+
 ## صورة جوية للخريطة كاملة (لمعاينتها في القائمة)
 func _preview_shot() -> void:
 	fog.reveal_all = true
@@ -1238,7 +1292,7 @@ func _physics_process(delta: float) -> void:
 		_flush_ore()
 	if placing != "":
 		_update_ghost_validity()
-	if shot_path != "" and not demo:
+	if shot_path != "" and not demo and shot_fxt == "":
 		if time >= shot_time and not shot_done:
 			shot_done = true
 			Engine.time_scale = 1.0
