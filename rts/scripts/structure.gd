@@ -99,8 +99,9 @@ func has_room() -> bool:
 func _update_flag() -> void:
 	if flag:
 		flag.visible = team >= 0
-		if team >= 0:
-			flag.material_override = Models.mat(Data.TEAM_COLORS[team], 0.6, 0.1, 0.8)
+		if team >= 0 and model.has("flag_mat"):
+			(model.flag_mat as ShaderMaterial).set_shader_parameter("tex",
+				Models.flag_texture(Data.TEAM_COLORS[team], main.teams[team].faction))
 
 
 # ------------------------------------------------------------------ الاحتلال

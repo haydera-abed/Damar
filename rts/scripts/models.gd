@@ -800,10 +800,15 @@ static func _team_marks(d: Dictionary, kind: String, size: Vector3, tc: Color, i
 	if is_air:
 		return
 	# هوائي خلفي عليه راية بلون الفريق
-	var steel := mat(Color(0.12, 0.12, 0.12), 0.5, 0.6)
 	var base := Vector3(size.x * 0.3, size.y * 0.75, -size.z * 0.36)
-	cy(root, 0.025, 1.6, base + Vector3(0, 0.8, 0), steel, Vector3.ZERO, -1.0, 5)
-	bx(root, Vector3(0.03, 0.42, 0.7), base + Vector3(0, 1.38, -0.36), team_mat)
+	var fl := make_flag(tc, cur_faction, 1.7, 0.75, 0.46, false)
+	(fl.root as Node3D).position = base
+	(fl.root as Node3D).rotation.y = PI * 0.5
+	root.add_child(fl.root)
+	# لوحة تعريف جوي بلون الفريق على سطح المركبة (كما تفعل الجيوش الحقيقية): على البرج إن وُجد
+	var pnl := id_panel(tc, size)
+	pnl.position = Vector3(0, size.y + 0.03, 0)
+	root.add_child(pnl)
 
 
 ## تمويه الجيش: يضرب ألوان خامات النموذج بلون الجيش (لا يمس علامات الفريق ذات المادة الخاصة)
@@ -865,15 +870,12 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 		missile.visible = false
 		d.missile = missile
 	# علم الفريق عند الزاوية
-	if not kind in ["turret", "aa", "gatling", "bunker"]:
-		var steel := tmat("metal_plate", METAL, 0.8, 0.6)
-		cy(root, 0.05, 4.5, Vector3(w * 0.45, 2.25, dd * 0.45), steel, Vector3.ZERO, -1.0, 6)
-		d.glow = bx(root, Vector3(0.05, 1.1, 1.8), Vector3(w * 0.45, 3.9, dd * 0.45 - 0.9), mat(tc, 0.6, 0.1, 0.8))
-	else:
-		# البرج الدفاعي: علم صغير
-		var steel2 := tmat("metal_plate", METAL, 0.8, 0.6)
-		cy(root, 0.04, 3.0, Vector3(w * 0.4, 1.5, dd * 0.4), steel2, Vector3.ZERO, -1.0, 6)
-		bx(root, Vector3(0.04, 0.6, 0.9), Vector3(w * 0.4, 2.7, dd * 0.4 - 0.45), mat(tc, 0.6, 0.1, 0.8))
+	var small: bool = kind in ["turret", "aa", "gatling", "bunker", "wall", "tunnel", "radar"]
+	if kind != "wall":
+		var fl := make_flag(tc, cur_faction, 3.0 if small else 5.0, 1.0 if small else 1.9, 0.62 if small else 1.15)
+		(fl.root as Node3D).position = Vector3(w * 0.42, 0, dd * 0.42)
+		(fl.root as Node3D).rotation.y = randf_range(-0.4, 0.4) - PI * 0.75
+		root.add_child(fl.root)
 	# شريط بلون الفريق حول قاعدة المبنى
 	var band_m := mat(tc, 0.6, 0.0, 0.5)
 	bx(root, Vector3(w - 0.25, 0.22, 0.06), Vector3(0, -0.08, dd * 0.5 - 0.17), band_m)
@@ -904,12 +906,132 @@ static func structure_model(kind: String, size: Vector2i) -> Dictionary:
 		bx(root, Vector3(w * 0.85, h, dd * 0.85), Vector3(0, h * 0.5, 0), concrete(Color(0.78, 0.72, 0.62)))
 		for i in 3:
 			bx(root, Vector3(0.8, 0.6, 0.08), Vector3(-w * 0.28 + i * w * 0.28, h * 0.6, dd * 0.43), mat(Color(0.08, 0.08, 0.08)))
-	var steel := tmat("metal_plate", METAL, 0.8, 0.6)
-	cy(root, 0.05, 3.0, Vector3(w * 0.42, h + 1.5, dd * 0.42), steel, Vector3.ZERO, -1.0, 6)
-	var flag := bx(root, Vector3(0.04, 0.6, 1.0), Vector3(w * 0.42, h + 2.7, dd * 0.42 - 0.5), mat(Color.WHITE))
-	flag.visible = false
-	return {"root": root, "flag": flag, "height": h}
+	var fl := make_flag(Color.WHITE, 0, 3.2, 1.3, 0.8)
+	(fl.root as Node3D).position = Vector3(w * 0.42, h - 0.2, dd * 0.42)
+	(fl.root as Node3D).rotation.y = -PI * 0.75
+	root.add_child(fl.root)
+	(fl.cloth as Node3D).visible = false
+	return {"root": root, "flag": fl.cloth, "flag_mat": fl.mat, "height": h}
 
+
+
+# ------------------------------------------------------------------ الأعلام
+
+## الجيش الحالي عند بناء النموذج (لشعار العلم)
+static var cur_faction := 0
+static var _flag_tex := {}
+
+
+## صورة العلم: لون الفريق، شريطان داكنان، وشعار الجيش بالأبيض والذهبي
+static func flag_texture(tc: Color, faction: int) -> Texture2D:
+	var key := "%s_%d" % [tc.to_html(), faction]
+	if _flag_tex.has(key):
+		return _flag_tex[key]
+	var W := 96
+	var H := 60
+	var img := Image.create_empty(W, H, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.2
+	var gold := Color(1.0, 0.82, 0.35)
+	for y in H:
+		for x in W:
+			var c := tc
+			if y < 6 or y >= H - 6:
+				c = tc.darkened(0.45)
+			elif y < 8 or y >= H - 8:
+				c = gold
+			# الشعار في الثلث القريب من السارية
+			var ex := (x - 30.0) / 17.0
+			var ey := (y - 30.0) / 17.0
+			if _emblem(faction, ex, ey):
+				c = Color(0.97, 0.96, 0.92)
+			c = c.lightened(noise.get_noise_2d(x, y) * 0.05)
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
+	var t := ImageTexture.create_from_image(img)
+	_flag_tex[key] = t
+	return t
+
+
+## شعار كل جيش: شيفرون، درع، هلال، جناحان، برق، قمة جبل
+static func _emblem(f: int, x: float, y: float) -> bool:
+	var r := sqrt(x * x + y * y)
+	match f:
+		0:  # جبهة الصقر: شيفرون (رأس سهم)
+			return absf(y - absf(x) * 0.9 + 0.3) < 0.22 and absf(x) < 0.85
+		1:  # الفيلق الحديدي: درع
+			return absf(x) < 0.6 - maxf(0.0, y) * 0.55 and y > -0.7 and y < 0.85 and not (absf(x) < 0.38 - maxf(0.0, y) * 0.4 and y > -0.48 and y < 0.55)
+		2:  # كتائب الصحراء: هلال
+			return r < 0.8 and sqrt((x - 0.32) * (x - 0.32) + y * y) > 0.62
+		3:  # سرب العقاب: جناحان
+			return absf(y + absf(x) * 0.35 - 0.1) < 0.16 and absf(x) < 0.95 or r < 0.22
+		4:  # درع البرق: برق متعرج
+			return absf(x - (0.35 if y < 0.0 else -0.35) + y * 0.6) < 0.18 and absf(y) < 0.9
+		5:  # الحرس الجبلي: قمة جبل
+			return y > -0.7 + absf(x) * 1.4 and y < 0.7 and absf(x) < 1.0
+	return r < 0.5
+
+
+## علم يرفرف على سارية بقمة ذهبية. length/height مقاس القماش بالمتر
+static func make_flag(tc: Color, faction: int, pole_h: float, length: float, height: float, finial := true) -> Dictionary:
+	var root := Node3D.new()
+	var steel := mat(Color(0.55, 0.55, 0.52), 0.35, 0.85)
+	cy(root, 0.035 if pole_h > 2.0 else 0.022, pole_h, Vector3(0, pole_h * 0.5, 0), steel, Vector3.ZERO, -1.0, 6)
+	if finial:
+		ball(root, 0.07, Vector3(0, pole_h + 0.05, 0), Color(1.0, 0.8, 0.3), 0.0)
+	var q := QuadMesh.new()
+	q.size = Vector2(length, height)
+	q.subdivide_width = 10
+	q.subdivide_depth = 3
+	var cloth := MeshInstance3D.new()
+	cloth.mesh = q
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://shaders/flag.gdshader")
+	sm.set_shader_parameter("tex", flag_texture(tc, faction))
+	sm.set_shader_parameter("phase", randf() * TAU)
+	sm.set_shader_parameter("amp", 0.09 * length)
+	sm.set_shader_parameter("freq", 4.0 / maxf(length, 0.3))
+	cloth.material_override = sm
+	cloth.position = Vector3(length * 0.5 + 0.03, pole_h - height * 0.5 - 0.05, 0)
+	cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(cloth)
+	return {"root": root, "cloth": cloth, "mat": sm}
+
+
+static var _panel_tex := {}
+
+
+## لوحة تعريف جوي ملوّنة (لون الفريق بإطار وشيفرون أبيض) فوق المركبة
+static func id_panel(tc: Color, size: Vector3) -> MeshInstance3D:
+	var key := tc.to_html()
+	if not _panel_tex.has(key):
+		var img := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+		for y in 32:
+			for x in 32:
+				var e: int = mini(mini(x, 31 - x), mini(y, 31 - y))
+				var c := tc.darkened(0.15)
+				if e < 2:
+					c = Color(0.95, 0.95, 0.9)
+				if absf((y - 16) - absf(x - 15.5) * 0.7 + 2) < 2.2 and absf(x - 15.5) < 9:
+					c = Color(0.95, 0.95, 0.9)
+				img.set_pixel(x, y, c)
+		_panel_tex[key] = ImageTexture.create_from_image(img)
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	var s := minf(size.x, size.z) * 0.36
+	q.size = Vector2(s, s)
+	mi.mesh = q
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _panel_tex[key]
+	m.roughness = 0.8
+	m.emission_enabled = true
+	m.emission = tc
+	m.emission_energy_multiplier = 0.08
+	m.albedo_color = Color(0.85, 0.85, 0.85)
+	mi.material_override = m
+	mi.rotation.x = -PI / 2
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 static var _blob_tex: Texture2D

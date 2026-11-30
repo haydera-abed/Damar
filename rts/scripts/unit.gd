@@ -78,6 +78,7 @@ func setup(m: Node, t: int, k: String) -> void:
 	var hm: float = m.teams[t].hp_mult_for(self)
 	max_hp *= hm
 	hp = max_hp
+	Models.cur_faction = m.teams[t].faction
 	model = Models.unit_model(k, Data.TEAM_COLORS[t])
 	# تمويه الجيش للمركبات، وتوحيد التشبّع لكل النماذج (والجنود بلا تمويه)
 	var camo: Color = Data.FACTIONS[m.teams[t].faction].camo if not k in Models.SOLDIERS else Color(1, 1, 1, 0)
