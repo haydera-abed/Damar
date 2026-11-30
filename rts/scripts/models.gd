@@ -861,7 +861,9 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dictionary:
 	var w := size.x * Data.CELL
 	var dd := size.y * Data.CELL
-	var g := ModelLib.instance(kind, tc, Vector2(w, dd) * 0.99)
+	var gun := kind in ["turret", "aa", "gatling"]
+	# الأبراج: رأس دوّار فوق منصة محصّنة، فيُصغَّر قليلاً ليجلس داخل حلقة أكياس الرمل
+	var g := ModelLib.instance(kind, tc, Vector2(w, dd) * (0.82 if gun else 0.99))
 	if g.is_empty():
 		return {}
 	var root := Node3D.new()
@@ -870,11 +872,15 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	bx(root, Vector3(w - 0.3, 1.6, dd - 0.3), Vector3(0, -0.82, 0), concrete(CONCRETE.darkened(0.35)))
 	var model: Node3D = g.root
 	model.position.y = 0.0
+	var lift := 0.0
+	if gun:
+		lift = _fort_base(root, minf(w, dd) * 0.5, tc)
+	model.position.y = lift
 	root.add_child(model)
 	var gs: Vector3 = g.size
-	if kind == "turret" or kind == "aa" or kind == "gatling":
+	if gun:
 		d.turret = model
-		d.muzzle = Vector3(0, gs.y * 0.75, gs.z * 0.5)
+		d.muzzle = Vector3(0, gs.y * 0.6, gs.z * 0.55)
 	if kind == "silo":
 		var missile := pivot(root, Vector3(0, -6.0, 0))
 		cy(missile, 0.55, 6.5, Vector3(0, 3.25, 0), mat(Color(0.9, 0.9, 0.88), 0.4, 0.3))
@@ -896,6 +902,25 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	bx(root, Vector3(0.06, 0.22, dd - 0.25), Vector3(-w * 0.5 + 0.17, -0.08, 0), band_m)
 	return d
 
+
+
+## منصة دفاعية محصّنة: قاعدة خرسانية ثمانية الأضلاع، حلقة مزدوجة من أكياس الرمل، وحزام بلون الفريق.
+## تعيد ارتفاع سطح المنصة الذي يجلس عليه البرج.
+static func _fort_base(root: Node3D, r: float, tc: Color) -> float:
+	var h := 0.55
+	cy(root, r * 0.86, h, Vector3(0, h * 0.5, 0), concrete(CONCRETE.darkened(0.12)), Vector3.ZERO, r * 0.8, 8)
+	cy(root, r * 0.9, 0.12, Vector3(0, h - 0.02, 0), mat(tc.darkened(0.25), 0.6, 0.2), Vector3.ZERO, r * 0.9, 8)
+	var sand := tmat("burned_ground_01", Color(0.78, 0.68, 0.5), 1.2, 0.0)
+	for layer in 2:
+		var n := 18
+		for i in n:
+			if layer == 1 and i % 6 == 0:
+				continue
+			var a := (i + layer * 0.5) / n * TAU
+			var bag := bx(root, Vector3(0.78, 0.3, 0.42), Vector3(cos(a) * r * 0.98, 0.15 + layer * 0.27, sin(a) * r * 0.98), sand)
+			bag.rotation.y = -a + PI * 0.5
+			bag.scale = Vector3(1.0, 1.0, 1.0) * randf_range(0.92, 1.08)
+	return h
 
 
 ## مبنى مدني أو بئر نفط: نموذج مولَّد إن وُجد، وإلا مبنى بسيط بخامات حقيقية. مع علم يظهر عند الاحتلال.

@@ -155,7 +155,8 @@ func _occupants_fire(delta: float) -> void:
 		dir = dir.normalized()
 		var from := position + dir * radius * 0.8 + Vector3(0, 1.1, 0)
 		# الجدران الخرسانية تحمي، والسلاح أقوى قليلاً من المخبأ
-		var dmg: float = u.weapon.damage * u.weapon.mult[t.armor] * 1.25 * u.damage_mult()
+		# المشاة المتحصنون أقوى بكثير (حماية وموقع مرتفع)
+		var dmg: float = u.weapon.damage * u.weapon.mult[t.armor] * (1.7 if kind == "bunker" else 1.25) * u.damage_mult()
 		if u.weapon.has("splash"):
 			main.fx.heavy_shot(from, t.aim_point(), u.weapon, t, dmg, u)
 		else:
@@ -276,7 +277,13 @@ func tick(delta: float) -> void:
 		cooldown = weapon.cooldown
 		var muzzle: Vector3 = turret.global_transform * (model.muzzle as Vector3)
 		var dmg: float = weapon.damage * weapon.mult[target.armor] * damage_mult()
-		main.fx.shot(muzzle, target.aim_point(), weapon.fx, target, dmg, self)
+		if kind == "aa":
+			# رشقة صاروخين من القاذفين الأيمن والأيسر
+			var side: Vector3 = turret.global_transform.basis.x.normalized() * 0.7
+			main.fx.shot(muzzle + side, target.aim_point(), weapon.fx, target, dmg * 0.5, self)
+			main.fx.shot(muzzle - side, target.aim_point(), weapon.fx, target, dmg * 0.5, self)
+		else:
+			main.fx.shot(muzzle, target.aim_point(), weapon.fx, target, dmg, self)
 
 
 var dmg_stage := 0

@@ -58,7 +58,9 @@ const TURRET_SPLIT := {
 }
 static var _split_cache := {}
 
-const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy"]
+const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "wall"]
+## دوران النماذج المولَّدة للمباني حتى تتجه فوهاتها إلى +Z
+const BUILDING_YAW := {}
 
 static var _scenes := {}
 static var _info := {}
@@ -146,7 +148,7 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 	var spin := Node3D.new()
 	holder.add_child(spin)
 	spin.add_child(model)
-	spin.rotation.y = _yaw.get(kind, UNITS.get(kind, {}).get("yaw", 0.0))
+	spin.rotation.y = _yaw.get(kind, BUILDING_YAW.get(kind, UNITS.get(kind, {}).get("yaw", 0.0)))
 	var acc: Array = []
 	_aabb(model, Transform3D.IDENTITY, acc)
 	if acc.is_empty():
