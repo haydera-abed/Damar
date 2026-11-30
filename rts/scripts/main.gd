@@ -151,6 +151,7 @@ var shot_dist := 40.0
 var shot_showcase := false
 var reveal_map := false
 var shot_trailer := -1.0
+var shot_preview := false
 var shot_lay: Array = []
 var shot_run := false
 var shot_fx := false
@@ -186,6 +187,8 @@ func _ready() -> void:
 			shot_showcase = true
 		elif a.begins_with("--shot-trailer="):
 			shot_trailer = float(a.split("=")[1])
+		elif a == "--shot-preview":
+			shot_preview = true
 		elif a == "--reveal":
 			reveal_map = true
 		elif a == "--jet-test":
@@ -278,6 +281,9 @@ func _ready() -> void:
 		fog.update(self, 0)
 		_apply_visibility()
 	if shot_path != "":
+		if shot_preview:
+			_preview_shot.call_deferred()
+			return
 		if shot_menu or shot_trailer >= 0.0:
 			start_demo(shot_trailer >= 0.0)
 			_shot_when_trailer.call_deferred()
@@ -1005,6 +1011,27 @@ func start_game() -> void:
 	audio.play_music("battle_calm", 2.0)
 	hud.msg("اختر الجرافة وابنِ محطة طاقة، ثم مركز إمداد", Color(1.0, 0.85, 0.4))
 	hud.selection_changed()
+
+
+## صورة جوية للخريطة كاملة (لمعاينتها في القائمة)
+func _preview_shot() -> void:
+	fog.reveal_all = true
+	fog.update(self, 0)
+	_apply_visibility()
+	hud.root.visible = false
+	var size := Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL
+	var c := size * 0.5
+	var cam := Camera3D.new()
+	cam.fov = 45.0
+	cam.far = 1500.0
+	cam.attributes = CameraAttributesPractical.new()
+	add_child(cam)
+	cam.position = c + Vector3(0, size.x * 0.7, size.z * 0.6)
+	cam.look_at(c + Vector3(0, 0, size.z * 0.04), Vector3.UP)
+	cam.make_current()
+	for i in 40:
+		await get_tree().process_frame
+	_take_shot()
 
 
 func _shot_when_trailer() -> void:

@@ -541,6 +541,7 @@ var cmd_name: Label
 var cmd_quote: Label
 var cmd_super: Label
 var fac_thumbs: Array[Control] = []
+var map_preview: TextureRect
 
 
 func _build_menu() -> void:
@@ -667,7 +668,7 @@ func _build_menu() -> void:
 	vb.add_child(fac_desc)
 	var mline := _row(vb, "الخريطة")
 	var mgrid := GridContainer.new()
-	mgrid.columns = 5
+	mgrid.columns = 3
 	mgrid.add_theme_constant_override("h_separation", 6)
 	mgrid.add_theme_constant_override("v_separation", 6)
 	mgrid.layout_direction = Control.LAYOUT_DIRECTION_RTL
@@ -681,10 +682,27 @@ func _build_menu() -> void:
 		b.add_theme_font_size_override("font_size", 14)
 		mgrid.add_child(b)
 		map_btns.append(b)
+	# معاينة الخريطة المختارة
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 4)
+	var pframe := PanelContainer.new()
+	var psb2 := StyleBoxFlat.new()
+	psb2.bg_color = Color(0, 0, 0)
+	psb2.border_color = Color(0.85, 0.65, 0.3)
+	psb2.set_border_width_all(2)
+	pframe.add_theme_stylebox_override("panel", psb2)
+	map_preview = TextureRect.new()
+	map_preview.custom_minimum_size = Vector2(300, 152)
+	map_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pframe.add_child(map_preview)
+	pv.add_child(pframe)
 	map_desc = _label(14, Color(0.85, 0.85, 0.85))
 	map_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	map_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vb.add_child(map_desc)
+	map_desc.custom_minimum_size.x = 300
+	pv.add_child(map_desc)
+	mline.add_child(pv)
 	var orow := _row(vb, "الصعوبة")
 	for i in 3:
 		var b := _btn(Data.DIFFICULTY_NAMES[i], _pick_diff.bind(i), Vector2(96, 44))
@@ -735,6 +753,11 @@ func _pick_map(i: int) -> void:
 	for j in map_btns.size():
 		map_btns[j].button_pressed = j == i
 	map_desc.text = Maps.LIST[i].desc
+	var pp := "res://assets/map_previews/m%d.jpg" % i
+	map_preview.texture = load(pp) if ResourceLoader.exists(pp) else null
+	if map_preview.is_inside_tree():
+		map_preview.modulate.a = 0.3
+		create_tween().tween_property(map_preview, "modulate:a", 1.0, 0.3)
 	if mode_row:
 		mode_row.visible = Maps.LIST[i].players == 4
 
