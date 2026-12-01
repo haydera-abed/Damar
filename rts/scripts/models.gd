@@ -1017,9 +1017,9 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 
 
 ## دفاعات لها نماذج واقعية مصممة (GLB) بدل الرأس المبني بالكود: "static" = موقع ثابت لا يدور كله
-const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret", "fire_base": "turret"}
+const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret", "fire_base": "turret", "tesla": "static"}
 ## ارتفاع الفوهة ومدى تقدّمها (نسبة من حجم النموذج) للنماذج الدوّارة
-const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5)}
+const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5), "tesla": Vector3(0, 0.9, 0.0)}
 
 
 ## نماذج مصممة بألوان مسطحة (بلا خامات): نحوّل كل مادة إلى درع واقعي بخامة واتساخ،
@@ -1087,7 +1087,8 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 			# موقع ثابت (القاذفات جزء من النموذج): محور تصويب غير مرئي يطلق من ارتفاع القاذفات
 			var aim := pivot(root, Vector3(0, lift, 0))
 			d.turret = aim
-			d.muzzle = Vector3(0, gs.y * 0.8, minf(gs.x, gs.z) * 0.3) / 1.0
+			var sf: Vector3 = GLB_MUZZLE.get(kind, Vector3(0, 0.8, 0.3))
+			d.muzzle = Vector3(0, gs.y * sf.y, minf(gs.x, gs.z) * sf.z)
 		else:
 			d.turret = model
 			var mf: Vector3 = GLB_MUZZLE.get(kind, Vector3(0, 0.6, 0.55))
