@@ -686,6 +686,24 @@ static func building_model(kind: String, size: Vector2i, tc: Color) -> Dictionar
 				cy(root, 0.012, 1.6, Vector3(-0.3 + i * 0.3, 0.12, 0.2), mat(Color(0.7, 0.1, 0.1), 0.6), Vector3(PI / 2, i * 0.5, 0), -1.0, 4)
 			bx(root, Vector3(0.3, 0.2, 0.2), Vector3(0.2, 0.35, -0.1), mat(DARK, 0.5, 0.5))
 			d.glow = ball(root, 0.05, Vector3(0.2, 0.48, -0.1), Color(1, 0.1, 0.05), 3.0)
+		"wall" when ModelLib.has("wall"):
+			# حاجز خرساني على شكل T (نموذج مصمم): يُدار ليصطف مع الجدران المجاورة (Building.orient_wall)
+			var spin := pivot(root, Vector3.ZERO)
+			var inst: Node3D = (ModelLib._scenes["wall"] as PackedScene).instantiate()
+			spin.add_child(inst)
+			var acc: Array = []
+			ModelLib._aabb(inst, Transform3D.IDENTITY, acc)
+			var box: AABB = acc[0]
+			var sx := (w + 0.06) / box.size.x
+			inst.scale = Vector3(sx, sx * 1.3, sx)
+			inst.position = Vector3(-box.get_center().x * sx, -box.position.y * sx * 1.3, -box.get_center().z * sx)
+			var conc := armor_mat(Color(0.4, 0.4, 0.36), 0.0, 0.0, 1.0, "concrete_wall_008")
+			var rust := armor_mat(Color(0.36, 0.2, 0.12), 0.0, 0.6, 1.0)
+			_override_named(inst, conc, rust)
+			# شريط رفيع بلون الفريق على حافة الجدار العليا
+			var top := box.end.y * sx * 1.3
+			bx(spin, Vector3(w * 0.8, 0.08, 0.34), Vector3(0, top + 0.03, 0), mat(tc.darkened(0.15), 0.6))
+			d.wall_spin = spin
 		"wall":
 			# جدار خرساني متين يتصل بجيرانه في كل الاتجاهات: قاعدة عريضة، جسم مشطوف، غطاء وحلقات رفع
 			var cw := concrete(Color(0.72, 0.7, 0.66))
@@ -1002,7 +1020,21 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 const GLB_DEFENSES := {"stinger": "static"}
 
 
+## يستبدل مواد النموذج المصمم: الأجزاء المعدنية (اسم مادتها فيه steel/metal) بالمعدن، والباقي بالمادة الأساسية
+static func _override_named(n: Node, base: Material, metal: Material) -> void:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var sm: Material = mi.mesh.surface_get_material(i)
+			var nm := (sm.resource_name if sm else "").to_lower()
+			mi.set_surface_override_material(i, metal if ("steel" in nm or "metal" in nm or "iron" in nm) else base)
+	for c in n.get_children():
+		_override_named(c, base, metal)
+
+
 static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dictionary:
+	if kind == "wall":
+		return {}    # الحاجز الخرساني يُبنى في building_model ليصطف مع جيرانه
 	var w := size.x * Data.CELL
 	var dd := size.y * Data.CELL
 	var gun: bool = kind in ["turret", "aa", "gatling", "tesla", "fire_base"] or (Data.BUILDINGS.has(kind) and Data.BUILDINGS[kind].has("weapon"))

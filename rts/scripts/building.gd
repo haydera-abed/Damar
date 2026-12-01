@@ -48,6 +48,8 @@ func setup(m: Node, t: int, k: String, o: Vector2i, base_y: float) -> void:
 	if k == "airfield" and dock_point().z < position.z:
 		model.root.rotation.y = PI     # الساحة الأمامية باتجاه وسط الخريطة
 	turret = model.turret
+	if k == "wall":
+		orient_wall(true)
 	bar_height = data.height + 1.2
 	ring = Models.rect_ring(size.x * Data.CELL + 0.4, size.y * Data.CELL + 0.4)
 	ring.visible = false
@@ -65,6 +67,27 @@ func finish_instantly() -> void:
 
 func is_building() -> bool:
 	return true
+
+
+## الحاجز الخرساني يصطف مع جيرانه: على طول X إن كانت الجدران المجاورة يميناً/يساراً، وإلا على طول Z
+func orient_wall(update_neighbors := false) -> void:
+	var sp: Node3D = model.get("wall_spin")
+	var hx := 0
+	var hz := 0
+	for b in main.buildings:
+		if b == self or b.kind != "wall" or not b.alive:
+			continue
+		var dlt: Vector2i = b.origin - origin
+		if absi(dlt.x) == 1 and dlt.y == 0:
+			hx += 1
+			if update_neighbors:
+				b.orient_wall(false)
+		elif absi(dlt.y) == 1 and dlt.x == 0:
+			hz += 1
+			if update_neighbors:
+				b.orient_wall(false)
+	if sp:
+		sp.rotation.y = PI / 2 if hz > hx else 0.0
 
 
 func stealthed() -> bool:
