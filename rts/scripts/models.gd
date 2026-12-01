@@ -998,11 +998,15 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 		apply_camo(c, camo, sat, team, team_mode)
 
 
+## دفاعات لها نماذج واقعية مصممة (GLB) بدل الرأس المبني بالكود: "static" = موقع ثابت لا يدور كله
+const GLB_DEFENSES := {"stinger": "static"}
+
+
 static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dictionary:
 	var w := size.x * Data.CELL
 	var dd := size.y * Data.CELL
 	var gun: bool = kind in ["turret", "aa", "gatling", "tesla", "fire_base"] or (Data.BUILDINGS.has(kind) and Data.BUILDINGS[kind].has("weapon"))
-	if gun:
+	if gun and not (GLB_DEFENSES.has(kind) and ModelLib.has(kind)):
 		return _defense_building(kind, w, dd, tc)
 	if kind == "airfield":
 		return _airfield_building(w, dd, tc)
@@ -1022,8 +1026,14 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	root.add_child(model)
 	var gs: Vector3 = g.size
 	if gun:
-		d.turret = model
-		d.muzzle = Vector3(0, gs.y * 0.6, gs.z * 0.55)
+		if GLB_DEFENSES.get(kind, "") == "static":
+			# موقع ثابت (القاذفات جزء من النموذج): محور تصويب غير مرئي يطلق من ارتفاع القاذفات
+			var aim := pivot(root, Vector3(0, lift, 0))
+			d.turret = aim
+			d.muzzle = Vector3(0, gs.y * 0.8, minf(gs.x, gs.z) * 0.3) / 1.0
+		else:
+			d.turret = model
+			d.muzzle = Vector3(0, gs.y * 0.6, gs.z * 0.55)
 	if kind == "silo":
 		var missile := pivot(root, Vector3(0, -6.0, 0))
 		cy(missile, 0.55, 6.5, Vector3(0, 3.25, 0), mat(Color(0.9, 0.9, 0.88), 0.4, 0.3))
@@ -1031,7 +1041,7 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 		missile.visible = false
 		d.missile = missile
 	# علم الفريق عند الزاوية
-	var small: bool = kind in ["turret", "aa", "gatling", "bunker", "wall", "tunnel", "radar", "demo_trap"]
+	var small: bool = kind in ["turret", "aa", "gatling", "bunker", "wall", "tunnel", "radar", "demo_trap"] or GLB_DEFENSES.has(kind)
 	if kind != "wall":
 		var fl := make_flag(tc, cur_faction, 3.0 if small else 5.0, 1.0 if small else 1.9, 0.62 if small else 1.15)
 		(fl.root as Node3D).position = Vector3(w * 0.42, 0, dd * 0.42)
