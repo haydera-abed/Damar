@@ -1011,7 +1011,7 @@ unsigned long MyIPAddress( int sockfd )
 	if( sockfd != -1 )
 	{
 		i = sizeof( sin );
-		getsockname( sockfd, (struct sockaddr *)&sin, &i );
+		getsockname( sockfd, (struct sockaddr *)&sin, (socklen_t *)&i);
 
 		ip = sin.sin_addr.s_addr;
 	}
@@ -1129,7 +1129,7 @@ int Cftp::SendNewPort( void )
 
 		i = sizeof( m_DataSockAddr);
 
-		getsockname( m_iDataSocket, (struct sockaddr *)&m_DataSockAddr, &i );
+		getsockname( m_iDataSocket, (struct sockaddr *)&m_DataSockAddr, (socklen_t *)&i);
 
 		listen( m_iDataSocket, 5 );
 

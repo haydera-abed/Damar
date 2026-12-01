@@ -59,7 +59,7 @@ void LanguageFilter::init() {
 	}
 
 	WideChar word[128];
-	while (readWord(file1, word)) {
+	while (readWord(file1, (UnsignedShort *)word)) {	// GZH_PORT: WideChar is 16-bit
 		Int wordLen = wcslen(word);
 		if (wordLen == 0) {
 			continue;

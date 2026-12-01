@@ -3451,7 +3451,7 @@ void initMemoryManager()
 	linktest = new char[8];
 	delete [] linktest;
 
-	linktest = new char("",1);
+	linktest = new ("",1) char;	// GZH_PORT: placement-argument syntax (was new char("",1))
 	delete linktest;
 
 #ifdef MEMORYPOOL_OVERRIDE_MALLOC

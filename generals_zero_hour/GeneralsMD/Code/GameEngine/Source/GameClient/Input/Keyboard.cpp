@@ -448,7 +448,7 @@ void Keyboard::initKeyNames( void )
 			_set_keyname_(WCHR('1'),				WCHR('!'),				WCHR('\0'),	KEY_1  );
 			_set_keyname_(WCHR('2'),				WCHR('\"'),			WCHR('\0'),	KEY_2  );
 			_set_keyname_(WCHR('3'),				0x00A3,			WCHR('\0'),	KEY_3  );	//£
-			_set_keyname_(WCHR('4'),				WCHR('$'),				WCHR('€'),		KEY_4  );
+			_set_keyname_(WCHR('4'),				WCHR('$'),				WCHR('\u20AC'),		KEY_4  );
 			_set_keyname_(WCHR('5'),				WCHR('%'),				WCHR('\0'),	KEY_5  );
 			_set_keyname_(WCHR('6'),				WCHR('^'),				WCHR('\0'),	KEY_6  );
 			_set_keyname_(WCHR('7'),				WCHR('&'),				WCHR('\0'),	KEY_7  );

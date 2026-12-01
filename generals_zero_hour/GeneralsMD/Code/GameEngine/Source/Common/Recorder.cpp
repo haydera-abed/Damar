@@ -1196,7 +1196,7 @@ UnicodeString RecorderClass::readUnicodeString() {
 	}
 	str[1023] = WCHR('\0');
 
-	UnicodeString retval(str);
+	UnicodeString retval((const WideChar *)str);	// GZH_PORT: 16-bit text in an UnsignedShort buffer
 	return retval;
 }
 

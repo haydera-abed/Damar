@@ -186,7 +186,7 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   }
 
   int namelen=sizeof(addr);
-  getsockname(fd, (struct sockaddr *)&addr, &namelen); 
+  getsockname(fd, (struct sockaddr *)&addr, (socklen_t *)&namelen); 
 
   myIP=ntohl(addr.sin_addr.s_addr);
   myPort=ntohs(addr.sin_port);
@@ -274,7 +274,7 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
 
   if (from!=NULL)
   {
-    retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,&alen);
+    retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,(socklen_t *)&alen);
     #ifdef _WINDOWS
     if (retval == SOCKET_ERROR)
 		{
@@ -487,7 +487,7 @@ int UDP::GetInputBuffer(void)
    int retval,arg=0,len=sizeof(int);
 
    retval=getsockopt(fd,SOL_SOCKET,SO_RCVBUF,
-     (char *)&arg,&len);
+     (char *)&arg,(socklen_t *)&len);
    return(arg);
 }
 
@@ -497,7 +497,7 @@ int UDP::GetOutputBuffer(void)
    int retval,arg=0,len=sizeof(int);
 
    retval=getsockopt(fd,SOL_SOCKET,SO_SNDBUF,
-     (char *)&arg,&len);
+     (char *)&arg,(socklen_t *)&len);
    return(arg);
 }
 

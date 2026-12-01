@@ -138,7 +138,7 @@ SimplePersistFactoryClass<T,CHUNKID>::Save(ChunkSaveClass & csave,PersistClass *
 	csave.End_Chunk();
 
 	csave.Begin_Chunk(SIMPLEFACTORY_CHUNKID_OBJDATA);
-	obj->Save(csave);
+	static_cast<T *>(obj)->Save(csave);	// GZH_PORT: PersistClass is incomplete at this point
 	csave.End_Chunk();
 }
 

@@ -159,7 +159,7 @@ UnicodeString QuotedPrintableToUnicodeString(AsciiString original)
 
 	*c = 0;
 
-	UnicodeString out(dest);
+	UnicodeString out((const WideChar *)dest);	// GZH_PORT: UnsignedShort buffer holds 16-bit text
 	return out;
 }
 
