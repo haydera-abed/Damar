@@ -106,8 +106,9 @@ func _tick_mine(delta: float) -> void:
 	mine_t = 0.2
 	for u in main.units:
 		if u.alive and not u.air and main.hostile(u.team, team) and Vector2(u.position.x - position.x, u.position.z - position.z).length() < 2.8:
-			main.fx.explosion(position + Vector3(0, 0.3, 0), 1.4)
-			main.area_damage(position, 3.8, 480.0, team)
+			var big: bool = data.has("mine_dmg")
+			main.fx.explosion(position + Vector3(0, 0.3, 0), 2.4 if big else 1.4)
+			main.area_damage(position, data.get("mine_r", 3.8), data.get("mine_dmg", 480.0), team)
 			take_damage(max_hp * 10.0, null)
 			return
 
@@ -318,7 +319,7 @@ var _fortified := false
 
 
 func fortify_visual() -> void:
-	if _fortified or kind in ["wall", "minefield"]:
+	if _fortified or kind in ["wall", "minefield", "demo_trap"]:
 		return
 	_fortified = true
 	var hw := size.x * Data.CELL * 0.5 + 0.5
@@ -424,13 +425,15 @@ func tick(delta: float) -> void:
 		cooldown = weapon.cooldown
 		var muzzle: Vector3 = turret.global_transform * (model.muzzle as Vector3)
 		var dmg: float = weapon.damage * weapon.mult[target.armor] * damage_mult()
-		if kind in ["turret", "fire_base"]:
+		if kind in ["turret", "fire_base", "fortress_cannon", "hidden_cannon"]:
 			recoil = 1.0
+		if data.get("stealth", false):
+			reveal_until = main.time + 2.5    # إطلاق النار يكشف المدفع المموّه
 		if weapon.has("splash"):
 			main.fx.heavy_shot(muzzle, target.aim_point(), weapon, target, dmg, self)
-		elif kind == "aa":
-			# رشقة صاروخين من القاذفين الأيمن والأيسر
-			var side: Vector3 = turret.global_transform.basis.x.normalized() * 0.7
+		elif data.get("pair", false):
+			# رشقة مزدوجة من القاذفين (أو السبطانتين) الأيمن والأيسر
+			var side: Vector3 = turret.global_transform.basis.x.normalized() * float(model.get("pair_gap", 0.7))
 			main.fx.shot(muzzle + side, target.aim_point(), weapon.fx, target, dmg * 0.5, self)
 			main.fx.shot(muzzle - side, target.aim_point(), weapon.fx, target, dmg * 0.5, self)
 		else:

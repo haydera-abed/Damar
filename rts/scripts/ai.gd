@@ -25,6 +25,16 @@ func _init(m: Node, team_id: int, diff: int) -> void:
 	team = team_id
 	difficulty = diff
 	t = main.teams[team_id]
+	# كل جيش يبني دفاعاته الخاصة بدل الدفاعات العامة
+	var mapped: Array = []
+	for k in build_list:
+		var fk := Data.faction_defense(k, t.faction)
+		if fk != "":
+			mapped.append(fk)
+	build_list = mapped
+	var special := Data.faction_defense("gatling", t.faction)
+	if special != "" and not special in build_list:
+		build_list.append(special)
 	# الجيش الجوي يبني المطار مبكراً
 	if t.produces("airfield").size() > 1:
 		build_list.erase("airfield")
@@ -96,8 +106,9 @@ func _next_building() -> String:
 		tally[k] = tally.get(k, 0) + 1
 		if _count_incl_sites(k) < tally[k]:
 			return k
-	if t.money > 3000.0 and _count_incl_sites("turret") < 8:
-		return "turret"
+	var at := Data.faction_defense("turret", t.faction)
+	if at != "" and t.money > 3000.0 and _count_incl_sites(at) < 8:
+		return at
 	return ""
 
 
@@ -157,7 +168,7 @@ func _find_spot(kind: String) -> Vector2i:
 	var center := g.to_cell(hq.position)
 	var to_enemy := (_enemy_base() - hq.position)
 	var ang0 := atan2(to_enemy.z, to_enemy.x)
-	var defensive: bool = kind in ["turret", "aa", "gatling", "bunker"]
+	var defensive: bool = Data.BUILDINGS[kind].has("def") and kind != "wall"
 	var r_min := 7 if defensive else 4
 	for r in range(r_min, 24):
 		var steps := 10 + r * 2

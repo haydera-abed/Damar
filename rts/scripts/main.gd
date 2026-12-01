@@ -1243,7 +1243,8 @@ func start_demo(with_trailer: bool) -> void:
 func _demo_setup() -> void:
 	for t in teams.size():
 		var ai: AI = ais[t]
-		for k in ["power", "barracks", "refinery", "factory", "power", "turret"]:
+		for k0 in ["power", "barracks", "refinery", "factory", "power", "turret"]:
+			var k := Data.faction_defense(k0, teams[t].faction)
 			if not k in Data.FACTIONS[teams[t].faction].build and k != "power":
 				continue
 			var c := ai._find_spot(k)
@@ -1818,7 +1819,7 @@ func _check_victory() -> void:
 	var alive := {}
 	var left := {}          # الأهداف المتبقية لكل فريق
 	for b in buildings:
-		if b.alive and not b.kind in ["wall", "minefield"]:
+		if b.alive and not b.kind in ["wall", "minefield", "demo_trap"]:
 			alive[b.team] = true
 			left[b.team] = left.get(b.team, []) + [b]
 	for u in units:
@@ -1939,7 +1940,13 @@ func on_building_complete(b: Building) -> void:
 func can_build(team: int, kind: String) -> bool:
 	var t := teams[team]
 	if team == 0 and mission.has("builds") and not kind in mission.builds:
-		return false
+		# قائمة المهمة تذكر الدفاعات العامة: نقبل الدفاع المكافئ لجيش اللاعب
+		var ok := false
+		for g in mission.builds:
+			if Data.faction_defense(g, t.faction) == kind:
+				ok = true
+		if not ok:
+			return false
 	return t.building_count() > 0 and t.has_all(Data.BUILDINGS[kind].requires)
 
 
@@ -2843,7 +2850,7 @@ func _victory_step() -> void:
 		var m := place_site(1, "minefield", grid.nearest_free(c + Vector2i(-10, 10)))
 		m.finish_instantly()
 		for b in buildings.duplicate():
-			if b.team == 1 and not b.kind in ["wall", "minefield"]:
+			if b.team == 1 and not b.kind in ["wall", "minefield", "demo_trap"]:
 				b.take_damage(1e7, null)
 		for u in units.duplicate():
 			if u.team == 1:

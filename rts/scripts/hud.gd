@@ -1108,9 +1108,8 @@ func refresh_commands() -> void:
 				has_army = true
 		if has_dozer:
 			# صفحتان: المباني الأساسية، والدفاعات
-			const DEF := ["turret", "aa", "gatling", "bunker", "wall"]
 			for k in main.teams[0].build_menu():
-				if (k in DEF) == (build_page == 1):
+				if Data.BUILDINGS[k].has("def") == (build_page == 1):
 					entries.append(["b:" + k, k, Data.building_name(k, main.teams[0].faction), "$%d" % Data.BUILDINGS[k].cost])
 			entries.append(["c:page", "", "الدفاعات ←" if build_page == 0 else "المباني ←", ""])
 		if has_army:

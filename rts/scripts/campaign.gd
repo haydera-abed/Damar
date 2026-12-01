@@ -140,7 +140,10 @@ func _prebuild() -> void:
 				ai = a
 		if ai == null:
 			continue
-		for k in extra[team]:
+		for k0 in extra[team]:
+			var k := Data.faction_defense(k0, main.teams[team].faction)
+			if k == "":
+				continue
 			var c: Vector2i = ai._find_spot(k)
 			if c.x >= 0:
 				var b: Building = main.place_site(team, k, c)
