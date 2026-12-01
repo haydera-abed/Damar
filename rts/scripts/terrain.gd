@@ -278,6 +278,52 @@ func flatten(r: Rect2, y: float, margin: float) -> void:
 					(chunks[key] as MeshInstance3D).mesh = _chunk_mesh(key.x, key.y)
 
 
+## أرض ممتدة خارج حدود الخريطة: جبال وتلال حتى الأفق، فلا تظهر نهاية الخريطة
+func build_skirt() -> MeshInstance3D:
+	var margin := 160.0
+	var step := 6.0
+	var noise := FastNoiseLite.new()
+	noise.seed = 77
+	noise.frequency = 0.012
+	noise.fractal_octaves = 4
+	var nx := int((size.x + margin * 2.0) / step) + 1
+	var nz := int((size.y + margin * 2.0) / step) + 1
+	var hts := PackedFloat32Array()
+	hts.resize(nx * nz)
+	for j in nz:
+		for i in nx:
+			var x := -margin + i * step
+			var z := -margin + j * step
+			# المسافة إلى خارج الحدود (0 على الحافة)
+			var dx := maxf(maxf(-x, x - size.x), 0.0)
+			var dz := maxf(maxf(-z, z - size.y), 0.0)
+			var d := Vector2(dx, dz).length()
+			var edge_h := height(clampf(x, 0.0, size.x), clampf(z, 0.0, size.y))
+			var far_h := 10.0 + (noise.get_noise_2d(x, z) * 0.5 + 0.5) * 26.0 + d * 0.06
+			hts[j * nx + i] = lerpf(edge_h, far_h, smoothstep(0.0, 45.0, d)) - (0.4 if d < 0.01 else 0.0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in nz - 1:
+		for i in nx - 1:
+			var x0 := -margin + i * step
+			var z0 := -margin + j * step
+			# نتخطى المربعات الواقعة بالكامل داخل ساحة المعركة
+			if x0 >= 0.0 and x0 + step <= size.x and z0 >= 0.0 and z0 + step <= size.y:
+				continue
+			var p := [Vector3(x0, hts[j * nx + i], z0), Vector3(x0 + step, hts[j * nx + i + 1], z0),
+				Vector3(x0, hts[(j + 1) * nx + i], z0 + step), Vector3(x0 + step, hts[(j + 1) * nx + i + 1], z0 + step)]
+			for k in [0, 1, 2, 1, 3, 2]:
+				st.add_vertex(p[k])
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := material.duplicate() as ShaderMaterial
+	m.set_shader_parameter("outside", true)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
 func build_mesh(fog_tex: Texture2D) -> Node3D:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")

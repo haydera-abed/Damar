@@ -47,9 +47,9 @@ func _state_text(e) -> String:
 			var q0: String = e.queue[0]
 			var qn: String = ("يبحث: " + Data.UPGRADES[q0.substr(1)].name) if q0.begins_with("@") else ("ينتج: " + Data.UNITS[q0].name)
 			return "%s (%d%%)" % [qn, int(e.qprog * 100)]
-		if e.is_producer():
-			return "انقر الأرض لتحديد نقطة التجمع"
-		return ""
+		if e.is_producer() and e.team == 0:
+			return e.data.get("desc", "") + " — انقر الأرض لنقطة التجمع"
+		return e.data.get("desc", "")
 	if e.capacity() > 0 and e.team == 0:
 		var load_txt := "الركاب: %d/%d" % [e.passengers.size(), e.capacity()]
 		if e.state == Unit.MOVE:

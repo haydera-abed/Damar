@@ -231,6 +231,7 @@ func _set_path(p: Vector3) -> void:
 var jet := false
 var ammo := 0
 var landed := true
+var pad_index := -1
 var home = null
 var pad := Vector3.ZERO
 var reload_t := 0.0
@@ -244,23 +245,27 @@ func assign_pad() -> void:
 	var best := INF
 	for b in main.buildings:
 		if b.team == team and b.kind == "airfield" and b.complete and b.alive:
-			var used := 0
+			var taken := {}
 			for u in main.units:
-				if u != self and u.jet and u.home == b:
-					used += 1
-			if used >= 4:
+				if u != self and u.jet and u.alive and u.home == b:
+					taken[u.pad_index] = true
+			var used := -1
+			for pi in Models.AIRFIELD_PADS.size():
+				if not taken.has(pi):
+					used = pi
+					break
+			if used < 0:
 				continue
 			var d: float = b.position.distance_to(position)
 			if d < best:
 				best = d
 				home = b
-				# مواقف في صف أمام المطار (ساحة الطائرات)
-				var front: Vector3 = b.dock_point() - b.position
-				front.y = 0.0
-				var fwd := front.normalized() if front.length() > 0.1 else Vector3(0, 0, 1)
-				var side := Vector3(fwd.z, 0, -fwd.x)
-				pad = b.position + fwd * (front.length() + 4.0) + side * (-8.25 + used * 5.5)
-				pad_heading = atan2(fwd.x, fwd.z)
+				# المواقف المرسومة على ساحة المطار نفسها
+				var flip := -1.0 if b.dock_point().z < b.position.z else 1.0
+				pad_index = used
+				var lp: Vector3 = Models.AIRFIELD_PADS[used]
+				pad = b.position + Vector3(lp.x * flip, 0.0, lp.z * flip)
+				pad_heading = 0.0 if flip > 0.0 else PI
 
 
 func _jet_tick(delta: float) -> void:

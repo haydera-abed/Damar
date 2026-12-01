@@ -1083,6 +1083,12 @@ func refresh_commands() -> void:
 					entries.append(["r:" + k, "", Data.UPGRADES[k].name, "$%d" % Data.UPGRADES[k].cost])
 		if b.kind == "silo" and b.complete:
 			entries.append(["c:launch", "launch", "إطلاق", ""])
+		if b.kind == "radar" and b.complete:
+			var cd := maxf(0.0, main.scan_ready - main.time)
+			entries.append(["c:scan", "", "مسح راداري", "جاهز" if cd <= 0.0 else "%d ث" % int(cd)])
+		if b.kind == "hacker" and b.complete:
+			var cd2 := maxf(0.0, main.hack_ready - main.time)
+			entries.append(["c:hack", "", "اختراق الاستطلاع", "جاهز" if cd2 <= 0.0 else "%d ث" % int(cd2)])
 		if b.occupants.size() > 0:
 			entries.append(["c:eject", "", "إخلاء المخبأ", ""])
 		if b.kind == "tunnel" and b.complete and not main.teams[0].tunnel_pool.is_empty():
@@ -1166,6 +1172,10 @@ func _on_cmd(id: String) -> void:
 					main.sell_selected()
 				"launch":
 					main.player_launch()
+				"scan":
+					main.player_scan()
+				"hack":
+					main.player_hack()
 				"eject":
 					main.eject_selected()
 				"unload":

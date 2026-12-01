@@ -34,21 +34,12 @@ const UNITS := {
 	"laser_tank": {"len": 4.6, "yaw": PI / 2},
 	"missile_carrier": {"len": 5.0, "yaw": PI / 2},
 	"tank_destroyer": {"len": 4.6, "yaw": PI / 2},
-	"fighter": {"len": 6.2, "yaw": PI / 2},
-	"bomber": {"len": 9.0, "yaw": PI / 2},
+	"fighter": {"len": 4.3, "yaw": PI / 2},
+	"bomber": {"len": 5.2, "yaw": PI / 2},
 }
 const MAP_OBJECTS := ["house", "apartment", "oil", "hospital", "repair_bay", "reinforce_pad", "arty_platform"]
 ## تقسيم النموذج إلى هيكل وبرج دوّار (بإحداثيات النموذج الأصلية، قبل التدوير والتحجيم)
 const TURRET_SPLIT := {
-	"tank": {"y": -0.02, "min_y": -0.045, "x0": -0.32, "x1": 0.78, "z": 0.46, "barrel_z": 0.12, "barrel_y": -0.06,
-		"pivot": Vector3(0.22, 0.0, -0.03), "muzzle": Vector3(-0.95, 0.05, -0.03)},
-	# الدبابة الثقيلة: البرج يُحدَّد بمركز كل مثلث (جوانبه تلامس سطح الهيكل)
-	"heavy_tank": {"y": -0.055, "min_y": -0.075, "x0": -0.27, "x1": 0.88, "z": 0.34, "barrel_z": 0.1, "barrel_y": -0.03,
-		"pivot": Vector3(0.25, 0.0, 0.0), "muzzle": Vector3(-0.95, 0.04, 0.0)},
-	"old_tank": {"y": 0.035, "min_y": 0.015, "x0": -0.47, "x1": 0.64, "z": 0.46, "barrel_z": 0.12, "barrel_y": 0.13,
-		"pivot": Vector3(0.06, 0.0, -0.06), "muzzle": Vector3(-0.73, 0.2, -0.05)},
-	"flak_tank": {"y": -0.06, "min_y": -0.085, "x0": -0.3, "x1": 0.76, "z": 0.33, "barrel_z": 0.08, "barrel_y": -0.06,
-		"pivot": Vector3(0.208, 0.0, -0.034), "muzzle": Vector3(-0.97, 0.004, -0.02)},
 	# رشاش العربة: سبطانته في النموذج تتجه للخلف فنديره نصف دورة (flip)
 	"jeep": {"y": 0.36, "min_y": 0.34, "x0": -0.36, "x1": 0.32, "z": 0.28, "barrel_z": 0.0, "barrel_y": 9.0,
 		"pivot": Vector3(-0.02, 0.0, -0.04), "muzzle": Vector3(-0.32, 0.47, -0.1)},

@@ -528,6 +528,7 @@ func _generate_map() -> void:
 	terrain.mark_blocked(grid)
 	terrain.build_mask()
 	world.add_child(terrain.build_mesh(fog.tex))
+	world.add_child(terrain.build_skirt())
 	if not terrain.river.is_empty() or not terrain.lakes.is_empty():
 		_build_river()
 	# حقول الموارد
@@ -2051,6 +2052,9 @@ func on_upgrade_done(team: int, k: String) -> void:
 	var t := teams[team]
 	t.upgrades[k] = true
 	# ترقيات ظاهرة: أكياس رمل حول المباني، ودروع إضافية على جوانب المركبات
+	if k == "control_rods":
+		# الطاقة الإضافية للمحطات الموجودة
+		t.power_made += int(Data.BUILDINGS.power.power * 0.6) * t.count("power")
 	if k == "fortify":
 		for b in buildings:
 			if b.team == team and b.complete and b.alive:
@@ -2490,10 +2494,45 @@ func on_tap(sp: Vector2, dbl: bool) -> void:
 	_command(p, hit)
 
 
+## المسح الراداري والاختراق: كشف مناطق مؤقتاً
+var scan_points: Array = []    # [موضع، ينتهي عند، نصف القطر بالخلايا]
+var scan_ready := 0.0
+var hack_ready := 0.0
+
+
+func player_scan() -> void:
+	if time < scan_ready:
+		hud.msg("المسح الراداري يُعاد شحنه (%d ث)" % int(scan_ready - time), Color(1, 0.7, 0.4))
+		return
+	targeting = "scan"
+	hud.msg("انقر على الخريطة لمسحها", Color(0.7, 0.9, 1.0))
+
+
+func player_hack() -> void:
+	if time < hack_ready:
+		hud.msg("الاختراق يُعاد شحنه (%d ث)" % int(hack_ready - time), Color(1, 0.7, 0.4))
+		return
+	hack_ready = time + 120.0
+	var n := 0
+	for b in buildings:
+		if b.alive and hostile(b.team, 0) and b.kind == "hq":
+			scan_points.append([b.position, time + 15.0, 12])
+			n += 1
+	hud.msg("اختُرقت أنظمة العدو: كُشفت %d قاعدة لمدة 15 ثانية" % n, Color(0.6, 1.0, 0.6))
+	fog.update(self, 0)
+	_apply_visibility()
+
+
 func _use_target(p: Vector3) -> void:
 	var k := targeting
 	targeting = ""
 	match k:
+		"scan":
+			scan_ready = time + 60.0
+			scan_points.append([p, time + 12.0, 11])
+			fx.marker(p, Color(0.4, 0.9, 1.0))
+			fog.update(self, 0)
+			_apply_visibility()
 		"silo":
 			launch_silo(0, own_silo(), p)
 		"amove":

@@ -45,6 +45,8 @@ func setup(m: Node, t: int, k: String, o: Vector2i, base_y: float) -> void:
 	model = Models.building_model(k, size, Data.TEAM_COLORS[t])
 	Models.apply_camo(model.root, Data.FACTIONS[m.teams[t].faction].camo, ModelStyle.sat(k))
 	add_child(model.root)
+	if k == "airfield" and dock_point().z < position.z:
+		model.root.rotation.y = PI     # الساحة الأمامية باتجاه وسط الخريطة
 	turret = model.turret
 	bar_height = data.height + 1.2
 	ring = Models.rect_ring(size.x * Data.CELL + 0.4, size.y * Data.CELL + 0.4)

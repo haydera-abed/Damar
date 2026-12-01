@@ -144,6 +144,8 @@ func build_menu() -> Array:
 
 func _bpower(kind: String) -> int:
 	var p: int = Data.BUILDINGS[kind].power
+	if kind == "power" and has_up("control_rods"):
+		p = int(p * 1.6)
 	return p if p >= 0 else int(round(p * Data.FACTIONS[faction].power_mult))
 
 

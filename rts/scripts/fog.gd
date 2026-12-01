@@ -53,6 +53,14 @@ func update(main: Node, team: int) -> void:
 				var p := c + o
 				if p.x >= 0 and p.y >= 0 and p.x < w and p.y < h:
 					vis[p.y * w + p.x] = 1
+	# مسح راداري واختراق: مناطق مكشوفة مؤقتاً
+	for sp in main.scan_points:
+		if main.time < float(sp[1]):
+			var c := g.to_cell(sp[0])
+			for o in _stamp_offsets(int(sp[2])):
+				var p := c + o
+				if p.x >= 0 and p.y >= 0 and p.x < w and p.y < h:
+					vis[p.y * w + p.x] = 1
 	# الأهداف الأخيرة للخصم مكشوفة دائماً
 	for e in main.reveal_targets:
 		if is_instance_valid(e) and e.alive:

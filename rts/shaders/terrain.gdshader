@@ -13,6 +13,7 @@ uniform sampler2D mask_tex : filter_linear_mipmap;
 uniform sampler2D fog_tex : filter_linear;
 uniform vec2 map_size = vec2(192.0, 192.0);
 uniform float rock_tint = 0.7;
+uniform bool outside = false;   // أرض خارج حدود المعركة: بلا ضباب حرب
 uniform vec3 ground_tint = vec3(1.0);
 uniform vec3 dry_tint = vec3(1.0);
 
@@ -61,7 +62,7 @@ void fragment() {
 	col *= mix(0.55, 1.0, smoothstep(-1.6, -0.2, wpos.y));
 	// تنوع لوني خفيف
 	col *= 0.88 + 0.24 * n2;
-	float vis = mix(0.05, 1.0, f.r);
+	float vis = outside ? 0.78 : mix(0.05, 1.0, f.r);
 	ALBEDO = col * vis;
 	NORMAL_MAP = nrm;
 	NORMAL_MAP_DEPTH = 1.2;
