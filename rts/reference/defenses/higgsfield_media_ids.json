@@ -1,0 +1,20 @@
+{
+"turret": "7de12064-42af-43af-8996-66265de1ce2a",
+"minefield": "e4499041-cb02-431c-924c-a6930ce07ef0",
+"bunker": "b63f49d5-6ece-4b2f-bd55-73f97662a0b4",
+"patriot": "8f0ca0b3-e35f-4d16-8201-617672f21882",
+"demo_trap": "cccc83fb-cd97-4977-8bf7-d4804514b487",
+"hidden_cannon": "e76e50a3-74d8-4908-89da-15324f24e1a9",
+"fortress_cannon": "ca3472bc-143c-4131-b112-3bad7a96f211",
+"sniper_tower": "c7f0f732-8e18-49b7-bb1e-c826bc63fba4",
+"aa": "c3632ea4-1fc5-4467-865e-542e889b63c5",
+"missile_tower": "808f9a78-3bfc-4ce7-b87e-16311f47817b",
+"fire_base": "7808eade-1876-4599-aa9f-e77b64511ceb",
+"tesla": "85ef07a8-d6e1-4b1d-9746-f904f142b81f",
+"laser_turret": "eb9cfa68-64fd-4d46-b7a1-e5d4e4da7f72",
+"flak_cannon": "ba175b30-3b7c-415a-be14-82ebcbb9ca78",
+"flame_tower": "4fffa937-8d74-44e6-937d-221d621ceb88",
+"wall": "48d37167-47c5-4dfe-97da-8dff4a49f4d8",
+"stinger": "2033b74e-99bb-4ddb-8a70-3657a4c7c99a",
+"gatling": "0b24b91c-bf90-4780-a20f-71100d227da1"
+}
