@@ -41,8 +41,10 @@ function(gzh_library name)
 endfunction()
 
 # Implementations behind compat/win32_compat.h.
-add_library(GZH_COMPAT STATIC compat/win32_compat.cpp compat/wide16.cpp compat/d3dx8_impl.cpp)
-target_include_directories(GZH_COMPAT PRIVATE ${GZH_COMPAT})
+add_library(GZH_COMPAT STATIC compat/win32_compat.cpp compat/wide16.cpp compat/d3dx8_impl.cpp compat/gdi_text.cpp)
+find_package(Freetype REQUIRED)
+target_link_libraries(GZH_COMPAT PUBLIC Freetype::Freetype)
+target_include_directories(GZH_COMPAT PRIVATE ${GZH_COMPAT} ${FREETYPE_INCLUDE_DIRS})
 
 set(WWV "${GZH_CODE}/Libraries/Source/WWVegas")
 set(WW_COMMON ${WWV} ${WWV}/WWLib ${WWV}/WWDebug ${WWV}/WWMath ${WWV}/WWSaveLoad ${GZH_CODE}/Libraries/Include)
@@ -86,8 +88,19 @@ gzh_library(GAMEENGINE ${GAMEENGINE_EXTRA_INCLUDES} ${WW_COMMON} ${GZH_CODE}/Gam
 # Platform-dependent layers (DirectX 8 / Win32 / Miles). Expected to fail until replaced.
 option(GZH_BUILD_DEVICE "Also try the DirectX/Win32 device layers" OFF)
 if(GZH_BUILD_DEVICE)
+  # Windows-only WW3D2 parts: AVI movie capture (replaced by compat/framgrab_null.cpp),
+  # the ActiveX web browser, and animation sounds played through the Miles-based WWAudio.
+  list(FILTER WW3D2_SOURCES EXCLUDE REGEX "/WW3D2/(FramGrab|dx8webbrowser|animatedsoundmgr)\\.cpp$")
+  list(APPEND WW3D2_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/framgrab_null.cpp")
   gzh_library(WW3D2 ${WW_COMMON})
-  gzh_library(WWAUDIO ${WW_COMMON})
+  # WWAudio wraps the Miles Sound System (not released); audio goes through
+  # platform/NullAudioManager.h until an SDL/OpenAL backend exists.
+  if(WIN32)
+    gzh_library(WWAUDIO ${WW_COMMON})
+  endif()
+  # Bump-mapping shaders include assembled vertex-shader code generated at build time
+  # on Windows (*.vsh_code.h); those files are not in the release.
+  list(FILTER WWSHADE_SOURCES EXCLUDE REGEX "/wwshade/shd[678]bump(diff|spec)\\.cpp$")
   gzh_library(WWSHADE ${WW_COMMON} ${WWV}/WW3D2)
   # Windows-only device parts replaced by port/platform: Win32 engine/CD/OS dialogs,
   # Win32 + DirectInput mouse and keyboard, the W3D cursor (built on Win32Mouse),

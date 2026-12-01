@@ -777,7 +777,7 @@ int DynamicMeshClass::Set_Texture(TextureClass *texture, bool dont_search, int p
 	// list.  if we are not supposed to search the list for it then just add
 	// it.
 	if (!dont_search) {
-		found = 0;
+		int found = 0; // GZH_PORT: MSVC6 for-scope (used after the loop)
 		for (int lp = 0; lp < Peek_Material_Info()->Texture_Count(); lp ++) {
 			TextureClass *tex = Peek_Material_Info()->Get_Texture(lp);
 			if (texture == tex) {

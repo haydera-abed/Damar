@@ -41,6 +41,7 @@
 #ifndef RENDER2DSENTENCE_H
 #define RENDER2DSENTENCE_H
 
+#include <string>
 #include "render2d.h"
 #include "refcount.h"
 #include "Vector.H"
@@ -193,6 +194,14 @@ public:
 	//	Sentence control
 	//
 	void	Build_Sentence (const WCHAR *text, int *hkX, int *hkY);
+#ifndef _WIN32
+	// GZH_PORT: the game's text is 16-bit (char16_t); WCHAR here is the platform's
+	// 32-bit wchar_t. These overloads widen and forward.
+	static std::wstring	Widen( const char16_t *text ) { std::wstring w; if (text) for (; *text; ++text) w += (wchar_t)*text; return w; }
+	Vector2	Get_Text_Extents( const char16_t * text )						{ return Get_Text_Extents( Widen(text).c_str() ); }
+	Vector2	Get_Formatted_Text_Extents( const char16_t * text )			{ return Get_Formatted_Text_Extents( Widen(text).c_str() ); }
+	void	Build_Sentence (const char16_t *text, int *hkX, int *hkY)	{ Build_Sentence( Widen(text).c_str(), hkX, hkY ); }
+#endif
 	void	Draw_Sentence (uint32 color = 0xFFFFFFFF);
 
 	//

@@ -815,3 +815,85 @@ typedef void* LPDISPATCH;   // COM automation (embedded browser only)
 inline BOOL ScreenToClient(HWND, POINT*) { return TRUE; }   // SDL already reports window coordinates
 inline BOOL ClientToScreen(HWND, POINT*) { return TRUE; }
 #endif
+
+#ifndef _WIN32
+// ---- batch 14: window styles (the SDL window is managed by port/platform) ---------
+#define GWL_STYLE (-16)
+#define GWL_EXSTYLE (-20)
+#define WS_OVERLAPPED 0x00000000L
+#define WS_POPUP 0x80000000L
+#define WS_VISIBLE 0x10000000L
+#define WS_CAPTION 0x00C00000L
+#define WS_SYSMENU 0x00080000L
+#define WS_THICKFRAME 0x00040000L
+#define WS_MINIMIZEBOX 0x00020000L
+#define WS_MAXIMIZEBOX 0x00010000L
+#define WS_OVERLAPPEDWINDOW (WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)
+#define WS_EX_TOPMOST 0x00000008L
+inline LONG GetWindowLong(HWND, int) { return 0; }
+inline LONG SetWindowLong(HWND, int, LONG) { return 0; }
+inline BOOL AdjustWindowRect(RECT*, DWORD, BOOL) { return TRUE; }
+inline BOOL AdjustWindowRectEx(RECT*, DWORD, BOOL, DWORD) { return TRUE; }
+inline BOOL MoveWindow(HWND, int, int, int, int, BOOL) { return TRUE; }
+inline BOOL IsIconic(HWND) { return FALSE; }
+inline BOOL IsWindow(HWND h) { return h != 0; }
+#endif
+
+#ifndef _WIN32
+// ---- batch 15 -------------------------------------------------------------------
+#define VK_INSERT 0x2D
+#define VK_HOME 0x24
+#define VK_END 0x23
+#define VK_PRIOR 0x21
+#define VK_NEXT 0x22
+// BMP file headers (screenshots). Layout of the public BMP file format.
+#pragma pack(push, 2)
+typedef struct tagBITMAPFILEHEADER {
+  WORD bfType; DWORD bfSize; WORD bfReserved1, bfReserved2; DWORD bfOffBits;
+} BITMAPFILEHEADER, *LPBITMAPFILEHEADER;
+#pragma pack(pop)
+typedef struct tagBITMAPINFOHEADER {
+  DWORD biSize; LONG biWidth, biHeight; WORD biPlanes, biBitCount; DWORD biCompression, biSizeImage;
+  LONG biXPelsPerMeter, biYPelsPerMeter; DWORD biClrUsed, biClrImportant;
+} BITMAPINFOHEADER, *LPBITMAPINFOHEADER;
+#define BI_RGB 0L
+static_assert(sizeof(BITMAPFILEHEADER) == 14 && sizeof(BITMAPINFOHEADER) == 40, "BMP header layout");
+#endif
+
+#ifndef _WIN32
+typedef BITMAPINFOHEADER* PBITMAPINFOHEADER;
+typedef BITMAPFILEHEADER* PBITMAPFILEHEADER;
+#ifndef D3DSGR_NO_CALIBRATION
+#define D3DSGR_NO_CALIBRATION 0x00000000L
+#endif
+#ifndef D3DSGR_CALIBRATE
+#define D3DSGR_CALIBRATE 0x00000001L
+#endif
+#endif
+
+#ifndef _WIN32
+inline HWND GetDesktopWindow() { return 0; }
+#include "gdi_text.h"   // GDI text subset on FreeType (WW3D2 font rasteriser)
+#endif
+
+#ifndef _WIN32
+#define LMEM_FIXED 0
+#define LMEM_ZEROINIT 0x40
+#define LPTR (LMEM_FIXED | LMEM_ZEROINIT)
+inline HLOCAL LocalAlloc(UINT flags, size_t n) { return (flags & LMEM_ZEROINIT) ? calloc(1, n) : malloc(n); }
+// Desktop gamma ramps are not available; the renderer's gamma path reports failure.
+inline BOOL SetDeviceGammaRamp(HDC, void*) { return FALSE; }
+inline BOOL GetDeviceGammaRamp(HDC, void*) { return FALSE; }
+#endif
+
+#ifndef _WIN32
+typedef UINT MMRESULT;
+#define TIMERR_NOERROR 0
+#endif
+
+#ifndef _WIN32
+#define HEAP_ZERO_MEMORY 0x00000008
+inline HANDLE GetProcessHeap() { static char heap; return &heap; }
+inline void* HeapAlloc(HANDLE, DWORD flags, size_t n) { return (flags & HEAP_ZERO_MEMORY) ? calloc(1, n) : malloc(n); }
+inline BOOL HeapFree(HANDLE, DWORD, void* p) { free(p); return TRUE; }
+#endif

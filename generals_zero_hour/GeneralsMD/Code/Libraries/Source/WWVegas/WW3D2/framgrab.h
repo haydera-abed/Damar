@@ -58,8 +58,16 @@
 #include "windowsx.h"
 #endif
 
+#ifdef _WIN32
 #ifndef _INC_VFW
 #include "vfw.h"
+#endif
+#else
+// GZH_PORT: Video for Windows (AVI capture) does not exist elsewhere; opaque
+// stand-ins keep the class layout. See port/compat/framgrab_null.cpp.
+typedef void* PAVIFILE;
+typedef void* PAVISTREAM;
+struct AVISTREAMINFO { int unused; };
 #endif
 
 #if defined (_MSC_VER)

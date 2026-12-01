@@ -53,6 +53,7 @@ struct D3DXMATRIX GZH_D3DX_MATRIX_BASE {
   float operator()(int r, int c) const { return m[r][c]; }
   operator float*() { return &m[0][0]; }
   operator const float*() const { return &m[0][0]; }
+  D3DXMATRIX& operator*=(const D3DXMATRIX& b) { *this = (*this) * b; return *this; }
   D3DXMATRIX operator*(const D3DXMATRIX& b) const {
     D3DXMATRIX r;
     for (int i = 0; i < 4; ++i) for (int j = 0; j < 4; ++j)
