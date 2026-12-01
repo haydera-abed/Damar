@@ -116,7 +116,6 @@ void WOLBuddyOverlayRCMenuInit(WindowLayout*, void*) {}
 WindowMsgHandledType WOLBuddyOverlayRCMenuSystem(GameWindow*, UnsignedInt, WindowMsgData, WindowMsgData) { return MSG_IGNORED; }
 WindowMsgHandledType BuddyControlSystem(GameWindow*, UnsignedInt, WindowMsgData, WindowMsgData) { return MSG_IGNORED; }
 WindowMsgHandledType PopupBuddyNotificationSystem(GameWindow*, UnsignedInt, WindowMsgData, WindowMsgData) { return MSG_IGNORED; }
-WindowMsgHandledType MOTDSystem(GameWindow*, UnsignedInt, WindowMsgData, WindowMsgData) { return MSG_IGNORED; }
 
 // ---- lobby helpers (defined in the left-out lobby screen) -------------------------------
 void SetLobbyAttemptHostJoin(Bool) {}

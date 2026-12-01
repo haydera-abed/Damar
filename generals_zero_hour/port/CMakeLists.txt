@@ -143,12 +143,21 @@ target_link_libraries(GZH_PLATFORM PUBLIC SDL2::SDL2)
 endif() # GZH_BUILD_PLATFORM
 
 if(GZH_BUILD_PLATFORM AND GZH_BUILD_DEVICE AND GZH_USE_DXVK)
-  add_executable(generalszh platform/exe_anchor.cpp)
   # The libraries depend on each other in cycles (as in the original single MSVC link).
-  target_link_libraries(generalszh PRIVATE
-    -Wl,--start-group GZH_PLATFORM GZH_AUDIO GAMEENGINEDEVICE GAMEENGINE WW3D2 WWSHADE WWDOWNLOAD
-    WWLIB WWMATH WWDEBUG WWSAVELOAD WWUTIL COMPRESSION GZH_COMPAT -Wl,--end-group
-    "${GZH_DXVK_BUILD}/src/d3d8/libdxvk_d3d8.so" SDL2::SDL2 Freetype::Freetype z pthread dl)
-  # Find the DXVK libraries next to the executable or in the DXVK build tree.
-  set_target_properties(generalszh PROPERTIES BUILD_RPATH "$ORIGIN;${GZH_DXVK_BUILD}/src/d3d8;${GZH_DXVK_BUILD}/src/d3d9")
+  set(GZH_GAME_LIBS -Wl,--start-group GZH_PLATFORM GZH_AUDIO GAMEENGINEDEVICE GAMEENGINE WW3D2 WWSHADE WWDOWNLOAD
+      WWLIB WWMATH WWDEBUG WWSAVELOAD WWUTIL COMPRESSION GZH_COMPAT -Wl,--end-group
+      "${GZH_DXVK_BUILD}/src/d3d8/libdxvk_d3d8.so" SDL2::SDL2 Freetype::Freetype z)
+  if(ANDROID)
+    # On Android the game is libmain.so, loaded by SDL's Java activity (SDL renames
+    # main() to SDL_main()).
+    add_library(main SHARED platform/exe_anchor.cpp)
+    # SDL's Java side finds SDL_main with dlsym: pull it (and everything it needs) in.
+    # '#pragma comment(lib, ...)' in the Windows sources must not name ELF libraries.
+    target_link_libraries(main PRIVATE "-Wl,-u,SDL_main" "-Wl,--no-dependent-libraries" ${GZH_GAME_LIBS} log android)
+  else()
+    add_executable(generalszh platform/exe_anchor.cpp)
+    target_link_libraries(generalszh PRIVATE ${GZH_GAME_LIBS} pthread dl)
+    # Find the DXVK libraries next to the executable or in the DXVK build tree.
+    set_target_properties(generalszh PROPERTIES BUILD_RPATH "$ORIGIN;${GZH_DXVK_BUILD}/src/d3d8;${GZH_DXVK_BUILD}/src/d3d9")
+  endif()
 endif()

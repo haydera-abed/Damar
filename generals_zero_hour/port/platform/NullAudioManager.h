@@ -21,7 +21,7 @@ public:
 	void openDevice(void) override {}
 	void closeDevice(void) override {}
 	void* getDevice(void) override { return NULL; }
-	void notifyOfAudioCompletion(UnsignedInt, UnsignedInt) override {}
+	void notifyOfAudioCompletion(uintptr_t, UnsignedInt) override {}
 	UnsignedInt getProviderCount(void) const override { return 1; }
 	AsciiString getProviderName(UnsignedInt) const override { return AsciiString("Silent"); }
 	UnsignedInt getProviderIndex(AsciiString) const override { return 0; }

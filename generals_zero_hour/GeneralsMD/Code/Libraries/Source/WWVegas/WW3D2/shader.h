@@ -42,6 +42,9 @@
 #ifndef SHADER_H
 #define SHADER_H
 
+#ifdef PASS_MAX
+#undef PASS_MAX	// GZH_PORT: Android <limits.h> macro clashes with the enum below
+#endif
 #include "always.h"
 
 #if defined (SR_OS_SOLARIS)

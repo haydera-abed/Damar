@@ -4,3 +4,9 @@
 [submodule "generals_zero_hour/port/external/minimp3"]
 	path = generals_zero_hour/port/external/minimp3
 	url = https://github.com/lieff/minimp3
+[submodule "generals_zero_hour/port/external/SDL2"]
+	path = generals_zero_hour/port/external/SDL2
+	url = https://github.com/libsdl-org/SDL
+[submodule "generals_zero_hour/port/external/freetype"]
+	path = generals_zero_hour/port/external/freetype
+	url = https://github.com/freetype/freetype
