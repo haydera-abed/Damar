@@ -3266,6 +3266,7 @@ void STLSpecialAlloc::deallocate(void* __p, size_t)
 	TheDynamicMemoryAllocator->freeBytes(__p); 
 }
 
+#ifdef _WIN32 // GZH_PORT: see the #else branch below
 //-----------------------------------------------------------------------------
 /**
 	overload for global operator new; send requests to TheDynamicMemoryAllocator.
@@ -3369,6 +3370,18 @@ void operator delete[](void * p, const char *, int)
 	DEBUG_ASSERTCRASH(TheDynamicMemoryAllocator != NULL, ("must init memory manager before calling global operator delete"));
 	TheDynamicMemoryAllocator->freeBytes(p);
 }
+#else
+// GZH_PORT: outside Windows the global operator new/delete stay with the C++ runtime.
+// On Windows every DLL had its own runtime, so the game's override only served the
+// game; in one ELF process it would also serve SDL, DXVK and the Vulkan driver, whose
+// code expects malloc's 16-byte alignment. The memory pools used by the engine's own
+// classes (MemoryPoolObject) are unaffected. The tagged forms used by the NEW macro
+// map to the same runtime allocator so that 'delete' always matches.
+void* operator new(size_t size, const char *, int) { return ::operator new(size); }
+void operator delete(void * p, const char *, int) { ::operator delete(p); }
+void* operator new[](size_t size, const char *, int) { return ::operator new[](size); }
+void operator delete[](void * p, const char *, int) { ::operator delete[](p); }
+#endif
 
 //-----------------------------------------------------------------------------
 #ifdef MEMORYPOOL_OVERRIDE_MALLOC
@@ -3462,7 +3475,11 @@ void initMemoryManager()
 	free(linktest);
 #endif
 
-#ifdef MEMORYPOOL_OVERRIDE_MALLOC
+#if !defined(_WIN32)
+	// GZH_PORT: the global operator new/delete are deliberately the C++ runtime's here
+	// (see the allocator section above), so the link check does not apply.
+	if (false)
+#elif defined(MEMORYPOOL_OVERRIDE_MALLOC)
 	if (theLinkTester != 10)
 #else
 	if (theLinkTester != 6)

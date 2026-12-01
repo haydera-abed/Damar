@@ -11,15 +11,8 @@
 #include <string>
 #include <unistd.h>
 
-// ---- globals the engine reads from the platform layer --------------------------
-HINSTANCE ApplicationHInstance = NULL;
-HWND ApplicationHWnd = NULL;        // holds the SDL_Window*
-Bool ApplicationIsWindowed = true;
-DWORD TheMessageTime = 0;
-Bool DontShowMainMenu = FALSE;
-// Localised text files, relative to the game directory.
-const Char* g_strFile = "data/Generals.str";
-const Char* g_csfFile = "data/%s/Generals.csf";
+// The globals the engine reads from the platform layer live in sdl_globals.cpp.
+extern HWND ApplicationHWnd;
 
 extern void GameMain(int argc, char* argv[]);
 

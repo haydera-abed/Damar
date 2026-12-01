@@ -89,6 +89,16 @@ cmake -S port -B build -G Ninja -DGZH_BUILD_DEVICE=ON -DGZH_USE_DXVK=ON
 على غيره). `compat/wide16.*` يوفر دوال `wcs*` و `swprintf` بسلوك MSVC (`%s` = نص عريض)،
 وتحويل UTF-8 ↔ UTF-16. لهما اختبارات في البناء اليدوي (انظر سجل العمل).
 
+## مشهد الاختبار (بلا ملفات اللعبة)
+
+`tests/render_test.cpp` (الهدف `gzh_render_test`) يمرّ بالمسار الكامل: WW3D2 ← DXVK ← Vulkan ←
+نافذة SDL، ويرسم مربعاً ملوناً وخامة شطرنج ونصاً بخط FreeType، ثم يحفظ الإطار في ملف BMP.
+يعمل دون معالج رسوميات عبر lavapipe:
+
+```bash
+VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a build/gzh_render_test out.bmp
+```
+
 ## الخطوات التالية
 
 1. ~~إكمال المكتبات الأساسية~~ ✅ و ~~فصل GameSpy~~ ✅

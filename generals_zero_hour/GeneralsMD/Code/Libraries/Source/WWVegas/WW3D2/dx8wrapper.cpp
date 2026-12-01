@@ -294,12 +294,17 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 	Invalidate_Cached_Render_States();
 
 	if (!lite) {
+#ifdef _WIN32
 		D3D8Lib = LoadLibrary("D3D8.DLL");
 
 		if (D3D8Lib == NULL) return false;	// Return false at this point if init failed
 
 		Direct3DCreate8Ptr = (Direct3DCreate8Type) GetProcAddress(D3D8Lib, "Direct3DCreate8");
 		if (Direct3DCreate8Ptr == NULL) return false;
+#else
+		// GZH_PORT: DXVK Native's D3D8 is linked directly.
+		Direct3DCreate8Ptr = Direct3DCreate8;
+#endif
 
 		/*
 		** Create the D3D interface object

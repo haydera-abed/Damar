@@ -132,7 +132,7 @@ find_package(SDL2 REQUIRED)
 add_library(GZH_AUDIO STATIC compat/mss/mss_sdl.cpp compat/mss/mss_decoders.cpp compat/mss/mss_mp3.cpp)
 target_include_directories(GZH_AUDIO PRIVATE ${GZH_COMPAT}/mss ${CMAKE_CURRENT_SOURCE_DIR}/external/minimp3)
 target_link_libraries(GZH_AUDIO PUBLIC SDL2::SDL2)
-add_library(GZH_PLATFORM STATIC platform/SDLPlatform.cpp platform/sdl_os.cpp platform/sdl_main.cpp
+add_library(GZH_PLATFORM STATIC platform/SDLPlatform.cpp platform/sdl_os.cpp platform/sdl_globals.cpp
   platform/SDLInput.cpp platform/SDLGameEngine.cpp)
 target_include_directories(GZH_PLATFORM BEFORE PRIVATE ${GZH_COMPAT} ${GZH_CODE}/GameEngine/Include
   ${GZH_CODE}/GameEngine/Include/Precompiled ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngineDevice/Include
@@ -147,17 +147,31 @@ if(GZH_BUILD_PLATFORM AND GZH_BUILD_DEVICE AND GZH_USE_DXVK)
   set(GZH_GAME_LIBS -Wl,--start-group GZH_PLATFORM GZH_AUDIO GAMEENGINEDEVICE GAMEENGINE WW3D2 WWSHADE WWDOWNLOAD
       WWLIB WWMATH WWDEBUG WWSAVELOAD WWUTIL COMPRESSION GZH_COMPAT -Wl,--end-group
       "${GZH_DXVK_BUILD}/src/d3d8/libdxvk_d3d8.so" SDL2::SDL2 Freetype::Freetype z)
+  set(GZH_MAIN_INCLUDES ${GZH_COMPAT} ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngine/Include/Precompiled
+      ${WW_COMMON} ${CMAKE_CURRENT_SOURCE_DIR}/platform)
   if(ANDROID)
     # On Android the game is libmain.so, loaded by SDL's Java activity (SDL renames
     # main() to SDL_main()).
-    add_library(main SHARED platform/exe_anchor.cpp)
+    add_library(main SHARED platform/sdl_main.cpp)
     # SDL's Java side finds SDL_main with dlsym: pull it (and everything it needs) in.
     # '#pragma comment(lib, ...)' in the Windows sources must not name ELF libraries.
+    target_include_directories(main BEFORE PRIVATE ${GZH_MAIN_INCLUDES})
     target_link_libraries(main PRIVATE "-Wl,-u,SDL_main" "-Wl,--no-dependent-libraries" ${GZH_GAME_LIBS} log android)
   else()
-    add_executable(generalszh platform/exe_anchor.cpp)
+    add_executable(generalszh platform/sdl_main.cpp)
+    target_include_directories(generalszh BEFORE PRIVATE ${GZH_MAIN_INCLUDES})
     target_link_libraries(generalszh PRIVATE ${GZH_GAME_LIBS} pthread dl)
     # Find the DXVK libraries next to the executable or in the DXVK build tree.
     set_target_properties(generalszh PROPERTIES BUILD_RPATH "$ORIGIN;${GZH_DXVK_BUILD}/src/d3d8;${GZH_DXVK_BUILD}/src/d3d9")
   endif()
+endif()
+
+# ---- render smoke test (Linux) ----------------------------------------------------------
+if(GZH_BUILD_PLATFORM AND GZH_BUILD_DEVICE AND GZH_USE_DXVK AND NOT ANDROID)
+  add_executable(gzh_render_test tests/render_test.cpp)
+  target_include_directories(gzh_render_test BEFORE PRIVATE ${GZH_COMPAT} ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngine/Include)
+  # W3D objects allocate from the engine's memory pools (GameMemory.cpp).
+  target_link_libraries(gzh_render_test PRIVATE -Wl,--start-group WW3D2 WWSHADE GZH_PLATFORM GAMEENGINE GAMEENGINEDEVICE GZH_AUDIO
+    WWDOWNLOAD COMPRESSION WWLIB WWMATH WWDEBUG WWSAVELOAD WWUTIL GZH_COMPAT -Wl,--end-group "${GZH_DXVK_BUILD}/src/d3d8/libdxvk_d3d8.so" SDL2::SDL2 Freetype::Freetype z pthread dl)
+  set_target_properties(gzh_render_test PROPERTIES BUILD_RPATH "${GZH_DXVK_BUILD}/src/d3d8;${GZH_DXVK_BUILD}/src/d3d9")
 endif()
