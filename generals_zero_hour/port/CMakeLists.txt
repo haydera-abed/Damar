@@ -91,7 +91,7 @@ if(GZH_BUILD_DEVICE)
   # Windows-only WW3D2 parts: AVI movie capture (replaced by compat/framgrab_null.cpp),
   # the ActiveX web browser, and animation sounds played through the Miles-based WWAudio.
   list(FILTER WW3D2_SOURCES EXCLUDE REGEX "/WW3D2/(FramGrab|dx8webbrowser|animatedsoundmgr)\\.cpp$")
-  list(APPEND WW3D2_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/framgrab_null.cpp")
+  list(APPEND WW3D2_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/compat/framgrab_null.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/compat/ww3d_offline.cpp")
   gzh_library(WW3D2 ${WW_COMMON})
   # WWAudio wraps the Miles Sound System (not released); audio goes through
   # platform/NullAudioManager.h until an SDL/OpenAL backend exists.
@@ -117,3 +117,15 @@ target_include_directories(GZH_PLATFORM BEFORE PRIVATE ${GZH_COMPAT} ${GZH_CODE}
   ${GZH_CODE}/GameEngine/Include/Precompiled ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngineDevice/Include
   ${CMAKE_CURRENT_SOURCE_DIR}/platform)
 target_link_libraries(GZH_PLATFORM PUBLIC SDL2::SDL2)
+
+# ---- the game executable ---------------------------------------------------------------
+if(GZH_BUILD_DEVICE AND GZH_USE_DXVK)
+  add_executable(generalszh platform/exe_anchor.cpp)
+  # The libraries depend on each other in cycles (as in the original single MSVC link).
+  target_link_libraries(generalszh PRIVATE
+    -Wl,--start-group GZH_PLATFORM GAMEENGINEDEVICE GAMEENGINE WW3D2 WWSHADE WWDOWNLOAD
+    WWLIB WWMATH WWDEBUG WWSAVELOAD WWUTIL COMPRESSION GZH_COMPAT -Wl,--end-group
+    "${GZH_DXVK_BUILD}/src/d3d8/libdxvk_d3d8.so" SDL2::SDL2 Freetype::Freetype z pthread dl)
+  # Find the DXVK libraries next to the executable or in the DXVK build tree.
+  set_target_properties(generalszh PROPERTIES BUILD_RPATH "$ORIGIN;${GZH_DXVK_BUILD}/src/d3d8;${GZH_DXVK_BUILD}/src/d3d9")
+endif()

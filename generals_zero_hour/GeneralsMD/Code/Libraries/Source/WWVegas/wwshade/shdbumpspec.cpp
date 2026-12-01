@@ -207,9 +207,11 @@ void ShdBumpSpecDefClass::Init()
 
 	switch (Version.Get())
 	{
+#if !defined(GZH_PORT) // GZH_PORT: these shader versions are not built (generated code missing)
 	case SHDVER_8		: Shd8BumpSpecClass::Init(); break;
 	case SHDVER_7		: Shd7BumpSpecClass::Init(); break;
 	case SHDVER_6		: Shd6BumpSpecClass::Init(); break;
+#endif
 	}
 }
 
@@ -217,9 +219,11 @@ void ShdBumpSpecDefClass::Shutdown()
 {
 	switch (Version.Get())
 	{
+#if !defined(GZH_PORT) // GZH_PORT: these shader versions are not built (generated code missing)
 	case SHDVER_8		: Shd8BumpSpecClass::Shutdown(); break;
 	case SHDVER_7		: Shd7BumpSpecClass::Shutdown(); break;
 	case SHDVER_6		: Shd6BumpSpecClass::Shutdown(); break;
+#endif
 	}
 }
 
@@ -227,9 +231,11 @@ ShdInterfaceClass* ShdBumpSpecDefClass::Create() const
 {
 	switch (Version.Get())
 	{
+#if !defined(GZH_PORT) // GZH_PORT: these shader versions are not built (generated code missing)
 	case SHDVER_8		: return new Shd8BumpSpecClass(this); break;
 	case SHDVER_7		: return new Shd7BumpSpecClass(this); break;
 	case SHDVER_6		: return new Shd6BumpSpecClass(this); break;
+#endif
 	}
 	return NULL;
 }

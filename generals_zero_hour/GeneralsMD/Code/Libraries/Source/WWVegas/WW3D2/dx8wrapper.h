@@ -993,6 +993,22 @@ WWINLINE unsigned int DX8Wrapper::Convert_Color(const Vector4& color)
 
 	return D3DCOLOR_COLORVALUE(color.X,color.Y,color.Z,color.W);
 }
+// GZH_PORT: portable clamp and clamped conversion (the asm branch below defines these too).
+WWINLINE void DX8Wrapper::Clamp_Color(Vector4& color)
+{
+	for (int i=0;i<4;++i) {
+		float f=(color[i]<0.0f) ? 0.0f : color[i];
+		color[i]=(f>1.0f) ? 1.0f : f;
+	}
+}
+
+WWINLINE unsigned int DX8Wrapper::Convert_Color_Clamp(const Vector4& color)
+{
+	Vector4 clamped_color=color;
+	DX8Wrapper::Clamp_Color(clamped_color);
+	return Convert_Color(reinterpret_cast<const Vector3&>(clamped_color),clamped_color[3]);
+}
+
 #else
 
 // ----------------------------------------------------------------------------
