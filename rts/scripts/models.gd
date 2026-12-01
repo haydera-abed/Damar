@@ -67,6 +67,37 @@ static func tmat(tname: String, tint: Color, scale := 0.5, metal := 0.1) -> Stan
 	return m
 
 
+## درع عسكري واقعي (shaders/armor.gdshader): فولاذ مُخدّش بتمويه الجيش واتساخ
+static func armor_mat(c: Color, camo := 1.0, metal := 0.35, wear := 1.0, tname := "metal_plate") -> ShaderMaterial:
+	var key := "A%s|%.2f|%.2f|%.2f|%s" % [c.to_html(), camo, metal, wear, tname]
+	if _mats.has(key):
+		return _mats[key]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/armor.gdshader")
+	m.set_shader_parameter("albedo_tex", tex(tname, "diff"))
+	m.set_shader_parameter("normal_tex", tex(tname, "nor"))
+	var arm := tname if ResourceLoader.exists("res://assets/textures/%s/arm.jpg" % tname) else "metal_plate"
+	m.set_shader_parameter("rough_tex", tex(arm, "arm"))
+	m.set_shader_parameter("paint", Vector3(c.r, c.g, c.b))
+	var c2 := c.darkened(0.3).lerp(Color(0.25, 0.22, 0.15), 0.25)
+	var c3 := c.darkened(0.55)
+	m.set_shader_parameter("camo2", Vector3(c2.r, c2.g, c2.b))
+	m.set_shader_parameter("camo3", Vector3(c3.r, c3.g, c3.b))
+	m.set_shader_parameter("camo_amt", camo)
+	m.set_shader_parameter("metal", metal)
+	m.set_shader_parameter("wear", wear)
+	m.set_shader_parameter("seed", randf() * 10.0)
+	_mats[key] = m
+	return m
+
+
+## لون طلاء دفاعات الجيش من لون تمويهه (مكتوم وواقعي)
+static func faction_paint(f: int) -> Color:
+	var cm: Color = Data.FACTIONS[f].camo
+	var c := Color(cm.r, cm.g, cm.b)
+	return c.lerp(Color(0.42, 0.41, 0.33), 0.45).darkened(0.12)
+
+
 static func paint(c: Color) -> StandardMaterial3D:
 	return tmat("metal_plate", c.lightened(0.25), 0.9, 0.3)
 
@@ -80,6 +111,76 @@ static func roof(c := Color(0.75, 0.75, 0.72)) -> StandardMaterial3D:
 
 
 # ------------------------------------------------------------------ الأشكال
+
+## صندوق بحواف مشطوفة (كألواح الدرع الملحومة): وجوه رئيسية + شطوف الحواف + مثلثات الزوايا
+static func bevel_box_mesh(sz: Vector3, b: float) -> ArrayMesh:
+	var key := "bb%s|%.3f" % [sz, b]
+	if _meshes.has(key):
+		return _meshes[key]
+	var h := sz * 0.5
+	var c := {}
+	for sx in [-1, 1]:
+		for sy in [-1, 1]:
+			for sz2 in [-1, 1]:
+				var k := Vector3i(sx, sy, sz2)
+				c[k] = [Vector3(sx * h.x, sy * (h.y - b), sz2 * (h.z - b)), Vector3(sx * (h.x - b), sy * h.y, sz2 * (h.z - b)),
+					Vector3(sx * (h.x - b), sy * (h.y - b), sz2 * h.z)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var polys: Array = []
+	# الوجوه الرئيسية
+	for ax in 3:
+		for sg in [-1, 1]:
+			var pts: Array = []
+			for u in [-1, 1]:
+				for v in [-1, 1]:
+					var k := Vector3i(sg, u, v) if ax == 0 else (Vector3i(u, sg, v) if ax == 1 else Vector3i(u, v, sg))
+					pts.append(c[k][ax])
+			polys.append([pts[0], pts[1], pts[3], pts[2]])
+	# شطوف الحواف: حافة موازية للمحور ax بين الوجهين a1 و a2
+	for ax in 3:
+		var a1 := (ax + 1) % 3
+		var a2 := (ax + 2) % 3
+		for s1 in [-1, 1]:
+			for s2 in [-1, 1]:
+				var k0 := Vector3i.ZERO
+				var k1 := Vector3i.ZERO
+				k0[a1] = s1
+				k0[a2] = s2
+				k0[ax] = -1
+				k1 = k0
+				k1[ax] = 1
+				polys.append([c[k0][a1], c[k0][a2], c[k1][a2], c[k1][a1]])
+	# مثلثات الزوايا
+	for k in c:
+		polys.append([c[k][0], c[k][1], c[k][2]])
+	for poly in polys:
+		var cen := Vector3.ZERO
+		for q in poly:
+			cen += q
+		cen /= poly.size()
+		var n: Vector3 = (poly[1] - poly[0]).cross(poly[2] - poly[0]).normalized()
+		if n.dot(cen) < 0.0:
+			poly.reverse()
+			n = -n
+		for i in range(1, poly.size() - 1):
+			for q in [poly[0], poly[i + 1], poly[i]]:
+				st.set_normal(n)
+				var an := n.abs()
+				var uv := Vector2(q.z, q.y) if an.x >= an.y and an.x >= an.z else (Vector2(q.x, q.z) if an.y >= an.z else Vector2(q.x, q.y))
+				st.set_uv(uv * 0.5)
+				st.add_vertex(q)
+	st.generate_tangents()
+	var m := st.commit()
+	_meshes[key] = m
+	return m
+
+
+## صندوق مشطوف الحواف (مثل bx)
+static func bbx(p: Node3D, s: Vector3, pos: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var b := clampf(minf(s.x, minf(s.y, s.z)) * 0.18, 0.01, 0.09)
+	return add(p, bevel_box_mesh(s, b), m, pos, rot)
+
 
 static func box_mesh(s: Vector3) -> BoxMesh:
 	var key := "b%s" % s
@@ -956,37 +1057,40 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 	var lift := _fort_base(root, r, tc)
 	var tur := pivot(root, Vector3(0, lift, 0))
 	tur.scale = Vector3.ONE * 1.3
-	var armor := mat(Color(0.5, 0.53, 0.37), 0.7, 0.15)
-	var armor_d := mat(Color(0.4, 0.43, 0.3), 0.75, 0.15)
-	var steel := mat(Color(0.3, 0.31, 0.3), 0.5, 0.45)
-	var team := mat(tc, 0.55, 0.15, 0.25)
+	var pc := faction_paint(cur_faction)
+	var armor := armor_mat(pc)
+	var armor_d := armor_mat(pc.darkened(0.15), 0.7)
+	var steel := armor_mat(Color(0.27, 0.27, 0.26), 0.0, 0.7, 0.6)
+	var team := armor_mat(tc.lerp(pc, 0.4).darkened(0.1), 0.0, 0.3, 0.8)
 	cy(tur, r * 0.5, 0.25, Vector3(0, 0.12, 0), steel, Vector3.ZERO, -1.0, 16)
 	match kind:
 		"turret":
 			# بيت مدفع مدرع بزوايا مائلة ومدفعان طويلان
-			bx(tur, Vector3(1.9, 0.8, 2.0), Vector3(0, 0.65, -0.1), armor)
-			bx(tur, Vector3(1.9, 0.55, 0.9), Vector3(0, 0.82, 0.95), armor, Vector3(-0.55, 0, 0))
-			bx(tur, Vector3(1.5, 0.32, 1.5), Vector3(0, 1.2, -0.25), armor_d)
-			bx(tur, Vector3(2.1, 0.5, 1.6), Vector3(0, 0.55, -0.2), armor_d, Vector3(0, 0, 0))
-			bx(tur, Vector3(1.05, 0.55, 0.4), Vector3(0, 0.78, 1.15), steel)
+			bbx(tur, Vector3(1.9, 0.8, 2.0), Vector3(0, 0.65, -0.1), armor)
+			bbx(tur, Vector3(1.9, 0.55, 0.9), Vector3(0, 0.82, 0.95), armor, Vector3(-0.55, 0, 0))
+			bbx(tur, Vector3(1.5, 0.32, 1.5), Vector3(0, 1.2, -0.25), armor_d)
+			bbx(tur, Vector3(2.1, 0.5, 1.6), Vector3(0, 0.55, -0.2), armor_d, Vector3(0, 0, 0))
+			bbx(tur, Vector3(1.05, 0.55, 0.4), Vector3(0, 0.78, 1.15), steel)
 			for sx in [-1.0, 1.0]:
 				cy(tur, 0.12, 2.6, Vector3(sx * 0.3, 0.8, 2.45), steel, Vector3(PI / 2, 0, 0), 0.1, 10)
-				bx(tur, Vector3(0.3, 0.24, 0.42), Vector3(sx * 0.3, 0.8, 3.75), steel)
+				cy(tur, 0.17, 0.45, Vector3(sx * 0.3, 0.8, 2.6), steel, Vector3(PI / 2, 0, 0), -1.0, 12)
+				bbx(tur, Vector3(0.3, 0.24, 0.42), Vector3(sx * 0.3, 0.8, 3.75), steel)
 				cy(tur, 0.15, 0.5, Vector3(sx * 0.3, 0.8, 1.5), armor_d, Vector3(PI / 2, 0, 0), -1.0, 10)
-				bx(tur, Vector3(0.05, 0.2, 1.3), Vector3(sx * 1.07, 0.6, -0.1), team)
+				bbx(tur, Vector3(0.05, 0.2, 1.3), Vector3(sx * 1.07, 0.6, -0.1), team)
 			cy(tur, 0.26, 0.12, Vector3(0.45, 1.42, -0.5), armor_d, Vector3.ZERO, -1.0, 12)
-			bx(tur, Vector3(0.22, 0.25, 0.2), Vector3(-0.45, 1.48, -0.2), steel)
-			bx(tur, Vector3(1.4, 0.3, 0.5), Vector3(0, 0.75, -1.25), steel)
+			bbx(tur, Vector3(0.22, 0.25, 0.2), Vector3(-0.45, 1.48, -0.2), steel)
+			bbx(tur, Vector3(1.4, 0.3, 0.5), Vector3(0, 0.75, -1.25), steel)
+			_turret_kit(tur, Vector3(0, 1.36, -0.25), 0.75, 0.75, steel, armor_d)
 			d.muzzle = Vector3(0, 0.8, 4.0)
 		"aa":
 			# حاملة قاذفين بأربعة صواريخ لكل منهما ورادار دوّار
-			bx(tur, Vector3(1.0, 0.7, 1.1), Vector3(0, 0.6, 0), armor)
-			bx(tur, Vector3(2.4, 0.25, 0.5), Vector3(0, 0.95, 0.1), steel)
+			bbx(tur, Vector3(1.0, 0.7, 1.1), Vector3(0, 0.6, 0), armor)
+			bbx(tur, Vector3(2.4, 0.25, 0.5), Vector3(0, 0.95, 0.1), steel)
 			for sx in [-1.0, 1.0]:
 				var pod := pivot(tur, Vector3(sx * 0.95, 1.15, 0.1))
 				pod.rotation.x = -0.45
-				bx(pod, Vector3(0.72, 0.72, 1.9), Vector3.ZERO, armor)
-				bx(pod, Vector3(0.05, 0.18, 1.4), Vector3(sx * 0.37, 0.15, 0), team)
+				bbx(pod, Vector3(0.72, 0.72, 1.9), Vector3.ZERO, armor)
+				bbx(pod, Vector3(0.05, 0.18, 1.4), Vector3(sx * 0.37, 0.15, 0), team)
 				for k in 4:
 					var q := Vector3(-0.17 + (k % 2) * 0.34, -0.17 + (k / 2) * 0.34, 0.96)
 					cy(pod, 0.13, 0.04, q, mat(Color(0.85, 0.85, 0.8), 0.6), Vector3(PI / 2, 0, 0), -1.0, 10)
@@ -1015,19 +1119,19 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 			d.muzzle = Vector3(0, 2.55, 0)
 		"fire_base":
 			# قاعدة نيران: مدفع هاوتزر طويل على منصة مدرعة
-			bx(tur, Vector3(1.8, 0.7, 1.9), Vector3(0, 0.6, -0.2), armor)
-			bx(tur, Vector3(1.6, 0.9, 0.2), Vector3(0, 1.0, 0.75), armor_d, Vector3(-0.2, 0, 0))
+			bbx(tur, Vector3(1.8, 0.7, 1.9), Vector3(0, 0.6, -0.2), armor)
+			bbx(tur, Vector3(1.6, 0.9, 0.2), Vector3(0, 1.0, 0.75), armor_d, Vector3(-0.2, 0, 0))
 			cy(tur, 0.17, 3.6, Vector3(0, 1.35, 2.2), steel, Vector3(PI / 2 - 0.3, 0, 0), 0.14, 12)
-			bx(tur, Vector3(0.38, 0.34, 0.5), Vector3(0, 1.88, 3.9), steel, Vector3(-0.3, 0, 0))
-			bx(tur, Vector3(0.05, 0.25, 1.2), Vector3(0.92, 0.6, -0.2), team)
+			bbx(tur, Vector3(0.38, 0.34, 0.5), Vector3(0, 1.88, 3.9), steel, Vector3(-0.3, 0, 0))
+			bbx(tur, Vector3(0.05, 0.25, 1.2), Vector3(0.92, 0.6, -0.2), team)
 			d.muzzle = Vector3(0, 2.0, 4.0)
 		"gatling":
 			# رشاش دوّار بستة سبطانات، درع أمامي، وصندوق ذخيرة
-			bx(tur, Vector3(1.1, 0.8, 1.3), Vector3(0, 0.6, -0.1), armor)
-			bx(tur, Vector3(1.6, 1.0, 0.16), Vector3(0, 0.75, 0.62), armor_d, Vector3(-0.15, 0, 0))
+			bbx(tur, Vector3(1.1, 0.8, 1.3), Vector3(0, 0.6, -0.1), armor)
+			bbx(tur, Vector3(1.6, 1.0, 0.16), Vector3(0, 0.75, 0.62), armor_d, Vector3(-0.15, 0, 0))
 			cy(tur, 0.38, 0.55, Vector3(-0.85, 0.6, -0.1), armor_d, Vector3(0, 0, PI / 2), -1.0, 14)
-			bx(tur, Vector3(0.5, 0.12, 0.35), Vector3(-0.45, 0.8, 0.1), steel)
-			bx(tur, Vector3(0.05, 0.22, 1.0), Vector3(0.56, 0.62, -0.1), team)
+			bbx(tur, Vector3(0.5, 0.12, 0.35), Vector3(-0.45, 0.8, 0.1), steel)
+			bbx(tur, Vector3(0.05, 0.22, 1.0), Vector3(0.56, 0.62, -0.1), team)
 			var bar := pivot(tur, Vector3(0, 0.78, 0.7))
 			cy(bar, 0.22, 0.5, Vector3(0, 0, 0.2), steel, Vector3(PI / 2, 0, 0), -1.0, 12)
 			for k in 6:
@@ -1039,33 +1143,35 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 			d.muzzle = Vector3(0, 0.78, 2.6)
 		"patriot":
 			# منظومة باتريوت: قاعدة مدرعة وحاوية إطلاق مائلة بأربع خلايا ورادار مسطّح
-			bx(tur, Vector3(1.5, 0.55, 1.8), Vector3(0, 0.45, -0.1), armor)
+			bbx(tur, Vector3(1.5, 0.55, 1.8), Vector3(0, 0.45, -0.1), armor)
 			var box := pivot(tur, Vector3(0, 0.95, -0.2))
 			box.rotation.x = -0.6
-			bx(box, Vector3(1.7, 0.9, 2.4), Vector3(0, 0.45, 0.3), armor)
-			bx(box, Vector3(0.05, 0.25, 2.0), Vector3(0.86, 0.5, 0.3), team)
+			bbx(box, Vector3(1.7, 0.9, 2.4), Vector3(0, 0.45, 0.3), armor)
+			bbx(box, Vector3(0.05, 0.25, 2.0), Vector3(0.86, 0.5, 0.3), team)
 			for k in 4:
 				var q := Vector3(-0.42 + (k % 2) * 0.84, 0.22 + (k / 2) * 0.46, 1.52)
-				bx(box, Vector3(0.7, 0.36, 0.04), q, steel)
+				bbx(box, Vector3(0.7, 0.36, 0.04), q, steel)
 				cy(box, 0.13, 0.05, q + Vector3(0, 0, 0.02), mat(Color(0.75, 0.75, 0.7), 0.6), Vector3(PI / 2, 0, 0), -1.0, 10)
-			bx(tur, Vector3(1.1, 1.0, 0.12), Vector3(0, 1.0, -1.15), mat(Color(0.35, 0.37, 0.33), 0.5, 0.4), Vector3(0.25, 0, 0))
+			bbx(tur, Vector3(1.1, 1.0, 0.12), Vector3(0, 1.0, -1.15), mat(Color(0.35, 0.37, 0.33), 0.5, 0.4), Vector3(0.25, 0, 0))
 			for x in [-0.3, 0.0, 0.3]:
 				for y in [0.75, 1.05, 1.3]:
-					bx(tur, Vector3(0.22, 0.2, 0.02), Vector3(x, y, -1.07), mat(Color(0.2, 0.22, 0.2), 0.4, 0.5), Vector3(0.25, 0, 0))
+					bbx(tur, Vector3(0.22, 0.2, 0.02), Vector3(x, y, -1.07), mat(Color(0.2, 0.22, 0.2), 0.4, 0.5), Vector3(0.25, 0, 0))
 			d.muzzle = Vector3(0, 2.0, 1.6)
 			d.pair_gap = 0.5
 		"fortress_cannon":
 			# قلعة: بيت مدفع خرساني سميك بزوايا مائلة ومدفعان ضخمان بمكابح فوهة
 			var conc := concrete(CONCRETE.darkened(0.05))
-			bx(tur, Vector3(2.2, 0.9, 2.2), Vector3(0, 0.55, -0.1), conc)
-			bx(tur, Vector3(2.2, 0.7, 0.9), Vector3(0, 0.75, 1.05), conc, Vector3(-0.6, 0, 0))
-			bx(tur, Vector3(1.8, 0.4, 1.8), Vector3(0, 1.15, -0.25), armor_d)
+			bbx(tur, Vector3(2.2, 0.9, 2.2), Vector3(0, 0.55, -0.1), conc)
+			bbx(tur, Vector3(2.2, 0.7, 0.9), Vector3(0, 0.75, 1.05), conc, Vector3(-0.6, 0, 0))
+			bbx(tur, Vector3(1.8, 0.4, 1.8), Vector3(0, 1.15, -0.25), armor_d)
 			for sx in [-1.0, 1.0]:
-				bx(tur, Vector3(0.5, 0.5, 0.5), Vector3(sx * 0.5, 0.85, 1.25), steel)
+				bbx(tur, Vector3(0.5, 0.5, 0.5), Vector3(sx * 0.5, 0.85, 1.25), steel)
 				cy(tur, 0.16, 2.9, Vector3(sx * 0.5, 0.85, 2.7), steel, Vector3(PI / 2, 0, 0), 0.13, 12)
-				bx(tur, Vector3(0.42, 0.3, 0.5), Vector3(sx * 0.5, 0.85, 4.15), steel)
-				bx(tur, Vector3(0.05, 0.22, 1.6), Vector3(sx * 1.11, 0.6, -0.1), team)
+				cy(tur, 0.22, 0.5, Vector3(sx * 0.5, 0.85, 2.9), steel, Vector3(PI / 2, 0, 0), -1.0, 12)
+				bbx(tur, Vector3(0.42, 0.3, 0.5), Vector3(sx * 0.5, 0.85, 4.15), steel)
+				bbx(tur, Vector3(0.05, 0.22, 1.6), Vector3(sx * 1.11, 0.6, -0.1), team)
 			cy(tur, 0.3, 0.2, Vector3(0, 1.45, -0.5), armor_d, Vector3.ZERO, 0.25, 12)
+			_turret_kit(tur, Vector3(0, 1.35, -0.25), 0.9, 0.9, steel, armor_d)
 			d.muzzle = Vector3(0, 0.85, 4.4)
 			d.pair_gap = 0.65
 		"stinger":
@@ -1077,23 +1183,26 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 					cy(tur, 0.03, 0.9, Vector3(sx * 0.6 + cos(a) * 0.25, 0.4, sin(a) * 0.25), steel, Vector3(cos(a) * 0.3, 0, sin(a) * -0.3), -1.0, 5)
 				cy(tur, 0.11, 1.5, Vector3(sx * 0.6, 0.95, 0.2), tube, Vector3(PI / 2 - 0.35, 0, 0), -1.0, 10)
 				cy(tur, 0.15, 0.25, Vector3(sx * 0.6, 1.2, 0.85), tube, Vector3(PI / 2 - 0.35, 0, 0), 0.11, 10)
-				bx(tur, Vector3(0.12, 0.2, 0.18), Vector3(sx * 0.75, 0.95, 0.0), steel)
+				bbx(tur, Vector3(0.12, 0.2, 0.18), Vector3(sx * 0.75, 0.95, 0.0), steel)
 			var crate := tmat("metal_plate", Color(0.4, 0.42, 0.28), 1.0, 0.1)
-			bx(tur, Vector3(0.9, 0.35, 0.45), Vector3(0, 0.18, -0.7), crate)
-			bx(tur, Vector3(0.9, 0.35, 0.45), Vector3(0.1, 0.5, -0.7), crate)
-			bx(tur, Vector3(0.05, 0.12, 0.4), Vector3(0.56, 0.5, -0.7), team)
+			bbx(tur, Vector3(0.9, 0.35, 0.45), Vector3(0, 0.18, -0.7), crate)
+			bbx(tur, Vector3(0.9, 0.35, 0.45), Vector3(0.1, 0.5, -0.7), crate)
+			bbx(tur, Vector3(0.05, 0.12, 0.4), Vector3(0.56, 0.5, -0.7), team)
 			d.muzzle = Vector3(0, 1.25, 1.0)
 			d.pair_gap = 0.78
 		"hidden_cannon":
 			# مدفع منخفض تحت شبكة تمويه (الشبكة لا تدور)
-			bx(tur, Vector3(1.4, 0.45, 1.6), Vector3(0, 0.3, -0.1), armor_d)
-			bx(tur, Vector3(1.2, 0.5, 0.15), Vector3(0, 0.45, 0.65), armor, Vector3(-0.3, 0, 0))
+			bbx(tur, Vector3(1.4, 0.45, 1.6), Vector3(0, 0.3, -0.1), armor_d)
+			bbx(tur, Vector3(1.2, 0.5, 0.15), Vector3(0, 0.45, 0.65), armor, Vector3(-0.3, 0, 0))
 			cy(tur, 0.13, 2.6, Vector3(0, 0.45, 2.0), steel, Vector3(PI / 2, 0, 0), 0.11, 10)
-			bx(tur, Vector3(0.3, 0.22, 0.35), Vector3(0, 0.45, 3.3), steel)
-			bx(tur, Vector3(0.05, 0.15, 1.0), Vector3(0.71, 0.35, -0.1), team)
-			var net := tmat("burned_ground_01", Color(0.5, 0.48, 0.32), 1.5, 0.0)
-			var tent := add(root, prism_mesh(Vector3(w * 0.95, 1.1, dd * 0.95)), net, Vector3(0, lift + 1.35, 0))
-			tent.scale = Vector3(1.0, 0.75, 1.0)
+			bbx(tur, Vector3(0.3, 0.22, 0.35), Vector3(0, 0.45, 3.3), steel)
+			bbx(tur, Vector3(0.05, 0.15, 1.0), Vector3(0.71, 0.35, -0.1), team)
+			# شبكة تمويه متدلّية بملمس أوراق وبقع ألوان الجيش
+			var net := armor_mat(pc.lerp(Color(0.4, 0.38, 0.24), 0.5), 1.0, 0.0, 0.2, "forest_ground_04")
+			var tent := add(root, prism_mesh(Vector3(w * 1.05, 0.9, dd * 1.05)), net, Vector3(0, lift + 1.3, 0))
+			tent.rotation.y = 0.25
+			var tent2 := add(root, prism_mesh(Vector3(w * 0.9, 0.7, dd * 0.8)), net, Vector3(0.3, lift + 1.4, -0.2))
+			tent2.rotation.y = PI / 2 + 0.1
 			for k in 7:
 				var a := k * TAU / 7.0
 				var rag := bx(root, Vector3(0.6, 0.04, 0.5), Vector3(cos(a) * w * 0.35, lift + 1.05 + (k % 3) * 0.12, sin(a) * dd * 0.35),
@@ -1101,6 +1210,7 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 				rag.rotation = Vector3(randf_range(-0.4, 0.4), a, randf_range(-0.3, 0.3))
 			for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 				cy(root, 0.05, 1.3, Vector3(c.x * w * 0.4, lift + 0.6, c.y * dd * 0.4), mat(Color(0.35, 0.27, 0.18), 0.9))
+			_turret_kit(tur, Vector3(0, 0.53, -0.3), 0.7, 0.6, steel, armor_d)
 			d.muzzle = Vector3(0, 0.45, 3.5)
 		"sniper_tower":
 			# برج مراقبة عالٍ: أربعة أرجل فولاذية، سلّم، وغرفة محصّنة بأكياس رمل في القمة
@@ -1124,16 +1234,16 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 			add(root, prism_mesh(Vector3(2.7, 0.6, 2.7)), mat(Color(0.42, 0.4, 0.3), 0.9), Vector3(0, lift + hgt + 1.65, 0))
 			tur.position.y = lift + hgt + 0.1
 			tur.scale = Vector3.ONE
-			bx(tur, Vector3(0.45, 0.6, 0.35), Vector3(0, 0.55, -0.1), mat(Color(0.42, 0.42, 0.3), 0.9))
+			bbx(tur, Vector3(0.45, 0.6, 0.35), Vector3(0, 0.55, -0.1), mat(Color(0.42, 0.42, 0.3), 0.9))
 			cy(tur, 0.04, 1.3, Vector3(0, 0.75, 0.6), steel, Vector3(PI / 2, 0, 0), -1.0, 6)
 			cy(tur, 0.06, 0.35, Vector3(0, 0.85, 0.25), steel, Vector3(PI / 2, 0, 0), -1.0, 8)
-			bx(tur, Vector3(0.05, 0.25, 0.3), Vector3(0.23, 0.55, -0.1), team)
+			bbx(tur, Vector3(0.05, 0.25, 0.3), Vector3(0.23, 0.55, -0.1), team)
 			d.muzzle = Vector3(0, 0.75, 1.25) / 1.3
 		"missile_tower":
 			# برج صواريخ موجّهة: عمود قصير، حاضنتا صواريخ أنبوبيتان وجهاز توجيه بصري
-			bx(tur, Vector3(1.1, 0.8, 1.2), Vector3(0, 0.55, -0.1), armor)
+			bbx(tur, Vector3(1.1, 0.8, 1.2), Vector3(0, 0.55, -0.1), armor)
 			cy(tur, 0.35, 0.3, Vector3(0, 1.1, -0.1), steel, Vector3.ZERO, -1.0, 12)
-			bx(tur, Vector3(0.5, 0.45, 0.6), Vector3(0, 1.45, 0.0), armor_d)
+			bbx(tur, Vector3(0.5, 0.45, 0.6), Vector3(0, 1.45, 0.0), armor_d)
 			cy(tur, 0.14, 0.2, Vector3(0, 1.5, 0.35), mat(Color(0.2, 0.5, 0.6), 0.1, 0.4, 0.6), Vector3(PI / 2, 0, 0), -1.0, 10)
 			for sx in [-1.0, 1.0]:
 				var tb := pivot(tur, Vector3(sx * 0.85, 1.15, 0.1))
@@ -1141,7 +1251,8 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 				for k in 2:
 					cy(tb, 0.16, 1.9, Vector3(0, k * 0.34 - 0.17, 0.2), armor, Vector3(PI / 2, 0, 0), -1.0, 10)
 					cy(tb, 0.1, 0.04, Vector3(0, k * 0.34 - 0.17, 1.16), mat(Color(0.7, 0.15, 0.1), 0.5), Vector3(PI / 2, 0, 0), -1.0, 8)
-				bx(tb, Vector3(0.05, 0.4, 1.2), Vector3(sx * 0.19, 0, 0.2), team)
+				bbx(tb, Vector3(0.05, 0.4, 1.2), Vector3(sx * 0.19, 0, 0.2), team)
+			_turret_kit(tur, Vector3(0, 0.95, -0.4), 0.55, 0.5, steel, armor_d)
 			d.muzzle = Vector3(0, 1.15, 1.4)
 			d.pair_gap = 1.1
 		"laser_turret":
@@ -1152,29 +1263,30 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 			hs.radius = 0.62
 			hs.height = 1.1
 			head.mesh = hs
-			head.material_override = mat(Color(0.7, 0.72, 0.75), 0.35, 0.6)
+			head.material_override = armor_mat(pc.lightened(0.08), 0.6, 0.5, 0.8)
 			head.position = Vector3(0, 1.75, 0)
 			tur.add_child(head)
 			for k in 5:
-				bx(tur, Vector3(0.04, 0.5, 0.6), Vector3(-0.3 + k * 0.15, 1.85, -0.55), steel)
+				bbx(tur, Vector3(0.04, 0.5, 0.6), Vector3(-0.3 + k * 0.15, 1.85, -0.55), steel)
 			cy(tur, 0.17, 1.2, Vector3(0, 1.75, 0.9), steel, Vector3(PI / 2, 0, 0), 0.12, 10)
 			var lens := cy(tur, 0.13, 0.06, Vector3(0, 1.75, 1.5), mat(Color(1.0, 0.25, 0.2), 0.1, 0.0, 4.0), Vector3(PI / 2, 0, 0), -1.0, 10)
 			d.glow = lens
-			bx(tur, Vector3(0.05, 0.2, 0.7), Vector3(0.63, 1.75, 0), team)
+			bbx(tur, Vector3(0.05, 0.2, 0.7), Vector3(0.63, 1.75, 0), team)
 			d.muzzle = Vector3(0, 1.75, 1.55)
 		"flak_cannon":
 			# مدفع م/ط رباعي: مقعد رامٍ ومجموعتا سبطانتين مرفوعتين
-			bx(tur, Vector3(1.4, 0.5, 1.4), Vector3(0, 0.4, 0), armor)
-			bx(tur, Vector3(1.6, 0.9, 0.12), Vector3(0, 0.85, 0.55), armor_d, Vector3(-0.25, 0, 0))
-			bx(tur, Vector3(0.45, 0.5, 0.45), Vector3(0, 0.85, -0.3), steel)
+			bbx(tur, Vector3(1.4, 0.5, 1.4), Vector3(0, 0.4, 0), armor)
+			bbx(tur, Vector3(1.6, 0.9, 0.12), Vector3(0, 0.85, 0.55), armor_d, Vector3(-0.25, 0, 0))
+			bbx(tur, Vector3(0.45, 0.5, 0.45), Vector3(0, 0.85, -0.3), steel)
 			for sx in [-1.0, 1.0]:
 				var gp := pivot(tur, Vector3(sx * 0.55, 1.0, 0.2))
 				gp.rotation.x = -0.75
-				bx(gp, Vector3(0.38, 0.4, 0.8), Vector3.ZERO, armor_d)
+				bbx(gp, Vector3(0.38, 0.4, 0.8), Vector3.ZERO, armor_d)
 				for k in 2:
 					cy(gp, 0.05, 1.7, Vector3(-0.09 + k * 0.18, 0.08, 1.2), steel, Vector3(PI / 2, 0, 0), -1.0, 6)
 					cy(gp, 0.075, 0.25, Vector3(-0.09 + k * 0.18, 0.08, 2.0), steel, Vector3(PI / 2, 0, 0), -1.0, 6)
-				bx(gp, Vector3(0.05, 0.18, 0.6), Vector3(sx * 0.2, 0, 0), team)
+				bbx(gp, Vector3(0.05, 0.18, 0.6), Vector3(sx * 0.2, 0, 0), team)
+			_turret_kit(tur, Vector3(0, 0.65, -0.1), 0.7, 0.6, steel, armor_d)
 			d.muzzle = Vector3(0, 2.1, 1.3)
 			d.pair_gap = 0.7
 		"flame_tower":
@@ -1182,21 +1294,60 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 			var conc := concrete(CONCRETE.darkened(0.1))
 			cy(tur, 0.85, 0.9, Vector3(0, 0.5, -0.1), conc, Vector3.ZERO, 0.75, 10)
 			for sx in [-1.0, 1.0]:
-				cy(tur, 0.26, 1.0, Vector3(sx * 0.45, 1.25, -0.6), mat(Color(0.62, 0.15, 0.1), 0.5, 0.4), Vector3(PI / 2, 0, 0), -1.0, 12)
+				cy(tur, 0.26, 1.0, Vector3(sx * 0.45, 1.25, -0.6), armor_mat(Color(0.42, 0.2, 0.13), 0.0, 0.4, 1.0), Vector3(PI / 2, 0, 0), -1.0, 12)
+				for e in [-0.38, 0.38]:
+					cy(tur, 0.27, 0.05, Vector3(sx * 0.45, 1.25, -0.6 + e), steel, Vector3(PI / 2, 0, 0), -1.0, 12)
 				cy(tur, 0.04, 0.6, Vector3(sx * 0.3, 1.2, -0.1), steel, Vector3(0, 0, PI / 2), -1.0, 6)
-			bx(tur, Vector3(0.6, 0.45, 0.7), Vector3(0, 1.05, 0.55), armor_d)
+			bbx(tur, Vector3(0.6, 0.45, 0.7), Vector3(0, 1.05, 0.55), armor_d)
 			cy(tur, 0.09, 1.2, Vector3(0, 1.05, 1.3), steel, Vector3(PI / 2, 0, 0), 0.14, 10)
 			var pilot := cy(tur, 0.11, 0.08, Vector3(0, 1.05, 1.92), mat(Color(1.0, 0.55, 0.15), 0.2, 0.0, 3.0), Vector3(PI / 2, 0, 0), -1.0, 8)
 			d.glow = pilot
-			bx(tur, Vector3(0.05, 0.2, 0.8), Vector3(0.84, 0.6, -0.1), team)
+			bbx(tur, Vector3(0.05, 0.2, 0.8), Vector3(0.84, 0.6, -0.1), team)
 			d.muzzle = Vector3(0, 1.05, 2.0)
+	if kind != "sniper_tower":
+		_base_clutter(root, r, lift)
 	d.turret = tur
 	d.muzzle = (d.muzzle as Vector3) * 1.3
-	var fl := make_flag(tc, cur_faction, 3.0, 1.0, 0.62)
+	var fl := make_flag(tc, cur_faction, 2.4, 0.75, 0.47)
 	(fl.root as Node3D).position = Vector3(w * 0.42, 0, dd * 0.42)
 	(fl.root as Node3D).rotation.y = randf_range(-0.4, 0.4) - PI * 0.75
 	root.add_child(fl.root)
 	return d
+
+
+## تفاصيل عسكرية فوق رأس الدفاع: فتحة قائد بمقبض، مناظير، هوائي، قاذفات دخان، وصندوق عدّة
+static func _turret_kit(tur: Node3D, top: Vector3, hw: float, hd: float, steel: Material, dark: Material) -> void:
+	cy(tur, 0.26, 0.1, top + Vector3(hw * 0.45, 0.05, -hd * 0.3), dark, Vector3.ZERO, -1.0, 14)
+	cy(tur, 0.22, 0.06, top + Vector3(hw * 0.45, 0.13, -hd * 0.3), steel, Vector3(0.0, 0, 0.0), -1.0, 14)
+	bbx(tur, Vector3(0.18, 0.03, 0.03), top + Vector3(hw * 0.45, 0.18, -hd * 0.3), steel)
+	for i in 3:
+		var a := -0.6 + i * 0.6
+		bbx(tur, Vector3(0.09, 0.08, 0.06), top + Vector3(hw * 0.45 + sin(a) * 0.3, 0.07, -hd * 0.3 + cos(a) * 0.3), mat(Color(0.12, 0.16, 0.18), 0.15, 0.6))
+	bbx(tur, Vector3(0.22, 0.14, 0.18), top + Vector3(-hw * 0.4, 0.07, hd * 0.25), dark)
+	bbx(tur, Vector3(0.16, 0.06, 0.02), top + Vector3(-hw * 0.4, 0.09, hd * 0.25 + 0.1), mat(Color(0.15, 0.2, 0.22), 0.1, 0.6))
+	cy(tur, 0.05, 0.12, top + Vector3(-hw * 0.7, 0.06, -hd * 0.7), steel, Vector3.ZERO, -1.0, 6)
+	cy(tur, 0.012, 1.6, top + Vector3(-hw * 0.7, 0.9, -hd * 0.7), mat(Color(0.1, 0.1, 0.1), 0.6), Vector3(0.12, 0, 0), -1.0, 4)
+	for sx in [-1.0, 1.0]:
+		for k in 3:
+			cy(tur, 0.045, 0.22, Vector3(sx * (hw + 0.02), top.y - 0.18, top.z + hd * 0.1 + k * 0.1), dark, Vector3(-0.6, 0, sx * -0.5), -1.0, 6)
+		bbx(tur, Vector3(0.08, 0.22, hd * 0.9), Vector3(sx * (hw + 0.05), top.y - 0.35, top.z - hd * 0.35), dark)
+	bbx(tur, Vector3(hw * 1.1, 0.06, 0.04), top + Vector3(0, 0.02, -hd * 0.95), steel)
+
+
+## ذخيرة وعتاد حول قاعدة الدفاع: صناديق ذخيرة، جراكن وقود، وشبكة تمويه ملفوفة
+static func _base_clutter(root: Node3D, r: float, lift: float) -> void:
+	var crate := tmat("metal_plate", Color(0.36, 0.38, 0.26), 1.3, 0.2)
+	var can := mat(Color(0.3, 0.33, 0.22), 0.55, 0.3)
+	var a0 := randf() * TAU
+	for i in 2:
+		var a := a0 + i * 2.4
+		var p := Vector3(cos(a) * r * 0.62, lift, sin(a) * r * 0.62)
+		var b := bx(root, Vector3(0.5, 0.26, 0.3), p + Vector3(0, 0.13, 0), crate)
+		b.rotation.y = a
+		var b2 := bx(root, Vector3(0.5, 0.26, 0.3), p + Vector3(0.05, 0.39, 0.02), crate)
+		b2.rotation.y = a + 0.15
+		var j := bx(root, Vector3(0.12, 0.34, 0.24), p + Vector3(0.38 * cos(a + 1.6), 0.17, 0.38 * sin(a + 1.6)), can)
+		j.rotation.y = a
 
 
 ## المطار: ساحة أسفلت أمامية بثلاثة مواقف مرقّمة للطائرات، وحظيرة وبرج مراقبة في الخلف (+Z هو الأمام)
@@ -1251,7 +1402,7 @@ static func _fort_base(root: Node3D, r: float, tc: Color) -> float:
 	var h := 0.55
 	cy(root, r * 0.86, h, Vector3(0, h * 0.5, 0), concrete(CONCRETE.darkened(0.12)), Vector3.ZERO, r * 0.8, 8)
 	# حزام رفيع بلون الفريق حول جانب المنصة
-	cy(root, r * 0.85, 0.12, Vector3(0, h * 0.55, 0), mat(tc, 0.6, 0.0, 0.25), Vector3.ZERO, r * 0.85, 8)
+	cy(root, r * 0.862, 0.08, Vector3(0, h * 0.62, 0), mat(tc.darkened(0.25), 0.7, 0.0), Vector3.ZERO, r * 0.862, 8)
 	var sand := tmat("burned_ground_01", Color(0.78, 0.68, 0.5), 1.2, 0.0)
 	for layer in 2:
 		var n := 18
