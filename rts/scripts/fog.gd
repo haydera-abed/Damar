@@ -53,6 +53,14 @@ func update(main: Node, team: int) -> void:
 				var p := c + o
 				if p.x >= 0 and p.y >= 0 and p.x < w and p.y < h:
 					vis[p.y * w + p.x] = 1
+	# الأهداف الأخيرة للخصم مكشوفة دائماً
+	for e in main.reveal_targets:
+		if is_instance_valid(e) and e.alive:
+			var c := g.to_cell(e.position)
+			for o in _stamp_offsets(4):
+				var p := c + o
+				if p.x >= 0 and p.y >= 0 and p.x < w and p.y < h:
+					vis[p.y * w + p.x] = 1
 	var n := w * h
 	for i in n:
 		var v := 255 if (vis[i] or reveal_all) else 0

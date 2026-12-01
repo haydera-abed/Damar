@@ -139,6 +139,7 @@ var ghost_cell := Vector2i(-1, -1)
 var ghost_ok_mat: StandardMaterial3D
 var ghost_bad_mat: StandardMaterial3D
 var fog_t := 0.0
+var _victory_t := 2.0
 var autotest := false
 var autotest_limit := 1500.0
 var report_t := 0.0
@@ -1435,6 +1436,10 @@ func _physics_process(delta: float) -> void:
 	fog_t -= delta
 	if fog_t <= 0.0:
 		fog_t = 0.25
+		_victory_t -= 0.25
+		if _victory_t <= 0.0:
+			_victory_t = 2.0
+			_check_victory()
 		fog.update(self, 0)
 		_apply_visibility()
 		_flush_ore()
@@ -1808,13 +1813,18 @@ func _remove_building(b: Building) -> void:
 func _check_victory() -> void:
 	if game_over or demo:
 		return
-	# الفريق يُهزم إذا لم يبقَ له مبنى ولا جرافة
+	# الفريق يُهزم إذا لم يبقَ له مبنى حقيقي (غير الجدران والألغام) ولا جرافة
 	var alive := {}
+	var left := {}          # الأهداف المتبقية لكل فريق
 	for b in buildings:
-		alive[b.team] = true
+		if b.alive and not b.kind in ["wall", "minefield"]:
+			alive[b.team] = true
+			left[b.team] = left.get(b.team, []) + [b]
 	for u in units:
-		if u.is_dozer():
+		if u.alive and u.is_dozer():
 			alive[u.team] = true
+			left[u.team] = left.get(u.team, []) + [u]
+	_reveal_last(left)
 	for t in teams:
 		if not t.defeated and not alive.has(t.id):
 			t.defeated = true
@@ -2749,6 +2759,24 @@ func sell_selected() -> void:
 	_check_victory()
 
 
+## حين تقل أهداف الخصم المتبقية تُكشف مواقعها على الخريطة حتى يستطيع اللاعب إنهاء المعركة
+var reveal_targets: Array = []
+var _reveal_told := {}
+
+
+func _reveal_last(left: Dictionary) -> void:
+	reveal_targets.clear()
+	for t in teams:
+		if t.defeated or not hostile(t.id, 0) or not left.has(t.id):
+			continue
+		var l: Array = left[t.id]
+		if l.size() <= 4:
+			reveal_targets.append_array(l)
+			if not _reveal_told.has(t.id) and running:
+				_reveal_told[t.id] = true
+				hud.msg("بقي للعدو %d أهداف فقط — ظهرت مواقعها على الخريطة" % l.size(), Color(1.0, 0.85, 0.4))
+
+
 func notify_enemy_wave() -> void:
 	if time - attack_msg_t > 20.0:
 		attack_msg_t = time
@@ -2762,6 +2790,42 @@ var _super_i := 0
 
 
 var feature_test := false
+var _vt_step := 0
+var _vt_dozer: Unit
+
+
+## اختبار النصر: يبقى للخصم جرافة مختبئة وجدار وحقل ألغام فقط
+func _victory_step() -> void:
+	if _vt_step == 0 and time > 4.0:
+		_vt_step = 1
+		var c := grid.to_cell(grid.to_world(base_cells[1]))
+		var w := place_site(1, "wall", grid.nearest_free(c + Vector2i(-12, 6)))
+		w.finish_instantly()
+		var m := place_site(1, "minefield", grid.nearest_free(c + Vector2i(-10, 10)))
+		m.finish_instantly()
+		for b in buildings.duplicate():
+			if b.team == 1 and not b.kind in ["wall", "minefield"]:
+				b.take_damage(1e7, null)
+		for u in units.duplicate():
+			if u.team == 1:
+				if u.is_dozer() and _vt_dozer == null:
+					_vt_dozer = u
+					u.position = grid.to_world(grid.nearest_free(Vector2i(Data.MAP_W / 2, Data.MAP_H - 6)))
+					u.cmd_stop()
+				else:
+					u.take_damage(1e7, null)
+		for a in ais.duplicate():
+			if a.team == 1:
+				ais.erase(a)
+	elif _vt_step == 1 and time > 8.0:
+		_vt_step = 2
+		print("VICTORY revealed=%d dozer_revealed=%s game_over=%s" % [reveal_targets.size(), _vt_dozer in reveal_targets, game_over])
+		_vt_dozer.take_damage(1e7, null)
+	elif _vt_step == 2 and time > 12.0:
+		_vt_step = 3
+		print("VICTORY after_dozer game_over=%s" % game_over)
+
+
 var _st_step := 0
 var _st: Dictionary = {}
 
@@ -2962,6 +3026,8 @@ func _autotest_step(delta: float) -> void:
 		_feature_step()
 	if "--stealth-test" in OS.get_cmdline_user_args():
 		_stealth_step()
+	if "--victory-test" in OS.get_cmdline_user_args():
+		_victory_step()
 	# اختبار الأسلحة الاستراتيجية: يطلق كل سلاح على قاعدة الخصم بالتتابع
 	if super_test and time > 20.0 + _super_i * 12.0 and _super_i < Data.FACTIONS.size():
 		var tgt := Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL * 0.5
