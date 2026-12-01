@@ -49,7 +49,7 @@ const TURRET_SPLIT := {
 }
 static var _split_cache := {}
 
-const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon", "fire_base", "tesla"]
+const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon", "fire_base", "tesla", "laser_turret"]
 ## دوران النماذج المولَّدة للمباني حتى تتجه فوهاتها إلى +Z
 const BUILDING_YAW := {"stinger": PI / 2, "flak_cannon": PI}
 
@@ -69,7 +69,52 @@ static func has(kind: String) -> bool:
 		_scenes[kind] = load(p) if ResourceLoader.exists(p) else null
 		if _scenes[kind]:
 			_fix_materials((_scenes[kind] as PackedScene).instantiate(), {}, ModelStyle.bright(kind))
+			# النماذج المصممة بمئات الأجزاء المنفصلة: ندمجها في شبكة لكل مادة (أقل استدعاءات رسم على الجوال)
+			if Models.GLB_DEFENSES.has(kind) or kind == "wall":
+				_scenes[kind] = _merged((_scenes[kind] as PackedScene))
 	return _scenes[kind] != null
+
+
+static func _merged(ps: PackedScene) -> PackedScene:
+	var src: Node = ps.instantiate()
+	var tools := {}    # المادة -> SurfaceTool
+	var mats := {}
+	_collect(src, Transform3D.IDENTITY, tools, mats)
+	src.free()
+	var root := Node3D.new()
+	root.name = "merged"
+	var mesh := ArrayMesh.new()
+	for key in tools:
+		var st: SurfaceTool = tools[key]
+		st.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[key])
+	var mi := MeshInstance3D.new()
+	mi.name = "mesh"
+	mi.mesh = mesh
+	root.add_child(mi)
+	mi.owner = root
+	var out := PackedScene.new()
+	out.pack(root)
+	root.free()
+	return out
+
+
+static func _collect(n: Node, xf: Transform3D, tools: Dictionary, mats: Dictionary) -> void:
+	if n is Node3D:
+		xf = xf * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		var mesh := (n as MeshInstance3D).mesh
+		for i in mesh.get_surface_count():
+			var m: Material = (n as MeshInstance3D).get_active_material(i)
+			var key: int = m.get_instance_id() if m else 0
+			if not tools.has(key):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				tools[key] = st
+				mats[key] = m
+			(tools[key] as SurfaceTool).append_from(mesh, i, xf)
+	for c in n.get_children():
+		_collect(c, xf, tools, mats)
 
 
 ## مواد النماذج المولَّدة لامعة وفاتحة أكثر من اللازم تحت شمس الصحراء: نجعلها مطفأة وأغمق قليلاً.
