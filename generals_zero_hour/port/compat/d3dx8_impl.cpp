@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include <string>
+#include "d3dx8_asm.h"
 
 // ---- vertex format size -------------------------------------------------------------
 UINT D3DXGetFVFVertexSize(DWORD fvf) {
@@ -238,14 +240,49 @@ HRESULT D3DXFilterTexture(IDirect3DBaseTexture8* base, const PALETTEENTRY*, UINT
   return D3D_OK;
 }
 
-// ---- shader assembly (not implemented yet) ------------------------------------------------
-HRESULT D3DXAssembleShader(const void*, UINT, DWORD, LPD3DXBUFFER* constants, LPD3DXBUFFER* code, LPD3DXBUFFER* errors) {
+// ---- shader assembly ----------------------------------------------------------------------
+namespace {
+struct VectorBuffer : ID3DXBuffer {
+  std::vector<unsigned char> data;
+  ULONG refs = 1;
+  void* GetBufferPointer() override { return data.empty() ? NULL : data.data(); }
+  DWORD GetBufferSize() override { return (DWORD)data.size(); }
+  ULONG AddRef() override { return ++refs; }
+  ULONG Release() override {
+    ULONG r = --refs;
+    if (r == 0) delete this;
+    return r;
+  }
+};
+LPD3DXBUFFER makeBuffer(const void* p, size_t n) {
+  VectorBuffer* b = new VectorBuffer;
+  b->data.assign((const unsigned char*)p, (const unsigned char*)p + n);
+  return b;
+}
+HRESULT finishAssembly(const gzh_asm::Result& r, LPD3DXBUFFER* constants, LPD3DXBUFFER* code,
+                       LPD3DXBUFFER* errors) {
   if (constants) *constants = NULL;
   if (code) *code = NULL;
   if (errors) *errors = NULL;
-  return E_NOTIMPL;
+  if (!r.ok()) {
+    fprintf(stderr, "D3DXAssembleShader: %s", r.errors.c_str());
+    if (errors) *errors = makeBuffer(r.errors.c_str(), r.errors.size() + 1);
+    return D3DERR_INVALIDCALL;
+  }
+  if (code) *code = makeBuffer(r.code.data(), r.code.size() * sizeof(uint32_t));
+  if (constants && !r.constants.empty())
+    *constants = makeBuffer(r.constants.data(), r.constants.size() * sizeof(uint32_t));
+  return D3D_OK;
 }
-HRESULT D3DXAssembleShaderFromFile(const char*, DWORD, LPD3DXBUFFER* constants, LPD3DXBUFFER* code, LPD3DXBUFFER* errors) {
-  return D3DXAssembleShader(NULL, 0, 0, constants, code, errors);
+}  // namespace
+
+HRESULT D3DXAssembleShader(const void* source, UINT length, DWORD, LPD3DXBUFFER* constants, LPD3DXBUFFER* code,
+                           LPD3DXBUFFER* errors) {
+  std::string text(source ? (const char*)source : "", source ? length : 0);
+  return finishAssembly(gzh_asm::assemble(text, ""), constants, code, errors);
+}
+HRESULT D3DXAssembleShaderFromFile(const char* file, DWORD, LPD3DXBUFFER* constants, LPD3DXBUFFER* code,
+                                   LPD3DXBUFFER* errors) {
+  return finishAssembly(gzh_asm::assembleFile(file ? file : ""), constants, code, errors);
 }
 #endif

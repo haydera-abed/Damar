@@ -51,7 +51,12 @@ function(gzh_library name)
 endfunction()
 
 # Implementations behind compat/win32_compat.h.
-add_library(GZH_COMPAT STATIC compat/win32_compat.cpp compat/wide16.cpp compat/d3dx8_impl.cpp)
+# Stand-alone D3D8 shader assembler (also used by D3DXAssembleShader in the game).
+if(NOT ANDROID)
+  add_executable(gzh_shader_asm tools/shader_asm.cpp compat/d3dx8_asm.cpp)
+  set_target_properties(gzh_shader_asm PROPERTIES COMPILE_OPTIONS "")
+endif()
+add_library(GZH_COMPAT STATIC compat/win32_compat.cpp compat/wide16.cpp compat/d3dx8_impl.cpp compat/d3dx8_asm.cpp)
 # Font rasterising (GDI text on FreeType) is only needed with the renderer.
 if(GZH_BUILD_DEVICE)
   find_package(Freetype REQUIRED)

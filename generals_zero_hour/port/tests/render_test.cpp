@@ -15,6 +15,7 @@
 #include "texture.h"
 #include "rect.h"
 #include "Common/GameMemory.h"
+#include "d3dx8.h"
 
 static bool writeBmp(const char* path, int w, int h, const std::vector<uint32_t>& px) {
 	FILE* f = fopen(path, "wb");
@@ -67,10 +68,61 @@ int main(int argc, char** argv) {
 	text.Build_Sentence(L"Generals Zero Hour - port render test", NULL, NULL);
 	text.Draw_Sentence(0xFFFFFF00u);                                                  // yellow text
 
+	// Programmable pipeline: vs.1.1 + ps.1.1 assembled at run time (compat/d3dx8_asm.cpp),
+	// the same path the game's water uses.
+	const char* vsText =
+		"vs.1.1\n"
+		"mad oPos, v0, c0, c1   ; pixels -> clip space\n"
+		"mov oD0, v1\n"
+		"mov oT0, v2\n";
+	const char* psText =
+		"ps.1.1\n"
+		"def c0, 0.0, 0.0, 0.5, 1.0\n"
+		"tex t0\n"
+		"mul r1, t0, v0          ; texture * vertex colour\n"
+		"mul_x2 r1, r1, c1       ; c1 = 0.5 -> unchanged\n"
+		"add r0.rgb, r1, c0      ; + blue\n"
+		"+mov r0.a, c0.a\n";
+	DWORD decl[] = { D3DVSD_STREAM(0), D3DVSD_REG(0, D3DVSDT_FLOAT3), D3DVSD_REG(1, D3DVSDT_D3DCOLOR),
+	                 D3DVSD_REG(2, D3DVSDT_FLOAT2), D3DVSD_END() };
+	DWORD vsHandle = 0, psHandle = 0;
+	LPD3DXBUFFER code = NULL;
+	HRESULT shr = D3DXAssembleShader(vsText, (UINT)strlen(vsText), 0, NULL, &code, NULL);
+	if (SUCCEEDED(shr)) { shr = dev->CreateVertexShader(decl, (DWORD*)code->GetBufferPointer(), &vsHandle, 0); code->Release(); }
+	printf("vertex shader hr=0x%08x\n", (unsigned)shr);
+	shr = D3DXAssembleShader(psText, (UINT)strlen(psText), 0, NULL, &code, NULL);
+	if (SUCCEEDED(shr)) { shr = dev->CreatePixelShader((DWORD*)code->GetBufferPointer(), &psHandle); code->Release(); }
+	printf("pixel shader hr=0x%08x\n", (unsigned)shr);
+	struct ShaderVertex { float x, y, z; DWORD color; float u, v; };
+	const float qx0 = 40, qy0 = 260, qx1 = 240, qy1 = 336;
+	ShaderVertex quad[4] = {
+		{ qx0, qy0, 0, 0xFFFF8000u, 0, 0 },                       { qx1, qy0, 0, 0xFFFF8000u, (qx1 - qx0) / 64, 0 },
+		{ qx0, qy1, 0, 0xFFFF8000u, 0, (qy1 - qy0) / 64 },        { qx1, qy1, 0, 0xFFFF8000u, (qx1 - qx0) / 64, (qy1 - qy0) / 64 } };
+	float vsConst[8] = { 2.0f / W, -2.0f / H, 0, 0,   -1, 1, 0, 1 };
+	float psConst[4] = { 0.5f, 0.5f, 0.5f, 0.5f };
+
 	WW3D::Begin_Render(true, true, Vector3(0.10f, 0.20f, 0.40f));                  // dark blue background
 	solid.Render();
 	textured.Render();
 	text.Render();
+	if (vsHandle && psHandle) {
+		dev->SetRenderState(D3DRS_ZENABLE, FALSE);
+		dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+		dev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+		dev->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+		dev->SetTexture(0, d3dtex);
+		dev->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+		dev->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+		dev->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
+		dev->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
+		dev->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+		dev->SetVertexShaderConstant(0, vsConst, 2);
+		dev->SetPixelShaderConstant(1, psConst, 1);
+		dev->SetVertexShader(vsHandle);
+		dev->SetPixelShader(psHandle);
+		dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(ShaderVertex));
+		dev->SetPixelShader(0);
+	}
 	WW3D::End_Render(false);
 
 	// read the back buffer back
@@ -88,8 +140,35 @@ int main(int argc, char** argv) {
 	writeBmp(out, desc.Width, desc.Height, px);
 	auto at = [&](int x, int y) { return px[y * desc.Width + x] & 0xFFFFFF; };
 	printf("pixel background=%06x red=%06x checker=%06x/%06x\n", at(5, 5), at(140, 140), at(310, 50), at(310 + 32, 50));
+	// Shader quad: white texel -> (1, .5, 0) + (0, 0, .5) = ff8080; green 00a000 -> 005080.
+	printf("pixel shader-quad white=%06x green=%06x\n", at(52, 264), at(44, 264));
 
 	img->Release(); bb->Release();
+	// Extra arguments: shader source files to assemble and hand to DXVK (the game's .nvp/.nvv/.vsh/.psh).
+	int shaderFailures = 0;
+	for (int i = 2; i < argc; ++i) {
+		LPD3DXBUFFER c = NULL, errs = NULL;
+		HRESULT r = D3DXAssembleShaderFromFile(argv[i], 0, NULL, &c, &errs);
+		DWORD handle = 0;
+		bool isPixel = false;
+		if (SUCCEEDED(r)) {
+			const DWORD* tokens = (const DWORD*)c->GetBufferPointer();
+			isPixel = (tokens[0] & 0xFFFF0000u) == 0xFFFF0000u;
+			// Generic declaration: seven float4 inputs, enough for every vertex shader in the game.
+			DWORD anyDecl[] = { D3DVSD_STREAM(0), D3DVSD_REG(0, D3DVSDT_FLOAT4), D3DVSD_REG(1, D3DVSDT_FLOAT4),
+			                    D3DVSD_REG(2, D3DVSDT_FLOAT4), D3DVSD_REG(3, D3DVSDT_FLOAT4), D3DVSD_REG(4, D3DVSDT_FLOAT4),
+			                    D3DVSD_REG(5, D3DVSDT_FLOAT4), D3DVSD_REG(6, D3DVSDT_FLOAT4), D3DVSD_END() };
+			r = isPixel ? dev->CreatePixelShader(tokens, &handle) : dev->CreateVertexShader(anyDecl, tokens, &handle, 0);
+			c->Release();
+			if (SUCCEEDED(r)) { if (isPixel) dev->DeletePixelShader(handle); else dev->DeleteVertexShader(handle); }
+		}
+		if (errs) errs->Release();
+		if (FAILED(r)) ++shaderFailures;
+		printf("shader %s: %s\n", argv[i], SUCCEEDED(r) ? "ok" : "FAILED");
+	}
+	if (argc > 2) printf("shaders: %d of %d created\n", argc - 2 - shaderFailures, argc - 2);
+	if (vsHandle) dev->DeleteVertexShader(vsHandle);
+	if (psHandle) dev->DeletePixelShader(psHandle);
 	REF_PTR_RELEASE(tex);
 	delete assets;
 	WW3D::Shutdown();

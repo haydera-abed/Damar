@@ -51,8 +51,7 @@ HRESULT D3DXLoadSurfaceFromFileInMemory(IDirect3DSurface8* dst, const PALETTEENT
 // Regenerates mip levels below srcLevel from srcLevel.
 HRESULT D3DXFilterTexture(IDirect3DBaseTexture8* texture, const PALETTEENTRY* palette, UINT srcLevel, DWORD filter);
 
-// D3D8 vertex/pixel shader assembly. Not implemented yet: callers get an error and
-// use their fixed-function paths.
+// D3D8 vertex/pixel shader assembly (vs.1.x, ps.1.x), implemented in d3dx8_asm.cpp.
 HRESULT D3DXAssembleShader(const void* source, UINT length, DWORD flags, LPD3DXBUFFER* constants,
                            LPD3DXBUFFER* code, LPD3DXBUFFER* errors);
 HRESULT D3DXAssembleShaderFromFile(const char* file, DWORD flags, LPD3DXBUFFER* constants,

@@ -89,10 +89,24 @@ cmake -S port -B build -G Ninja -DGZH_BUILD_DEVICE=ON -DGZH_USE_DXVK=ON
 على غيره). `compat/wide16.*` يوفر دوال `wcs*` و `swprintf` بسلوك MSVC (`%s` = نص عريض)،
 وتحويل UTF-8 ↔ UTF-16. لهما اختبارات في البناء اليدوي (انظر سجل العمل).
 
+## الـ Shaders (DirectX 8)
+
+`compat/d3dx8_asm.*` مترجم لغة تجميع shaders في DirectX 8 (vs.1.0-1.1 و ps.1.0-1.4) يحل محل
+`D3DXAssembleShader`، مع معالج `#define` و `#include` و `#ifdef`. ينتج نفس رموز D3D8 التي يقرؤها
+DXVK. يستعمله الماء (ثلاثة pixel shaders تُترجم أثناء التشغيل)، ومعه أداة سطر أوامر:
+
+```bash
+build/gzh_shader_asm GeneralsMD/Code/.../Shaders/terrain.nvp            # يطبع الرموز
+build/gzh_shader_asm -DDO_WATER_ALPHA_TEXTURE wave.nvv wave.vso         # يكتب ملفاً ثنائياً
+```
+
+كل ملفات الـ shaders الثلاثين في الكود (`.nvp` و `.nvv` و `.vsh` و `.psh`) تُترجم وينشئها DXVK بنجاح
+(`gzh_render_test out.bmp <ملفات>`). ملفات `.pso/.vso` الجاهزة في بيانات اللعبة يقرؤها DXVK مباشرة.
+
 ## مشهد الاختبار (بلا ملفات اللعبة)
 
 `tests/render_test.cpp` (الهدف `gzh_render_test`) يمرّ بالمسار الكامل: WW3D2 ← DXVK ← Vulkan ←
-نافذة SDL، ويرسم مربعاً ملوناً وخامة شطرنج ونصاً بخط FreeType، ثم يحفظ الإطار في ملف BMP.
+نافذة SDL، ويرسم مربعاً ملوناً وخامة شطرنج ونصاً بخط FreeType ومستطيلاً بـ vertex و pixel shader، ثم يحفظ الإطار في ملف BMP.
 يعمل دون معالج رسوميات عبر lavapipe:
 
 ```bash
