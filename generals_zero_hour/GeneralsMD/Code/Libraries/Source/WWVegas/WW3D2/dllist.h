@@ -76,7 +76,7 @@ class DLDestroyListClass : public DLListClass<T>
 public:
 	virtual ~DLDestroyListClass()
 	{
-		while (T* t=Head()) {		
+		while (T* t=this->Head()) {	// GZH_PORT: dependent base member		
 			delete t;
 		}
 	}

@@ -1796,7 +1796,9 @@ WindowMsgHandledType GadgetListBoxSystem( GameWindow *window, UnsignedInt msg,
 		{
 			
 			if( list->multiSelect )
-				*(Int*)mData2 = (Int)list->selections;
+				// GZH_PORT: returns a pointer in an Int; no caller uses multi-select lists, and
+				// on 64-bit the pointer would not fit.
+				*(Int*)mData2 = (Int)(intptr_t)list->selections;
 			else
 				*(Int*)mData2 = list->selectPos;
 

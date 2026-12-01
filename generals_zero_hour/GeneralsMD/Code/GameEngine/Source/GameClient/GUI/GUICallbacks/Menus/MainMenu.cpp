@@ -324,7 +324,7 @@ static MessageBoxReturnType checkCDCallback( void *userData )
 	}
 	else
 	{
-		prepareCampaignGame((GameDifficulty)(Int)(Int *)userData);
+		prepareCampaignGame((GameDifficulty)(Int)(intptr_t)(Int *)userData);
 		return MB_RETURN_CLOSE;
 	}
 }

@@ -493,6 +493,7 @@ class DynamicVectorClass : public VectorClass<T>
 		using VectorClass<T>::IsAllocated;
 
 	public:
+		using VectorClass<T>::Length;
 		DynamicVectorClass(unsigned size=0, T const * array=0);
 
 		// Stubbed equality operators so you can have dynamic vectors of dynamic vectors

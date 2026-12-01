@@ -75,7 +75,12 @@ enum { WIN_COLOR_UNDEFINED = GAME_COLOR_UNDEFINED };
 
 // WindowMsgData --------------------------------------------------------------
 //-----------------------------------------------------------------------------
+#ifdef _WIN32
 typedef UnsignedInt WindowMsgData;
+#else
+// GZH_PORT: window messages carry pointers (GameWindow*, strings) in their data words.
+typedef uintptr_t WindowMsgData;
+#endif
 
 //-----------------------------------------------------------------------------
 enum WindowMsgHandledType { MSG_IGNORED, MSG_HANDLED };

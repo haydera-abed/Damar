@@ -13,7 +13,17 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/sources.cmake)
 # Old MSVC6 code: be permissive and quiet, we only care about hard errors for now.
 add_compile_options(-fpermissive -w -fno-strict-aliasing -fmax-errors=100)
 # The sources are Windows-1252 text (accented characters inside string literals).
-add_compile_options(-finput-charset=CP1252)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  add_compile_options(-finput-charset=CP1252)
+else()
+  # Clang reads sources as UTF-8 only; the few non-ASCII literals are handled in the
+  # sources (see README). Keep its encoding warnings quiet like the rest.
+  add_compile_options(-Wno-invalid-source-encoding)
+  # 'register' is gone from C++17; Clang rejects it where GCC only warns.
+  add_compile_options(-Wno-register -ferror-limit=0)
+  # Constant tables written with unsigned hex values for signed fields (GCC: -fpermissive).
+  add_compile_options(-Wno-c++11-narrowing)
+endif()
 add_compile_definitions(NDEBUG _RELEASE GZH_PORT IG_DEBUG_STACKTRACE)
 add_compile_options("SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/compat/win32_compat.h")
 
@@ -41,9 +51,13 @@ function(gzh_library name)
 endfunction()
 
 # Implementations behind compat/win32_compat.h.
-add_library(GZH_COMPAT STATIC compat/win32_compat.cpp compat/wide16.cpp compat/d3dx8_impl.cpp compat/gdi_text.cpp)
-find_package(Freetype REQUIRED)
-target_link_libraries(GZH_COMPAT PUBLIC Freetype::Freetype)
+add_library(GZH_COMPAT STATIC compat/win32_compat.cpp compat/wide16.cpp compat/d3dx8_impl.cpp)
+# Font rasterising (GDI text on FreeType) is only needed with the renderer.
+if(GZH_BUILD_DEVICE)
+  find_package(Freetype REQUIRED)
+  target_sources(GZH_COMPAT PRIVATE compat/gdi_text.cpp)
+  target_link_libraries(GZH_COMPAT PUBLIC Freetype::Freetype)
+endif()
 target_include_directories(GZH_COMPAT PRIVATE ${GZH_COMPAT} ${FREETYPE_INCLUDE_DIRS})
 
 set(WWV "${GZH_CODE}/Libraries/Source/WWVegas")
@@ -111,6 +125,8 @@ if(GZH_BUILD_DEVICE)
 endif()
 
 # ---- SDL2 platform layer and the game executable ------------------------------------
+option(GZH_BUILD_PLATFORM "Build the SDL2 platform layer and audio back end" ON)
+if(GZH_BUILD_PLATFORM)
 find_package(SDL2 REQUIRED)
 # Sound back end answering MilesAudioManager's calls (compat/mss).
 add_library(GZH_AUDIO STATIC compat/mss/mss_sdl.cpp compat/mss/mss_decoders.cpp compat/mss/mss_mp3.cpp)
@@ -124,7 +140,9 @@ target_include_directories(GZH_PLATFORM BEFORE PRIVATE ${GZH_COMPAT} ${GZH_CODE}
 target_link_libraries(GZH_PLATFORM PUBLIC SDL2::SDL2)
 
 # ---- the game executable ---------------------------------------------------------------
-if(GZH_BUILD_DEVICE AND GZH_USE_DXVK)
+endif() # GZH_BUILD_PLATFORM
+
+if(GZH_BUILD_PLATFORM AND GZH_BUILD_DEVICE AND GZH_USE_DXVK)
   add_executable(generalszh platform/exe_anchor.cpp)
   # The libraries depend on each other in cycles (as in the original single MSVC link).
   target_link_libraries(generalszh PRIVATE
