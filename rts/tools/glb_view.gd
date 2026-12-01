@@ -42,18 +42,24 @@ func _run() -> void:
 			continue
 		var n: Node3D = doc.generate_scene(st)
 		vp.add_child(n)
+		var acc: Array = []
+		ModelLib._aabb(n, Transform3D.IDENTITY, acc)
 		var span := 2.0
+		if not acc.is_empty():
+			var bx: AABB = acc[0]
+			span = maxf(bx.size.x, maxf(bx.size.y, bx.size.z)) * 0.75
+			n.position = -Vector3(bx.get_center().x, bx.position.y, bx.get_center().z)
 		var arrow := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.05, 0.01, 1.2)
+		bm.size = Vector3(0.08, 0.01, 2.5)
 		arrow.mesh = bm
 		var am := StandardMaterial3D.new()
 		am.albedo_color = Color.RED
 		am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		arrow.material_override = am
-		arrow.position = Vector3(0, 0.0, 0.6)
+		arrow.position = Vector3(0, 0.0, 1.25)
 		n.add_child(arrow)
-		cam.look_at_from_position(Vector3(span * 1.2, span * 1.0, span * 1.4), Vector3(0, 0.35, 0))
+		cam.look_at_from_position(Vector3(span * 1.8, span * 1.5, span * 2.1), Vector3(0, span * 0.4, 0))
 		for f in 4:
 			await process_frame
 		await RenderingServer.frame_post_draw

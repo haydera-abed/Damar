@@ -1017,7 +1017,32 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 
 
 ## دفاعات لها نماذج واقعية مصممة (GLB) بدل الرأس المبني بالكود: "static" = موقع ثابت لا يدور كله
-const GLB_DEFENSES := {"stinger": "static"}
+const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret"}
+## ارتفاع الفوهة ومدى تقدّمها (نسبة من حجم النموذج) للنماذج الدوّارة
+const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5)}
+
+
+## نماذج مصممة بألوان مسطحة (بلا خامات): نحوّل كل مادة إلى درع واقعي بخامة واتساخ،
+## ونترك الزجاج والأجزاء المضيئة كما هي
+static func _texturize(n: Node) -> void:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var sm := mi.get_active_material(i) as StandardMaterial3D
+			if sm == null or sm.albedo_texture != null or sm.emission_enabled:
+				continue
+			var nm := sm.resource_name.to_lower()
+			if "glass" in nm or "amber" in nm or "lens" in nm or "ceramic" in nm:
+				continue
+			var c := sm.albedo_color
+			var metallic := "steel" in nm or "metal" in nm or "pewter" in nm or "iron" in nm or "graphite" in nm
+			var armor := "armor" in nm or "olive" in nm or "coating" in nm or "drab" in nm
+			# ألوان glTF خطية: نحوّلها لفضاء الألوان المعتاد مع تشبّع أوضح قليلاً
+			c = c.linear_to_srgb()
+			c = Color.from_hsv(c.h, minf(1.0, c.s * 1.7), minf(1.0, c.v * 0.95))
+			mi.set_surface_override_material(i, armor_mat(c, 0.25 if armor else 0.0, 0.7 if metallic else 0.25, 1.0))
+	for ch in n.get_children():
+		_texturize(ch)
 
 
 ## يستبدل مواد النموذج المصمم: الأجزاء المعدنية (اسم مادتها فيه steel/metal) بالمعدن، والباقي بالمادة الأساسية
@@ -1065,7 +1090,9 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 			d.muzzle = Vector3(0, gs.y * 0.8, minf(gs.x, gs.z) * 0.3) / 1.0
 		else:
 			d.turret = model
-			d.muzzle = Vector3(0, gs.y * 0.6, gs.z * 0.55)
+			var mf: Vector3 = GLB_MUZZLE.get(kind, Vector3(0, 0.6, 0.55))
+			d.muzzle = Vector3(0, gs.y * mf.y, gs.z * mf.z)
+		_texturize(model)
 	if kind == "silo":
 		var missile := pivot(root, Vector3(0, -6.0, 0))
 		cy(missile, 0.55, 6.5, Vector3(0, 3.25, 0), mat(Color(0.9, 0.9, 0.88), 0.4, 0.3))

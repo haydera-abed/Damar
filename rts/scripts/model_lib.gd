@@ -49,7 +49,7 @@ const TURRET_SPLIT := {
 }
 static var _split_cache := {}
 
-const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger"]
+const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower"]
 ## دوران النماذج المولَّدة للمباني حتى تتجه فوهاتها إلى +Z
 const BUILDING_YAW := {"stinger": PI / 2}
 
@@ -79,7 +79,7 @@ static func _fix_materials(n: Node, done: Dictionary, bright := 1.0) -> void:
 		var mesh := (n as MeshInstance3D).mesh
 		for i in mesh.get_surface_count():
 			var m := mesh.surface_get_material(i)
-			if m is BaseMaterial3D and not done.has(m):
+			if m is BaseMaterial3D and not done.has(m) and (m as BaseMaterial3D).albedo_texture != null:
 				done[m] = true
 				var bm := m as BaseMaterial3D
 				# السطوع موحّد حسب جدول الأسلوب (ModelStyle)
@@ -159,7 +159,7 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 	else:
 		s = UNITS[kind].len / maxf(maxf(box.size.x, box.size.z), 0.01)
 	var sv := Vector3.ONE * s
-	if fit != Vector2.ZERO:
+	if fit != Vector2.ZERO and not Models.GLB_DEFENSES.has(kind):
 		# المباني الطويلة النحيلة (الثكنة): نمدّ البعد القصير قليلاً حتى تملأ أرضها دون تشوّه ظاهر
 		var sx := fit.x / maxf(box.size.x, 0.01)
 		var sz := fit.y / maxf(box.size.z, 0.01)
