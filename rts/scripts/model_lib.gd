@@ -158,15 +158,23 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 		s = UNITS[kind].height / maxf(box.size.y, 0.01)
 	else:
 		s = UNITS[kind].len / maxf(maxf(box.size.x, box.size.z), 0.01)
-	model.scale = Vector3.ONE * s
-	var c := box.get_center() * s
-	model.position = Vector3(-c.x, -box.position.y * s, -c.z)
+	var sv := Vector3.ONE * s
+	if fit != Vector2.ZERO:
+		# المباني الطويلة النحيلة (الثكنة): نمدّ البعد القصير قليلاً حتى تملأ أرضها دون تشوّه ظاهر
+		var sx := fit.x / maxf(box.size.x, 0.01)
+		var sz := fit.y / maxf(box.size.z, 0.01)
+		sv.x = s * minf(sx / s, 1.3)
+		sv.z = s * minf(sz / s, 1.3)
+		sv.y = s * sqrt(maxf(sv.x, sv.z) / s)
+	model.scale = sv
+	var c := box.get_center() * sv
+	model.position = Vector3(-c.x, -box.position.y * sv.y, -c.z)
 	var overlay := StandardMaterial3D.new()
 	overlay.albedo_color = Color(tc.r, tc.g, tc.b, 0.07 if fit != Vector2.ZERO else 0.13)
 	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	overlay.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	var out := {"root": holder, "spin": spin, "size": box.size * s, "anim": find_anim(model)}
+	var out := {"root": holder, "spin": spin, "size": box.size * sv, "anim": find_anim(model)}
 	if TURRET_SPLIT.has(kind):
 		var pv := _split_turret(model, kind)
 		if pv:
