@@ -307,7 +307,7 @@ const BUILDINGS := {
 	"hidden_cannon": {"name": "مدفع مموّه", "desc": "مدفع تحت شبكة تمويه، خفي عن العدو حتى يطلق النار", "cost": 750, "time": 9.0, "hp": 1400.0,
 		"size": Vector2i(2, 2), "power": 0, "sight": 20.0, "requires": ["barracks"], "height": 1.5, "weapon": "hidden_gun", "def": "at", "stealth": true},
 	"demo_trap": {"name": "فخ متفجرات", "desc": "عبوة خفية ضخمة تنسف كل ما يقترب منها", "cost": 400, "time": 4.0, "hp": 150.0, "size": Vector2i(2, 2),
-		"power": 0, "sight": 4.0, "requires": ["barracks"], "height": 0.4, "mine": true, "stealth": true, "mine_dmg": 900.0, "mine_r": 6.0, "def": "mine"},
+		"power": 0, "sight": 4.0, "requires": ["barracks"], "height": 0.8, "mine": true, "stealth": true, "mine_dmg": 900.0, "mine_r": 6.0, "def": "mine"},
 	"sniper_tower": {"name": "برج القنّاص", "desc": "برج مراقبة عالٍ بقنّاص يصطاد المشاة من بعيد", "cost": 650, "time": 8.0, "hp": 1200.0,
 		"size": Vector2i(2, 2), "power": -10, "sight": 30.0, "requires": ["barracks"], "height": 7.0, "weapon": "tower_sniper", "def": "ai"},
 	"missile_tower": {"name": "برج الصواريخ الموجّهة", "desc": "صواريخ مضادة للدروع موجّهة بالليزر", "cost": 850, "time": 10.0, "hp": 1500.0,

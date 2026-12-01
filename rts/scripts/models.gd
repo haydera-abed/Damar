@@ -1022,6 +1022,28 @@ const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_canno
 const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5), "tesla": Vector3(0, 0.9, 0.0), "laser_turret": Vector3(0, 0.47, 0.5), "sniper_tower": Vector3(0, 0.8, 0.25), "aa": Vector3(0, 0.75, 0.4), "missile_tower": Vector3(0, 0.55, 0.45)}
 
 
+## نماذج ملوّنة بألوان الرؤوس (بلا خامة): مادة تستعمل لون الرأس مع تفاصيل سطح بإسقاط ثلاثي
+const VCOL_MODELS := ["demo_trap"]
+
+
+static func _vcol(n: Node) -> void:
+	if not _mats.has("vcol"):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 0.88
+		m.metallic = 0.15
+		m.normal_enabled = true
+		m.normal_texture = tex("burned_ground_01", "nor")
+		m.normal_scale = 0.8
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(1.6, 1.6, 1.6)
+		_mats["vcol"] = m
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).material_override = _mats["vcol"]
+	for c in n.get_children():
+		_vcol(c)
+
+
 ## نماذج مصممة بألوان مسطحة (بلا خامات): نحوّل كل مادة إلى درع واقعي بخامة واتساخ،
 ## ونترك الزجاج والأجزاء المضيئة كما هي
 static func _texturize(n: Node) -> void:
@@ -1070,6 +1092,8 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	var g := ModelLib.instance(kind, tc, Vector2(w, dd) * 0.99)
 	if g.is_empty():
 		return {}
+	if kind in VCOL_MODELS:
+		_vcol(g.root)
 	var root := Node3D.new()
 	var d := {"root": root, "turret": null, "spinner": null, "muzzle": Vector3.ZERO, "glow": null,
 		"doors": [], "missile": null}
@@ -1102,7 +1126,7 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 		d.missile = missile
 	# علم الفريق عند الزاوية
 	var small: bool = kind in ["turret", "aa", "gatling", "bunker", "wall", "tunnel", "radar", "demo_trap"] or GLB_DEFENSES.has(kind)
-	if kind != "wall":
+	if kind != "wall" and not Data.BUILDINGS.get(kind, {}).get("mine", false):
 		var fl := make_flag(tc, cur_faction, 3.0 if small else 5.0, 1.0 if small else 1.9, 0.62 if small else 1.15)
 		(fl.root as Node3D).position = Vector3(w * 0.42, 0, dd * 0.42)
 		(fl.root as Node3D).rotation.y = randf_range(-0.4, 0.4) - PI * 0.75
