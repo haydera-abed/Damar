@@ -309,7 +309,7 @@ const BUILDINGS := {
 	"demo_trap": {"name": "فخ متفجرات", "desc": "عبوة خفية ضخمة تنسف كل ما يقترب منها", "cost": 400, "time": 4.0, "hp": 150.0, "size": Vector2i(2, 2),
 		"power": 0, "sight": 4.0, "requires": ["barracks"], "height": 0.4, "mine": true, "stealth": true, "mine_dmg": 900.0, "mine_r": 6.0, "def": "mine"},
 	"sniper_tower": {"name": "برج القنّاص", "desc": "برج مراقبة عالٍ بقنّاص يصطاد المشاة من بعيد", "cost": 650, "time": 8.0, "hp": 1200.0,
-		"size": Vector2i(2, 2), "power": -10, "sight": 30.0, "requires": ["barracks"], "height": 5.0, "weapon": "tower_sniper", "def": "ai"},
+		"size": Vector2i(2, 2), "power": -10, "sight": 30.0, "requires": ["barracks"], "height": 7.0, "weapon": "tower_sniper", "def": "ai"},
 	"missile_tower": {"name": "برج الصواريخ الموجّهة", "desc": "صواريخ مضادة للدروع موجّهة بالليزر", "cost": 850, "time": 10.0, "hp": 1500.0,
 		"size": Vector2i(2, 2), "power": -25, "sight": 24.0, "requires": ["barracks"], "height": 2.8, "weapon": "tow", "def": "at", "pair": true},
 	"laser_turret": {"name": "برج الليزر", "desc": "شعاع ليزر سريع ضد المركبات والطائرات", "cost": 950, "time": 10.0, "hp": 1500.0,
