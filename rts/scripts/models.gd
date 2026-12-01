@@ -1017,9 +1017,9 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 
 
 ## دفاعات لها نماذج واقعية مصممة (GLB) بدل الرأس المبني بالكود: "static" = موقع ثابت لا يدور كله
-const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret"}
+const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret", "fire_base": "turret"}
 ## ارتفاع الفوهة ومدى تقدّمها (نسبة من حجم النموذج) للنماذج الدوّارة
-const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45)}
+const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5)}
 
 
 ## نماذج مصممة بألوان مسطحة (بلا خامات): نحوّل كل مادة إلى درع واقعي بخامة واتساخ،

@@ -49,7 +49,7 @@ const TURRET_SPLIT := {
 }
 static var _split_cache := {}
 
-const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon"]
+const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon", "fire_base"]
 ## دوران النماذج المولَّدة للمباني حتى تتجه فوهاتها إلى +Z
 const BUILDING_YAW := {"stinger": PI / 2, "flak_cannon": PI}
 
