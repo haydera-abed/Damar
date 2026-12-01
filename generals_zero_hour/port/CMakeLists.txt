@@ -104,18 +104,23 @@ if(GZH_BUILD_DEVICE)
   gzh_library(WWSHADE ${WW_COMMON} ${WWV}/WW3D2)
   # Windows-only device parts replaced by port/platform: Win32 engine/CD/OS dialogs,
   # Win32 + DirectInput mouse and keyboard, the W3D cursor (built on Win32Mouse),
-  # Miles audio and Bink video (SDKs not released), the ActiveX web browser.
-  list(FILTER GAMEENGINEDEVICE_SOURCES EXCLUDE REGEX "/Win32Device/Common/(Win32GameEngine|Win32CDManager|Win32OSDisplay)\\.cpp$|/Win32Device/GameClient/|/W3DDevice/GameClient/(W3DMouse|W3DWebBrowser)\\.cpp$|/MilesAudioDevice/|/VideoDevice/Bink/")
-  gzh_library(GAMEENGINEDEVICE ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngine/Include/Precompiled ${GZH_CODE}/GameEngineDevice/Include ${CMAKE_CURRENT_SOURCE_DIR}/platform)
+  # Bink video (SDK not released), the ActiveX web browser. The Miles audio manager
+  # builds against compat/mss (SDL mixer).
+  list(FILTER GAMEENGINEDEVICE_SOURCES EXCLUDE REGEX "/Win32Device/Common/(Win32GameEngine|Win32CDManager|Win32OSDisplay)\\.cpp$|/Win32Device/GameClient/|/W3DDevice/GameClient/(W3DMouse|W3DWebBrowser)\\.cpp$|/VideoDevice/Bink/")
+  gzh_library(GAMEENGINEDEVICE ${GZH_COMPAT}/mss ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngine/Include ${GZH_CODE}/GameEngine/Include/Precompiled ${GZH_CODE}/GameEngineDevice/Include ${CMAKE_CURRENT_SOURCE_DIR}/platform)
 endif()
 
 # ---- SDL2 platform layer and the game executable ------------------------------------
 find_package(SDL2 REQUIRED)
+# Sound back end answering MilesAudioManager's calls (compat/mss).
+add_library(GZH_AUDIO STATIC compat/mss/mss_sdl.cpp compat/mss/mss_decoders.cpp compat/mss/mss_mp3.cpp)
+target_include_directories(GZH_AUDIO PRIVATE ${GZH_COMPAT}/mss ${CMAKE_CURRENT_SOURCE_DIR}/external/minimp3)
+target_link_libraries(GZH_AUDIO PUBLIC SDL2::SDL2)
 add_library(GZH_PLATFORM STATIC platform/SDLPlatform.cpp platform/sdl_os.cpp platform/sdl_main.cpp
   platform/SDLInput.cpp platform/SDLGameEngine.cpp)
 target_include_directories(GZH_PLATFORM BEFORE PRIVATE ${GZH_COMPAT} ${GZH_CODE}/GameEngine/Include
   ${GZH_CODE}/GameEngine/Include/Precompiled ${WW_COMMON} ${WWV}/WW3D2 ${GZH_CODE}/GameEngineDevice/Include
-  ${CMAKE_CURRENT_SOURCE_DIR}/platform)
+  ${CMAKE_CURRENT_SOURCE_DIR}/platform ${GZH_COMPAT}/mss)
 target_link_libraries(GZH_PLATFORM PUBLIC SDL2::SDL2)
 
 # ---- the game executable ---------------------------------------------------------------
@@ -123,7 +128,7 @@ if(GZH_BUILD_DEVICE AND GZH_USE_DXVK)
   add_executable(generalszh platform/exe_anchor.cpp)
   # The libraries depend on each other in cycles (as in the original single MSVC link).
   target_link_libraries(generalszh PRIVATE
-    -Wl,--start-group GZH_PLATFORM GAMEENGINEDEVICE GAMEENGINE WW3D2 WWSHADE WWDOWNLOAD
+    -Wl,--start-group GZH_PLATFORM GZH_AUDIO GAMEENGINEDEVICE GAMEENGINE WW3D2 WWSHADE WWDOWNLOAD
     WWLIB WWMATH WWDEBUG WWSAVELOAD WWUTIL COMPRESSION GZH_COMPAT -Wl,--end-group
     "${GZH_DXVK_BUILD}/src/d3d8/libdxvk_d3d8.so" SDL2::SDL2 Freetype::Freetype z pthread dl)
   # Find the DXVK libraries next to the executable or in the DXVK build tree.

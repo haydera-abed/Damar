@@ -1,10 +1,11 @@
 // GZH_PORT: SDL game engine. Same subsystems as Win32GameEngine except where the
 // Windows implementation depends on SDKs that are not part of the release:
-// audio is silent (NullAudioManager) and there is no embedded web browser.
+// audio plays through compat/mss instead of Miles, and there is no web browser.
 #include "PreRTS.h"
 #include "SDLGameEngine.h"
 #include "SDLPlatform.h"
 #include "NullAudioManager.h"
+#include "MilesAudioDevice/MilesAudioManager.h"
 
 #include "Common/GameLOD.h"
 #include "GameLogic/GameLogic.h"
@@ -64,7 +65,13 @@ ArchiveFileSystem* SDLGameEngine::createArchiveFileSystem(void) { return NEW Win
 NetworkInterface* SDLGameEngine::createNetwork(void) { return NetworkInterface::createNetwork(); }
 Radar* SDLGameEngine::createRadar(void) { return NEW W3DRadar; }
 WebBrowser* SDLGameEngine::createWebBrowser(void) { return NULL; }
-AudioManager* SDLGameEngine::createAudioManager(void) { return NEW NullAudioManager; }
+// The game's own audio manager, playing through compat/mss (SDL mixer). Set GZH_SILENT=1
+// to use the silent manager instead.
+AudioManager* SDLGameEngine::createAudioManager(void)
+{
+	if (getenv("GZH_SILENT")) return NEW NullAudioManager;
+	return NEW MilesAudioManager;
+}
 ParticleSystemManager* SDLGameEngine::createParticleSystemManager(void) { return NEW W3DParticleSystemManager; }
 
 GameEngine* CreateGameEngine(void)

@@ -1,3 +1,6 @@
 [submodule "generals_zero_hour/port/external/dxvk"]
 	path = generals_zero_hour/port/external/dxvk
 	url = https://github.com/doitsujin/dxvk
+[submodule "generals_zero_hour/port/external/minimp3"]
+	path = generals_zero_hour/port/external/minimp3
+	url = https://github.com/lieff/minimp3

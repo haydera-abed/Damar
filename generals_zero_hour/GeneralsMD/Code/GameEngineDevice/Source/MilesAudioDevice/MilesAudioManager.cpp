@@ -38,7 +38,9 @@
 /*		7/18/2002 : Initial creation                                           */
 /*---------------------------------------------------------------------------*/
 
+#ifdef _WIN32
 #include <dsound.h>
+#endif
 #include "Lib/BaseType.h"
 #include "MilesAudioDevice/MilesAudioManager.h"
 
@@ -78,10 +80,10 @@ static void AILCALLBACK setSampleCompleted( HSAMPLE sampleCompleted );
 static void AILCALLBACK set3DSampleCompleted( H3DSAMPLE sample3DCompleted );
 static void AILCALLBACK setStreamCompleted( HSTREAM streamCompleted );
 
-static U32 AILCALLBACK streamingFileOpen(char const *fileName, U32 *file_handle);
-static void AILCALLBACK streamingFileClose(U32 fileHandle);
-static S32 AILCALLBACK streamingFileSeek(U32 fileHandle, S32 offset, U32 type);
-static U32 AILCALLBACK streamingFileRead(U32 fileHandle, void *buffer, U32 bytes);
+static U32 AILCALLBACK streamingFileOpen(char const *fileName, MSS_FILE_HANDLE *file_handle);
+static void AILCALLBACK streamingFileClose(MSS_FILE_HANDLE fileHandle);
+static S32 AILCALLBACK streamingFileSeek(MSS_FILE_HANDLE fileHandle, S32 offset, U32 type);
+static U32 AILCALLBACK streamingFileRead(MSS_FILE_HANDLE fileHandle, void *buffer, U32 bytes);
 
 //-------------------------------------------------------------------------------------------------
 MilesAudioManager::MilesAudioManager() :
@@ -1676,6 +1678,7 @@ void MilesAudioManager::selectProvider( UnsignedInt providerNdx )
 		unselectProvider();
 	}
 
+#ifdef _WIN32
 	LPDIRECTSOUND lpDirectSoundInfo;
 	AIL_get_DirectSound_info( NULL, (void**)&lpDirectSoundInfo, NULL );
 	Bool useDolby = FALSE;
@@ -1716,6 +1719,10 @@ void MilesAudioManager::selectProvider( UnsignedInt providerNdx )
 				break;
 		}
 	}
+#else
+	Bool useDolby = FALSE;	// GZH_PORT: no DirectSound speaker query; stereo output
+	m_selectedSpeakerType = AIL_3D_2_SPEAKER;
+#endif
 
 	Bool success = FALSE;
 	if( useDolby )
@@ -2604,7 +2611,7 @@ Real MilesAudioManager::getFileLengthMS( AsciiString strToLoad ) const
 		return 0.0f;
 	}
 
-	long retVal;
+	S32 retVal; // GZH_PORT: S32 (long is 64-bit here)
 	AIL_stream_ms_position(stream, &retVal, NULL);
 	// Now close the stream
 	AIL_close_stream(stream);
@@ -2977,9 +2984,13 @@ void *MilesAudioManager::getHandleForBink( void )
 		m_binkHandle = aud;
 	}
 	
+#ifdef _WIN32
 	AILLPDIRECTSOUND lpDS;
 	AIL_get_DirectSound_info(m_binkHandle->m_sample, &lpDS, NULL);
 	return lpDS;
+#else
+	return NULL;	// GZH_PORT: no Bink/DirectSound on this platform
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3062,7 +3073,7 @@ void AILCALLBACK setStreamCompleted( HSTREAM streamCompleted )
 }
 
 //-------------------------------------------------------------------------------------------------
-U32 AILCALLBACK streamingFileOpen(char const *fileName, U32 *file_handle)
+U32 AILCALLBACK streamingFileOpen(char const *fileName, MSS_FILE_HANDLE *file_handle)
 {
 #if defined(_DEBUG) || defined(_INTERNAL)
 	if (sizeof(U32) != sizeof(File*)) {
@@ -3070,24 +3081,24 @@ U32 AILCALLBACK streamingFileOpen(char const *fileName, U32 *file_handle)
 	}
 #endif
 
-	(*file_handle) = (U32) TheFileSystem->openFile(fileName, File::READ | File::STREAMING);
+	(*file_handle) = (MSS_FILE_HANDLE) TheFileSystem->openFile(fileName, File::READ | File::STREAMING);
 	return ((*file_handle) != 0);
 }
 
 //-------------------------------------------------------------------------------------------------
-void AILCALLBACK streamingFileClose(U32 fileHandle)
+void AILCALLBACK streamingFileClose(MSS_FILE_HANDLE fileHandle)
 {
 	((File*) fileHandle)->close();
 }
 
 //-------------------------------------------------------------------------------------------------
-S32 AILCALLBACK streamingFileSeek(U32 fileHandle, S32 offset, U32 type)
+S32 AILCALLBACK streamingFileSeek(MSS_FILE_HANDLE fileHandle, S32 offset, U32 type)
 {
 	return ((File*) fileHandle)->seek(offset, (File::seekMode) type);
 }
 
 //-------------------------------------------------------------------------------------------------
-U32 AILCALLBACK streamingFileRead(U32 file_handle, void *buffer, U32 bytes)
+U32 AILCALLBACK streamingFileRead(MSS_FILE_HANDLE file_handle, void *buffer, U32 bytes)
 {
 	return ((File*) file_handle)->read(buffer, bytes);
 }
