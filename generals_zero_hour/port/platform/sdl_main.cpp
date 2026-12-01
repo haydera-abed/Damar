@@ -8,6 +8,8 @@
 #include "SDLPlatform.h"
 
 #include <SDL.h>
+#include <string>
+#include <unistd.h>
 
 // ---- globals the engine reads from the platform layer --------------------------
 HINSTANCE ApplicationHInstance = NULL;
@@ -43,6 +45,16 @@ int main(int argc, char* argv[])
 		else if (!strcmp(argv[i], "-headless")) headless = true;
 		else if (!strcmp(argv[i], "-help") || !strcmp(argv[i], "--help")) { usage(argv[0]); return 0; }
 	}
+	// DXVK Native needs to be told which window system it draws into.
+	SDL_setenv("DXVK_WSI_DRIVER", "SDL2", 0);
+#ifdef __ANDROID__
+	// Default game folder on Android: <app external files>/game (copy the .big files there).
+	static std::string androidGameDir;
+	if (!gameDir) {
+		const char* ext = SDL_AndroidGetExternalStoragePath();
+		if (ext) { androidGameDir = std::string(ext) + "/game"; gameDir = androidGameDir.c_str(); }
+	}
+#endif
 	if (gameDir && chdir(gameDir) != 0) {
 		SDL_Log("cannot enter game directory '%s'", gameDir);
 		return 1;

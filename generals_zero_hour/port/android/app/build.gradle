@@ -1,0 +1,27 @@
+// The native libraries are built by ../build_android.sh and staged into
+// src/main/jniLibs/arm64-v8a (not committed). SDL's Java activity comes straight
+// from the SDL submodule.
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.damar.generalszh'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.damar.generalszh'
+        minSdk 26          // Vulkan 1.1+ devices; DXVK itself needs Vulkan 1.3 drivers
+        targetSdk 35
+        versionCode 1
+        versionName '0.1-port'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    sourceSets {
+        main {
+            java.srcDirs += ['../../external/SDL2/android-project/app/src/main/java']
+        }
+    }
+    packagingOptions { jniLibs { useLegacyPackaging true } }   // keep .so files extractable for dlopen
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
