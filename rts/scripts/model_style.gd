@@ -49,6 +49,7 @@ const K := {
 	"tunnel": [0.92, 1.24],
 	"turret": [1.06, 1.25],
 	"stinger": [0.72, 1.3],
+	"flak_cannon": [0.72, 1.3],
 	"apartment": [0.88, 1.35],
 	"arty_platform": [1.10, 1.01],
 	"hospital": [0.72, 0.79],
