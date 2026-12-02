@@ -2898,18 +2898,18 @@ func _stealth_step() -> void:
 		print("STEALTH detected_by_jeep=%s" % (e == _st.c))
 		if Entity.valid(_st.c):
 			_st.c.take_damage(99999.0, null)
-		var mc := grid.to_cell(mid + Vector3(-20, 0, 0))
+		var mc := grid.nearest_free(grid.to_cell(mid + Vector3(-20, 0, 0)))
 		var mb := place_site(1, "minefield", mc)
 		mb.finish_instantly()
 		_st.mine = mb
-		var t := spawn_at(0, "tank", mb.position + Vector3(-6, 0, 0))
-		t.cmd_move(mb.position + Vector3(8, 0, 0))
-		print("MINE tank_start_dist=%.1f" % t.position.distance_to(mb.position))
+		var t := spawn_at(0, "tank", mb.position + Vector3(-3.5, 0, 0))
+		t.cmd_move(mb.position + Vector3(3.5, 0, 0))
+		print("MINE tank_start_dist=%.1f mine_cell_free=%s path=%d" % [t.position.distance_to(mb.position), grid.is_free(grid.to_cell(mb.position)), t.path.size() if t.get("path") != null else -1])
 		_st.tank = t
 		print("MINE stealthed=%s visible_to_player=%s" % [mb.stealthed(), detected(mb, 0)])
 	elif _st_step == 3 and time > 16.0:
 		_st_step = 4
-		print("MINE exploded=%s tank_hp=%.0f/%.0f" % [not Entity.valid(_st.mine), _st.tank.hp, _st.tank.max_hp])
+		print("MINE exploded=%s tank_hp=%.0f/%.0f tank_dist=%.1f mine_alive=%s" % [not Entity.valid(_st.mine), _st.tank.hp, _st.tank.max_hp, _st.tank.position.distance_to(_st.mine.position) if Entity.valid(_st.mine) else -1.0, Entity.valid(_st.mine)])
 		# العبوة الناسفة: البطل يهاجم مبنى معادياً
 		var hq1 = null
 		for b in buildings:
