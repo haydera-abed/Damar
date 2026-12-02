@@ -1037,6 +1037,8 @@ const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector
 
 ## نماذج ملوّنة بألوان الرؤوس (بلا خامة): مادة تستعمل لون الرأس مع تفاصيل سطح بإسقاط ثلاثي
 const VCOL_MODELS := ["demo_trap"]
+## مبانٍ مصممة بألوان مسطحة (بلا خامات) خارج الدفاعات المسلحة: تُكسى بخامات حسب اسم المادة
+const FLAT_MODELS := ["bunker"]
 
 
 static func _vcol(n: Node) -> void:
@@ -1086,6 +1088,13 @@ static func _texturize(n: Node) -> void:
 			# ألوان glTF خطية: نحوّلها لفضاء الألوان المعتاد مع تشبّع أوضح قليلاً
 			c = c.linear_to_srgb()
 			c = Color.from_hsv(c.h, minf(1.0, c.s * 1.7), minf(1.0, c.v * 0.95))
+			if "concrete" in nm or "stone" in nm or "ballast" in nm:
+				mi.set_surface_override_material(i, armor_mat(c.darkened(0.42), 0.0, 0.0, 1.3, "concrete_wall_008", true))
+				continue
+			if "canvas" in nm or "scrim" in nm or "cord" in nm or "hessian" in nm or "sand" in nm:
+				var fc := Color.from_hsv(c.h, minf(1.0, c.s * 1.3), c.v * (0.62 if "scrim" in nm else 0.8))
+				mi.set_surface_override_material(i, armor_mat(fc, 0.0, 0.0, 0.5, "forest_ground_04" if "scrim" in nm else "burned_ground_01"))
+				continue
 			if metallic:
 				# السبطانات والأجزاء الميكانيكية: معدن مدفع داكن مائل للزرقة
 				c = c.lerp(Color(0.2, 0.21, 0.23), 0.55)
@@ -1130,6 +1139,8 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 		bbx(root, Vector3(w - 0.05, 0.42, dd - 0.05), Vector3(0, -0.13, 0), armor_mat(Color(0.33, 0.32, 0.29), 0.0, 0.0, 1.4, "concrete_wall_008"))
 	var model: Node3D = g.root
 	model.position.y = 0.0
+	if kind in FLAT_MODELS:
+		_texturize(model)
 	var lift := 0.0
 	if gun:
 		lift = _fort_base(root, minf(w, dd) * 0.5, tc, GLB_DEFENSES.get(kind, "") == "static")

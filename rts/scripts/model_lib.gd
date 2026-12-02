@@ -73,7 +73,7 @@ static func has(kind: String) -> bool:
 		if _scenes[kind]:
 			_fix_materials((_scenes[kind] as PackedScene).instantiate(), {}, ModelStyle.bright(kind))
 			# النماذج المصممة بمئات الأجزاء المنفصلة: ندمجها في شبكة لكل مادة (أقل استدعاءات رسم على الجوال)
-			if Models.GLB_DEFENSES.has(kind) or kind in ["wall", "minefield"]:
+			if Models.GLB_DEFENSES.has(kind) or kind in ["wall", "minefield", "bunker"]:
 				_scenes[kind] = _merged((_scenes[kind] as PackedScene))
 	return _scenes[kind] != null
 
@@ -200,6 +200,8 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 		s = minf(fit.x / maxf(box.size.x, 0.01), fit.y / maxf(box.size.z, 0.01))
 		# النماذج النحيلة (برج المراقبة) لا تتضخم إلى ارتفاع غير منطقي
 		var mh: float = float(Data.BUILDINGS.get(kind, {}).get("height", 0.0)) * 1.7
+		if kind == "bunker":
+			s *= 0.86
 		if Models.GLB_DEFENSES.has(kind):
 			# الدفاعات أصغر من المصانع والمباني: تملأ جزءاً من أرضها وارتفاعها محدود
 			s *= DEF_FILL
