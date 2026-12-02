@@ -72,8 +72,8 @@ static func tmat(tname: String, tint: Color, scale := 0.5, metal := 0.1) -> Stan
 
 
 ## درع عسكري واقعي (shaders/armor.gdshader): فولاذ مُخدّش بتمويه الجيش واتساخ
-static func armor_mat(c: Color, camo := 1.0, metal := 0.35, wear := 1.0, tname := "metal_plate") -> ShaderMaterial:
-	var key := "A%s|%.2f|%.2f|%.2f|%s" % [c.to_html(), camo, metal, wear, tname]
+static func armor_mat(c: Color, camo := 1.0, metal := 0.35, wear := 1.0, tname := "metal_plate", dust := false) -> ShaderMaterial:
+	var key := "A%s|%.2f|%.2f|%.2f|%s|%s" % [c.to_html(), camo, metal, wear, tname, dust]
 	if _mats.has(key):
 		return _mats[key]
 	var m := ShaderMaterial.new()
@@ -91,6 +91,7 @@ static func armor_mat(c: Color, camo := 1.0, metal := 0.35, wear := 1.0, tname :
 	m.set_shader_parameter("metal", metal)
 	m.set_shader_parameter("wear", wear)
 	m.set_shader_parameter("seed", randf() * 10.0)
+	m.set_shader_parameter("height_dust", dust)
 	_mats[key] = m
 	return m
 
@@ -982,8 +983,8 @@ static func _team_marks(d: Dictionary, kind: String, size: Vector3, tc: Color, i
 static var _camo_cache := {}
 
 
-static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, team_mode := 0) -> void:
-	if camo.a <= 0.0 and absf(sat - 1.0) < 0.03 and team_mode == 0:
+static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, team_mode := 0, realism := false) -> void:
+	if camo.a <= 0.0 and absf(sat - 1.0) < 0.03 and team_mode == 0 and not realism:
 		return
 	if n is MeshInstance3D and (n as MeshInstance3D).material_override == null and (n as MeshInstance3D).mesh:
 		var mi := n as MeshInstance3D
@@ -994,11 +995,11 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 			var m := mi.get_active_material(s)
 			if not (m is StandardMaterial3D) or (m as StandardMaterial3D).albedo_texture == null:
 				continue
-			var key := "%d_%s_%.2f_%s_%d_%d" % [m.get_instance_id(), camo.to_html(), sat, team.to_html(), team_mode, mi.mesh.get_instance_id()]
+			var key := "%d_%s_%.2f_%s_%d_%d_%s" % [m.get_instance_id(), camo.to_html(), sat, team.to_html(), team_mode, mi.mesh.get_instance_id(), realism]
 			if not _camo_cache.has(key):
 				var sm := m as StandardMaterial3D
 				var cm := ShaderMaterial.new()
-				cm.shader = preload("res://shaders/camo.gdshader")
+				cm.shader = preload("res://shaders/building_realism.gdshader") if realism else preload("res://shaders/camo.gdshader")
 				cm.set_shader_parameter("albedo_tex", sm.albedo_texture)
 				cm.set_shader_parameter("base_col", sm.albedo_color)
 				cm.set_shader_parameter("camo", Vector3(camo.r, camo.g, camo.b))
@@ -1017,7 +1018,15 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 				_camo_cache[key] = cm
 			mi.set_surface_override_material(s, _camo_cache[key])
 	for c in n.get_children():
-		apply_camo(c, camo, sat, team, team_mode)
+		apply_camo(c, camo, sat, team, team_mode, realism)
+
+
+## ارتفاع قاعدة المبنى لكل نسخة (لغبار الارتفاع في building_realism و armor)
+static func set_base_y(n: Node, y: float) -> void:
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).set_instance_shader_parameter("base_y", y)
+	for c in n.get_children():
+		set_base_y(c, y)
 
 
 ## دفاعات لها نماذج واقعية مصممة (GLB) بدل الرأس المبني بالكود: "static" = موقع ثابت لا يدور كله
@@ -1058,7 +1067,16 @@ static func _texturize(n: Node) -> void:
 			if sm == null or sm.albedo_texture != null or sm.emission_enabled:
 				continue
 			var nm := sm.resource_name.to_lower()
-			if "glass" in nm or "amber" in nm or "lens" in nm or "ceramic" in nm:
+			if "glass" in nm or "lens" in nm:
+				# زجاج عاكس داكن (نوافذ، عدسات)
+				var gm := StandardMaterial3D.new()
+				gm.albedo_color = sm.albedo_color.linear_to_srgb().darkened(0.2)
+				gm.metallic = 0.6
+				gm.roughness = 0.08
+				gm.metallic_specular = 0.8
+				mi.set_surface_override_material(i, gm)
+				continue
+			if "amber" in nm or "ceramic" in nm:
 				continue
 			var c := sm.albedo_color
 			if nm == "neutral":
@@ -1068,7 +1086,10 @@ static func _texturize(n: Node) -> void:
 			# ألوان glTF خطية: نحوّلها لفضاء الألوان المعتاد مع تشبّع أوضح قليلاً
 			c = c.linear_to_srgb()
 			c = Color.from_hsv(c.h, minf(1.0, c.s * 1.7), minf(1.0, c.v * 0.95))
-			mi.set_surface_override_material(i, armor_mat(c, 0.25 if armor else 0.0, 0.7 if metallic else 0.25, 1.0))
+			if metallic:
+				# السبطانات والأجزاء الميكانيكية: معدن مدفع داكن مائل للزرقة
+				c = c.lerp(Color(0.2, 0.21, 0.23), 0.55)
+			mi.set_surface_override_material(i, armor_mat(c, 0.25 if armor else 0.0, 0.75 if metallic else 0.25, 0.7 if metallic else 1.0, "metal_plate", true))
 	for ch in n.get_children():
 		_texturize(ch)
 
@@ -1104,6 +1125,9 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	var d := {"root": root, "turret": null, "spinner": null, "muzzle": Vector3.ZERO, "glow": null,
 		"doors": [], "missile": null}
 	bx(root, Vector3(w - 0.3, 1.6, dd - 0.3), Vector3(0, -0.82, 0), concrete(CONCRETE.darkened(0.35)))
+	if not gun and not Data.BUILDINGS.get(kind, {}).get("mine", false):
+		# قاعدة خرسانية فاتحة بحافة مشطوفة تبرز قليلاً حول المبنى (تفصل المبنى بصرياً عن الرمل)
+		bbx(root, Vector3(w - 0.05, 0.42, dd - 0.05), Vector3(0, -0.13, 0), armor_mat(Color(0.33, 0.32, 0.29), 0.0, 0.0, 1.4, "concrete_wall_008"))
 	var model: Node3D = g.root
 	model.position.y = 0.0
 	var lift := 0.0
@@ -1654,6 +1678,35 @@ static func _rel_xform(n: Node3D, ancestor: Node3D) -> Transform3D:
 			t = (cur as Node3D).transform * t
 		cur = cur.get_parent()
 	return t
+
+
+static var _hazard: StandardMaterial3D
+
+
+## خامة شرائط التحذير المائلة الصفراء/السوداء
+static func hazard_mat() -> StandardMaterial3D:
+	if _hazard == null:
+		var img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var on := int(floor((x + y) / 16.0)) % 2 == 0
+				var c := Color(0.92, 0.72, 0.1) if on else Color(0.08, 0.08, 0.07)
+				img.set_pixel(x, y, c.darkened(randf() * 0.12))
+		img.generate_mipmaps()
+		_hazard = StandardMaterial3D.new()
+		_hazard.albedo_texture = ImageTexture.create_from_image(img)
+		_hazard.roughness = 0.75
+		_hazard.uv1_triplanar = true
+		_hazard.uv1_scale = Vector3(1.2, 1.2, 1.2)
+	return _hazard
+
+
+## ضوء تحذير صغير متوهج (يومض عبر Building)
+static func beacon(p: Node3D, pos: Vector3, c: Color, size := 0.11) -> MeshInstance3D:
+	var b := ball(p, size, pos, c, 4.0)
+	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cy(p, size * 0.9, size * 0.6, pos - Vector3(0, size * 0.9, 0), mat(Color(0.15, 0.15, 0.15), 0.6, 0.5), Vector3.ZERO, -1.0, 8)
+	return b
 
 
 static var _blend_mat: ShaderMaterial

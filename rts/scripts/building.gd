@@ -43,7 +43,7 @@ func setup(m: Node, t: int, k: String, o: Vector2i, base_y: float) -> void:
 	rally = dock_point() + Vector3(randf_range(-2, 2), 0, 3.0)
 	Models.cur_faction = m.teams[t].faction
 	model = Models.building_model(k, size, Data.TEAM_COLORS[t])
-	Models.apply_camo(model.root, Data.FACTIONS[m.teams[t].faction].camo, ModelStyle.sat(k))
+	Models.apply_camo(model.root, Data.FACTIONS[m.teams[t].faction].camo, ModelStyle.sat(k), Color.WHITE, 0, true)
 	add_child(model.root)
 	if k == "airfield" and dock_point().z < position.z:
 		model.root.rotation.y = PI     # الساحة الأمامية باتجاه وسط الخريطة
@@ -356,6 +356,61 @@ func _add_life() -> void:
 		add_child(steam)
 	if main.teams[team].has_up("fortify"):
 		fortify_visual()
+	_add_micro_details()
+
+
+var beacons: Array = []
+var _radar: Node3D
+
+
+## تفاصيل حية صغيرة: شرائط تحذير وأعمدة عند بوابات المصانع، أضواء تحذير تومض، وصحن رادار يدور
+func _add_micro_details() -> void:
+	if kind in ["wall", "minefield", "demo_trap"]:
+		return
+	var w := size.x * Data.CELL
+	var dd := size.y * Data.CELL
+	var h := _model_height()
+	var dz := signf(dock_point().z - position.z)
+	if kind in ["factory", "refinery"]:
+		var face := dz * (dd * 0.5 + 0.45)
+		var gate_w := w * 0.52
+		var strip := Models.bx(self, Vector3(gate_w, 0.04, 0.55), Vector3(0, 0.1, face), Models.hazard_mat())
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for sx in [-1.0, 1.0]:
+			var post := Vector3(sx * (gate_w * 0.5 + 0.3), 0.0, face)
+			Models.cy(self, 0.13, 1.1, post + Vector3(0, 0.55, 0), Models.hazard_mat(), Vector3.ZERO, -1.0, 10)
+			beacons.append(Models.beacon(self, post + Vector3(0, 1.25, 0), Color(1.0, 0.6, 0.1)))
+	elif data.has("def"):
+		# عمود قصير بضوء أحمر عند حافة قاعدة الدفاع
+		var r := minf(w, dd) * 0.5
+		var mp := Vector3(r * 0.66, 0.2, -r * 0.66)
+		var mh := clampf(h * 0.55, 0.9, 2.2)
+		Models.cy(self, 0.035, mh, mp + Vector3(0, mh * 0.5, 0), Models.mat(Color(0.2, 0.2, 0.2), 0.6, 0.6), Vector3.ZERO, -1.0, 6)
+		beacons.append(Models.beacon(self, mp + Vector3(0, mh + 0.08, 0), Color(1.0, 0.12, 0.08), 0.08))
+	else:
+		# ضوء تحذير جوي أحمر أعلى المباني
+		beacons.append(Models.beacon(self, Vector3(w * 0.32, h + 0.12, -dd * 0.3), Color(1.0, 0.12, 0.08), 0.1))
+	if kind == "hq":
+		# صحن رادار يدور باستمرار فوق مركز القيادة
+		_radar = Node3D.new()
+		_radar.position = Vector3(-w * 0.3, h - 0.1, -dd * 0.28)
+		add_child(_radar)
+		var steel := Models.mat(Color(0.32, 0.33, 0.32), 0.5, 0.6)
+		Models.cy(_radar, 0.07, 0.9, Vector3(0, 0.45, 0), steel, Vector3.ZERO, -1.0, 8)
+		var dish := Models.pivot(_radar, Vector3(0, 1.0, 0))
+		Models.add(dish, Models.cyl_mesh(0.75, 0.22, 0.24, 18), Models.mat(Color(0.75, 0.75, 0.72), 0.45, 0.35), Vector3(0, 0, 0.08), Vector3(PI / 2 - 0.35, 0, 0))
+		Models.cy(dish, 0.03, 0.55, Vector3(0, 0.08, 0.36), steel, Vector3(PI / 2 - 0.35, 0, 0), -1.0, 6)
+	# أضواء نقطية حقيقية عند بوابات المصانع في الجودة العالية فقط (كلفة أعلى)
+	if kind in ["factory", "refinery"] and Game.quality >= 2:
+		var ol := OmniLight3D.new()
+		ol.light_color = Color(1.0, 0.62, 0.25)
+		ol.light_energy = 1.4
+		ol.omni_range = 5.0
+		ol.position = Vector3(0, 2.0, dz * (dd * 0.5 + 1.0))
+		ol.shadow_enabled = false
+		add_child(ol)
+	for i in beacons.size():
+		(beacons[i] as Node3D).set_meta("ph", randf() * TAU)
 
 
 var _fortified := false
@@ -403,6 +458,13 @@ func _animate_life(delta: float) -> void:
 		var h: float = door.get_meta("h")
 		door.position.y = door_open * h * 0.92
 		door.scale.y = 1.0 - door_open * 0.85
+	if _radar:
+		_radar.rotate_y(delta * 0.9)
+	if not beacons.is_empty():
+		var t: float = main.time
+		for b in beacons:
+			var ph: float = b.get_meta("ph", 0.0)
+			b.visible = fmod(t * 1.3 + ph, 1.6) < 0.55
 	if turret and recoil > 0.0:
 		recoil = move_toward(recoil, 0.0, delta * 3.0)
 		turret.position = turret_base - turret.basis.z * recoil * 0.35

@@ -12,12 +12,17 @@ uniform float tex_scale = 0.9;
 uniform float metal = 0.35;
 uniform float wear = 1.0;
 uniform float seed = 0.0;
+uniform bool height_dust = false;
+varying float hgt;
 varying vec3 lp;
 varying vec3 ln;
+varying vec3 wpos;
 
 void vertex() {
 	lp = VERTEX;
 	ln = NORMAL;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	hgt = wpos.y - MODEL_MATRIX[3].y;
 }
 
 float hash(vec3 p) {
@@ -66,6 +71,15 @@ void fragment() {
 	col = mix(col, vec3(0.38, 0.24, 0.14) * (0.6 + l), smoothstep(0.7, 0.85, streak) * side * 0.3 * wear);
 	// غبار فاتح على الأسطح العليا
 	col = mix(col, vec3(0.64, 0.57, 0.45) * (0.8 + l * 0.4), smoothstep(0.55, 0.95, wn.y) * 0.22 * wear);
+	// إبراز الحواف البارزة (انحناء السطح) وغبار صحراوي يتدرّج من قاعدة المبنى
+	float curv = clamp(length(fwidth(wn)) * 3.0, 0.0, 1.0);
+	col *= 1.0 + curv * 0.2;
+	if (height_dust) {
+		float hd = hgt;
+		float dn = fbm(wpos * 1.6);
+		float dust = (1.0 - smoothstep(0.0, 1.4, hd - (dn - 0.5) * 0.8)) * 0.5 * wear;
+		col = mix(col, vec3(0.7, 0.6, 0.46) * (0.82 + 0.35 * dn), clamp(dust, 0.0, 0.8));
+	}
 	ALBEDO = col;
 	float r = tri(rough_tex, p, w).g;
 	ROUGHNESS = clamp(mix(0.5, 0.92, r) - chip * 0.25, 0.3, 1.0);

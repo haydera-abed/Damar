@@ -438,7 +438,9 @@ func apply_quality() -> void:
 	var vp := get_viewport()
 	# الجودة الفائقة: ظلال محيطية، إضاءة منعكسة بين الأسطح، انعكاسات، وضباب حجمي بأشعة شمس مرئية
 	var ultra := quality == 3
-	env_res.ssao_enabled = ultra
+	# SSAO يعمل فقط في عارض Forward+ (نسخة ألترا): نفعّله من الجودة العالية فيها
+	var fplus := RenderingServer.get_current_rendering_method() == "forward_plus"
+	env_res.ssao_enabled = ultra or (fplus and quality >= 2)
 	env_res.ssao_radius = 1.2
 	env_res.ssao_intensity = 2.6
 	env_res.ssao_light_affect = 0.15
