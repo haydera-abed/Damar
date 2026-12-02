@@ -1234,1089 +1234,40 @@ func _fx_test() -> void:
 		c.y = ground_y(c.x, c.z)
 		var cp: Vector3 = {"airstrike": Vector3(-10, 9, 17), "carpet": Vector3(-13, 11, 21), "artillery": Vector3(-9, 7, 15),
 			"supply": Vector3(-6, 5, 10), "paradrop": Vector3(-12, 6, 18), "ambush": Vector3(-6, 4, 9),
-			"emp": Vector3(-10, 8, 16), "reinforce": Vector3(-8, 6, 13)}.get(k, Vector3(0, 14, 26))
-		cam.position = c + cp
-		cam.look_at(c + Vector3(2, 2.5 if k != "paradrop" else 9.0, 0))
-		if k in ["airstrike", "carpet", "artillery", "emp"]:
+			"emp":
+			var m := Models.missile_model(Color(0.2, 0.5, 1.0))
+			# جسم معدني داكن بأحزمة متوهجة
+			var gun := Models.mat(Color(0.16, 0.17, 0.19), 0.45, 0.7)
+			for ch in m.get_children():
+				if ch is MeshInstance3D:
+					ch.material_override = gun
+			var glow := Models.mat(Color(0.4, 0.75, 1.0), 1.0, 0.0, 4.0, true)
+			for y in [1.6, 3.4, 5.2]:
+				Models.cy(m, 0.6, 0.22, Vector3(0, y, 0), glow)
+			Models.add(m, Models.cyl_mesh(0.0, 0.58, 1.4, 12), glow, Vector3(0, 7.2, 0))
+			m.scale = Vector3.ONE * 0.6
+			world.add_child(m)
+			m.global_position = sky
+			m.basis = Basis.looking_at(fr.call(0.8, -1.0, 0.5).normalized(), Vector3.UP) * Basis(Vector3.RIGHT, -PI / 2)
+			var lt := OmniLight3D.new()
+			lt.light_color = Color(0.4, 0.7, 1.0)
+			lt.light_energy = 4.0
+			lt.omni_range = 9.0
+			lt.position.y = 5.0
+			m.add_child(lt)
 			for i in 4:
-				var u := spawn_at(1, ["tank", "heavy_tank", "flak_tank", "jeep"][i], c + Vector3(-6 + i * 4, 0, randf_range(-3, 3)))
-				u.heading = 0.6
-				u.cmd_stop()
-			for i in 3:
-				var b := place_site(1, "turret", grid.nearest_free(grid.to_cell(c + Vector3(-8 + i * 8, 0, -9))))
-				b.finish_instantly()
-		teams[0].chosen = Data.POWERS.keys()
-		teams[0].cmd_points = 1.0e7
-		match k:
-			"supply":
-				fx.supply_drop(c)
-			"reinforce":
-				for i in 6:
-					var p2 := c + Vector3(-5 + (i % 3) * 5, 0, -2 + (i / 3) * 5)
-					fx.ambush_dust(p2)
-					spawn_at(0, ["tank", "tank", "rifle", "rifle", "rocket", "rifle"][i], p2)
-			_:
-				use_power(0, k, c)
-	match shot_fxt:
-		"boom":
-			cam.position = c + Vector3(0, 14, 26)
-			cam.look_at(c + Vector3(0, 3, 0))
-			fx.explosion(c + Vector3(-10, 0, 0), 0.4)
-			fx.explosion(c, 1.2)
-			fx.explosion(c + Vector3(11, 0, 0), 2.5)
-		"nuke":
-			cam.position = c + Vector3(0, 30, 110)
-			cam.look_at(c + Vector3(0, 22, 0))
-			fx._nuke(c, 1)
-		"missile":
-			cam.position = c + Vector3(-20, 18, 50)
-			cam.look_at(c + Vector3(10, 10, 0))
-			fx.superweapon("scud", 1, c + Vector3(-40, 2, 0), c + Vector3(30, 0, 0))
-			fx.strategic_missile(1, c + Vector3(-30, 2, 10), c + Vector3(60, 0, -20))
-	# يُشغَّل مع --fixed-fps 30 فيتقدم كل إطار 1/30 ثانية بالضبط
-	for i in int(shot_fxt_t * 30.0):
-		await get_tree().process_frame
-	shot_frames = 1
-	_take_shot()
-
-
-## صورة جوية للخريطة كاملة (لمعاينتها في القائمة)
-func _preview_shot() -> void:
-	fog.reveal_all = true
-	fog.update(self, 0)
-	_apply_visibility()
-	hud.root.visible = false
-	var size := Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL
-	var c := size * 0.5
-	var cam := Camera3D.new()
-	cam.fov = 45.0
-	cam.far = 1500.0
-	cam.attributes = CameraAttributesPractical.new()
-	add_child(cam)
-	cam.position = c + Vector3(0, size.x * 0.7, size.z * 0.6)
-	cam.look_at(c + Vector3(0, 0, size.z * 0.04), Vector3.UP)
-	cam.make_current()
-	for i in 40:
-		await get_tree().process_frame
-	_take_shot()
-
-
-func _shot_when_trailer() -> void:
-	while trailer.t < shot_trailer and (trailer.playing or shot_trailer > 0.0) and not (shot_trailer == 0.0 and trailer.menu_mode):
-		await get_tree().process_frame
-		if not trailer.playing and trailer.menu_mode and shot_trailer > 0.0 and trailer.t < shot_trailer:
-			break
-	for i in (3 if shot_trailer >= 0.0 else 20):
-		await get_tree().process_frame
-	_take_shot()
-
-
-func replay_trailer() -> void:
-	trailer_played = false
-	restart(false)
-
-
-## معركة العرض: كل الجيوش يقودها الكمبيوتر، قواعد جاهزة وجيشان يتصادمان في الوسط،
-## تُعرض خلف القائمة الرئيسية وفي العرض الافتتاحي
-func start_demo(with_trailer: bool) -> void:
-	demo = true
-	running = true
-	difficulty = saved_difficulty
-	fog.reveal_all = true
-	ais.clear()
-	for i in teams.size():
-		ais.append(AI.new(self, i, 2))
-		teams[i].money += 3000
-	_demo_setup()
-	hud.show_menu(false)
-	hud.top_bar.visible = false
-	hud.bottom.visible = false
-	hud.powers_box.visible = false
-	hud.overlay.visible = false
-	trailer = Trailer.new()
-	trailer.main = self
-	add_child(trailer)
-	if with_trailer:
-		trailer_played = true
-		trailer.play()
-	else:
-		trailer.to_menu(false)
-
-
-func _demo_setup() -> void:
-	for t in teams.size():
-		var ai: AI = ais[t]
-		for k0 in ["power", "barracks", "refinery", "factory", "power", "turret"]:
-			var k := Data.faction_defense(k0, teams[t].faction)
-			if not k in Data.FACTIONS[teams[t].faction].build and k != "power":
-				continue
-			var c := ai._find_spot(k)
-			if c.x >= 0:
-				place_site(t, k, c).finish_instantly()
-	# جيشان متقابلان قرب الوسط
-	var a := grid.to_world(base_cells[0])
-	var b := grid.to_world(base_cells[1])
-	for side in 2:
-		var team := side
-		var fac: Dictionary = Data.FACTIONS[teams[team].faction]
-		var veh: Array = fac.produces.factory.filter(func(k) -> bool: return not Data.UNITS[k].get("jet", false))
-		var inf: Array = fac.produces.barracks
-		var from := a.lerp(b, 0.3 if side == 0 else 0.7)
-		var to := b if side == 0 else a
-		var dir := (to - from).normalized()
-		var right := dir.cross(Vector3.UP)
-		var list: Array = []
-		for i in 5:
-			list.append(veh[(i + 1) % veh.size()])
-		for i in 8:
-			list.append(inf[i % inf.size()])
-		for i in list.size():
-			var row := i / 4
-			var col := i % 4
-			var p := from - dir * row * 5.0 + right * (col - 1.5) * 5.0
-			var cell := grid.nearest_free(grid.to_cell(p))
-			var u := spawn_at(team, list[i], grid.to_world(cell))
-			u.heading = atan2(dir.x, dir.z)
-			u.cmd_move(to, true)
-
-
-## نهاية مهمة في الحملة
-func campaign_end(won: bool, reason: String) -> void:
-	if game_over:
-		return
-	game_over = true
-	var p := teams[0]
-	var stats := "المدة: %d:%02d\nالوحدات المنتجة: %d\nالوحدات المفقودة: %d\nالأعداء المدمَّرون: %d" % [
-		int(time) / 60, int(time) % 60, p.units_built, p.units_lost, p.kills]
-	if won:
-		Campaign.save_progress(campaign_mission)
-		if mission.has("outro"):
-			stats = String(mission.outro) + "\n\n" + stats
-	else:
-		stats = reason + "\n\n" + stats
-		if mission.has("time_limit") and time >= float(mission.time_limit):
-			fx.superweapon("nuke", 1, grid.to_world(base_cells[1]) + Vector3(0, 4, 0), grid.to_world(base_cells[0]))
-	if autotest:
-		print("CAMPAIGN END won=%s mission=%d time=%.0f %s" % [won, campaign_mission, time, reason])
-		_print_report()
-		get_tree().quit(0)
-		return
-	fog.reveal_all = true
-	fog.update(self, 0)
-	_apply_visibility()
-	hud.show_end(won, stats)
-	audio.play_music("victory" if won else "defeat", 1.0)
-	audio.say("victory" if won else "defeat", true)
-
-
-func start_mission(i: int) -> void:
-	campaign_mission = i
-	tutorial_mode = false
-	restart(true)
-
-
-func hostile(a: int, b: int) -> bool:
-	return a >= 0 and b >= 0 and teams[a].alliance != teams[b].alliance
-
-
-func allied(a: int, b: int) -> bool:
-	return a >= 0 and b >= 0 and teams[a].alliance == teams[b].alliance
-
-
-## يبدأ معركة جديدة بإعدادات القائمة (خريطة، جيش، فرق) بإعادة تحميل المشهد
-func start_from_menu(map_i: int, faction: int, teams_mode: bool) -> void:
-	campaign_mission = -1
-	saved_map = map_i
-	saved_faction = faction
-	saved_teams = teams_mode
-	if demo:
-		restart(true)
-	elif map_i == map_index and faction == player_faction and (teams_mode and map_def.players == 4) == team_mode:
-		start_game()
-	else:
-		restart(true)
-
-
-## الدرس التعليمي: خريطة الصحراء، جبهة الصقر، خصم سهل لا يهاجم حتى النهاية
-func start_tutorial() -> void:
-	campaign_mission = -1
-	saved_map = 0
-	saved_faction = 0
-	saved_teams = false
-	difficulty = 0
-	tutorial_mode = true
-	restart(true)
-
-
-## متابعة المعركة المحفوظة من القائمة الرئيسية
-func resume_saved() -> void:
-	var d := SaveGame.read()
-	if d.is_empty():
-		hud.msg("لا توجد معركة محفوظة صالحة", Color(1, 0.5, 0.4))
-		return
-	saved_map = int(d.map)
-	saved_teams = bool(d.tm)
-	saved_faction = int(d.teams[0].f)
-	difficulty = int(d.dif)
-	pending_load = d
-	campaign_mission = -1
-	restart(true)
-
-
-func save_and_quit() -> void:
-	if running and not game_over:
-		SaveGame.write(self)
-	restart(false)
-
-
-## يحفظ عند إغلاق اللعبة أو انتقالها للخلفية (مكالمة، تطبيق آخر)
-func toggle_pause() -> void:
-	if game_over or not running:
-		return
-	if net_host or net_client:
-		# اللعب الجماعي: القائمة تظهر لكن المعركة لا تتوقف
-		hud.show_pause(not hud.pause_panel.visible)
-		return
-	get_tree().paused = not get_tree().paused
-	hud.show_pause(get_tree().paused)
-
-
-func restart(skip: bool) -> void:
-	if net_host or net_client:
-		Net.leave()
-	skip_menu = skip
-	if not skip:
-		campaign_mission = -1
-	saved_difficulty = difficulty
-	get_tree().paused = false
-	Engine.time_scale = 1.0
-	get_tree().reload_current_scene()
-
-
-func on_key(k: Key) -> void:
-	match k:
-		KEY_ESCAPE:
-			if placing != "" or targeting != "":
-				cancel_modes()
-			else:
-				toggle_pause()
-		KEY_P:
-			toggle_pause()
-		KEY_Q:
-			select_army()
-		KEY_X:
-			stop_selected()
-		KEY_H:
-			for b in buildings:
-				if b.team == 0 and b.kind == "hq":
-					input_ctrl.center_on(b.position)
-
-
-# ------------------------------------------------------------------ الحلقة الرئيسية
-
-func _physics_process(delta: float) -> void:
-	if not running or game_over:
-		return
-	time += delta
-	# حفظ تلقائي كل دقيقة (لا يحفظ في الاختبارات واللقطات)
-	autosave_t -= delta
-	if autosave_t <= 0.0:
-		autosave_t = 60.0
-		if not autotest and not demo and mission.is_empty() and shot_path == "" and not (net_host or net_client):
-			SaveGame.write(self)
-	if net_client:
-		_client_tick(delta)
-		return
-	_rebuild_buckets()
-	for u in units.duplicate():
-		if u.alive:
-			u.tick(delta)
-	_separate()
-	for b in buildings.duplicate():
-		if b.alive:
-			b.tick(delta)
-	for st in structures:
-		st.tick(delta)
-	for t in teams:
-		if t.count("hq") > 0:
-			t.money += 4.0 * delta
-	for ai in ais:
-		# في الدرس التعليمي: الخصم يبني فقط ولا يهاجم حتى خطوة الهجوم
-		if tutorial and not tutorial.enemy_active() and ai.team != 0:
-			continue
-		ai.tick(delta)
-	_silo_warnings()
-	_announcer_checks()
-	fog_t -= delta
-	if fog_t <= 0.0:
-		fog_t = 0.25
-		_victory_t -= 0.25
-		if _victory_t <= 0.0:
-			_victory_t = 2.0
-			_check_victory()
-		fog.update(self, 0)
-		_apply_visibility()
-		_flush_ore()
-	if placing != "":
-		_update_ghost_validity()
-	if shot_path != "" and not demo and shot_fxt == "":
-		if time >= shot_time and not shot_done:
-			shot_done = true
-			Engine.time_scale = 1.0
-			if shot_showcase:
-				running = true
-			_frame_battle()
-			_take_shot.call_deferred()
-	elif autotest:
-		_autotest_step(delta)
-
-
-func build_speed(team: int) -> float:
-	var t := teams[team]
-	return (0.5 if t.low_power() else 1.0) * t.prod_mult * t.ftrait("build_mult")
-
-
-func _rebuild_buckets() -> void:
-	buckets.clear()
-	for u in units:
-		var k := Vector2i(floori(u.position.x / 8.0), floori(u.position.z / 8.0))
-		if buckets.has(k):
-			buckets[k].append(u)
-		else:
-			buckets[k] = [u]
-
-
-func _separate() -> void:
-	for k in buckets:
-		var here: Array = buckets[k]
-		for u in here:
-			if not u.alive:
-				continue
-			var uid: int = u.get_instance_id()
-			for dy in range(-1, 2):
-				for dx in range(-1, 2):
-					var nk: Vector2i = k + Vector2i(dx, dy)
-					if not buckets.has(nk):
-						continue
-					for v in buckets[nk]:
-						if v.get_instance_id() <= uid or not v.alive or v.air != u.air:
-							continue
-						var dvec := Vector2(v.position.x - u.position.x, v.position.z - u.position.z)
-						var md: float = u.radius + v.radius
-						var dd := dvec.length_squared()
-						if dd >= md * md:
-							continue
-						var d := sqrt(dd)
-						var n := dvec / d if d > 0.001 else Vector2(randf() - 0.5, randf() - 0.5).normalized()
-						var overlap := (md - d) * 0.5
-						var wu: float = v.radius / md
-						var wv: float = u.radius / md
-						if u.moving and not v.moving:
-							wu *= 0.4
-						elif v.moving and not u.moving:
-							wv *= 0.4
-						var pu: Vector3 = u.position - Vector3(n.x, 0, n.y) * overlap * wu
-						var pv: Vector3 = v.position + Vector3(n.x, 0, n.y) * overlap * wv
-						if u.air:
-							u.position = clamp_to_map(pu)
-							v.position = clamp_to_map(pv)
-						else:
-							u.position = resolve_move(u.position, pu)
-							v.position = resolve_move(v.position, pv)
-
-
-func clamp_to_map(p: Vector3) -> Vector3:
-	var lim := Vector2(Data.MAP_W, Data.MAP_H) * C
-	return Vector3(clampf(p.x, 2.0, lim.x - 2.0), p.y, clampf(p.z, 2.0, lim.y - 2.0))
-
-
-func resolve_move(from: Vector3, to: Vector3) -> Vector3:
-	var lim := Vector2(Data.MAP_W, Data.MAP_H) * C
-	to.x = clampf(to.x, 0.5, lim.x - 0.5)
-	to.z = clampf(to.z, 0.5, lim.y - 0.5)
-	to.y = from.y
-	if grid.is_free(grid.to_cell(to)) or not grid.is_free(grid.to_cell(from)):
-		return to
-	var tx := Vector3(to.x, from.y, from.z)
-	if grid.is_free(grid.to_cell(tx)):
-		return tx
-	var tz := Vector3(from.x, from.y, to.z)
-	if grid.is_free(grid.to_cell(tz)):
-		return tz
-	return from
-
-
-func _apply_visibility() -> void:
-	for u in units:
-		if not allied(u.team, 0):
-			u.visible = fog.is_visible(grid.to_cell(u.position)) and (not u.stealthed() or detected(u, 0))
-			if not u.visible and u.selected:
-				selection.erase(u)
-				u.set_selected(false)
-	for s in structures:
-		if not s.seen and fog.is_explored(s.origin):
-			s.seen = true
-		s.visible = s.seen or fog.reveal_all
-	for b in buildings:
-		if not allied(b.team, 0):
-			if not b.seen:
-				for y in range(b.size.y):
-					for x in range(b.size.x):
-						if fog.is_visible(b.origin + Vector2i(x, y)):
-							b.seen = true
-			b.visible = b.seen or fog.reveal_all
-			if b.stealthed():
-				b.visible = detected(b, 0)
-	for i in range(props.size() - 1, -1, -1):
-		var p: Array = props[i]
-		if not is_instance_valid(p[0]):
-			props.remove_at(i)
-		elif fog.is_explored(p[1]):
-			(p[0] as Node3D).visible = true
-			props.remove_at(i)
-
-
-func visible_to_player(e: Entity) -> bool:
-	if allied(e.team, 0):
-		return true
-	if e.is_building():
-		return e.seen or fog.reveal_all
-	return fog.is_visible(grid.to_cell(e.position))
-
-
-# ------------------------------------------------------------------ الاستعلامات
-
-## هل يكشف الفريق هذا الكيان الخفيّ؟ (رادار، وحدات استطلاع، أو قرب شديد)
-func detected(e: Entity, team: int) -> bool:
-	var p := e.position
-	for b in buildings:
-		var dr: float = b.data.get("detector", 0.0)
-		if dr > 0.0 and b.complete and allied(b.team, team) and b.position.distance_to(p) < dr:
-			return true
-	for u in units:
-		if not u.alive or not allied(u.team, team):
-			continue
-		var r: float = u.data.get("detector", 0.0) if not u.stealthed() else 0.0
-		if Vector2(u.position.x - p.x, u.position.z - p.z).length() < maxf(r, 2.2):
-			return true
-	return false
-
-
-func find_enemy(p: Vector3, team: int, r: float, weapon: Dictionary):
-	var best = null
-	var best_score := INF
-	var min_r: float = weapon.get("min_range", 0.0)
-	var br := int(ceil(r / 8.0))
-	var bk := Vector2i(floori(p.x / 8.0), floori(p.z / 8.0))
-	for dy in range(-br, br + 1):
-		for dx in range(-br, br + 1):
-			var k := bk + Vector2i(dx, dy)
-			if not buckets.has(k):
-				continue
-			for u in buckets[k]:
-				if not hostile(u.team, team) or not u.alive or not u.hittable_by(weapon):
-					continue
-				if u.stealthed() and not detected(u, team):
-					continue
-				var d: float = u.edge_distance(p)
-				if d > r or d < min_r:
-					continue
-				var score := d + (0.0 if u.can_attack() else 6.0)
-				if score < best_score:
-					best_score = score
-					best = u
-	if weapon.mult[Data.ARMOR_BUILDING] > 0.0:
-		for b in buildings:
-			if not hostile(b.team, team) or not b.alive:
-				continue
-			if b.stealthed() and not detected(b, team):
-				continue
-			var d: float = b.edge_distance(p)
-			if d > r or d < min_r:
-				continue
-			var score := d + (2.0 if b.weapon.size() > 0 else 12.0)
-			if score < best_score:
-				best_score = score
-				best = b
-		# المباني المدنية التي يحتلها العدو
-		for s in structures:
-			if s.alive and s.hittable_by(weapon) and hostile(s.team, team):
-				var d: float = s.edge_distance(p)
-				if d <= r and d >= min_r and d + 1.0 < best_score:
-					best_score = d + 1.0
-					best = s
-	return best
-
-
-func find_ore(p: Vector3, max_r: int) -> Vector2i:
-	var c := grid.to_cell(p)
-	if grid.ore_at(c) > 0.0:
-		return c
-	for r in range(1, max_r + 1):
-		var best := Vector2i(-1, -1)
-		var bd := INF
-		for i in range(-r, r + 1):
-			for cand: Vector2i in [Vector2i(c.x + i, c.y - r), Vector2i(c.x + i, c.y + r),
-					Vector2i(c.x - r, c.y + i), Vector2i(c.x + r, c.y + i)]:
-				if grid.ore_at(cand) > 0.0:
-					var d := Vector2(cand - c).length_squared()
-					if d < bd:
-						bd = d
-						best = cand
-		if best.x >= 0:
-			return best
-	return Vector2i(-1, -1)
-
-
-func find_dock(team: int, p: Vector3):
-	var best = null
-	var bd := INF
-	for b in buildings:
-		if b.team == team and b.alive and b.complete and (b.kind == "refinery" or b.kind == "hq"):
-			var d: float = b.position.distance_squared_to(p) * (1.0 if b.kind == "refinery" else 1.6)
-			if d < bd:
-				bd = d
-				best = b
-	return best
-
-
-func on_ore_changed(c: Vector2i) -> void:
-	if net_host:
-		net_emit("ore", [c.x, c.y, grid.ore_at(c)])
-	ore_dirty[grid.idx(c)] = true
-
-
-func _flush_ore() -> void:
-	if ore_models:
-		var hidden := Basis().scaled(Vector3.ONE * 0.001)
-		for i in ore_dirty:
-			if not ore_cells.has(i):
-				continue
-			var c: Dictionary = ore_cells[i]
-			var f: float = clampf(grid.ore[i] / maxf(grid.ore_init[i], 1.0), 0.0, 1.0)
-			var base: int = c.base
-			var lvl := 0 if grid.ore[i] <= 0.0 else clampi(ceili(f * base), 1, base)
-			for v in 3:
-				var slot: int = c.slots[v]
-				var xf: Transform3D = ore_vxf[v][slot]
-				var show := lvl > 0 and v == 3 - lvl
-				(ore_mms[v] as MultiMesh).set_instance_transform(slot, xf if show else Transform3D(hidden, xf.origin))
-		ore_dirty.clear()
-		return
-	for i in ore_dirty:
-		if not ore_inst.has(i):
-			continue
-		var f: float = clampf(grid.ore[i] / maxf(grid.ore_init[i], 1.0), 0.0, 1.0)
-		var list: Array = ore_inst[i]
-		var keep := int(ceil(f * list.size()))
-		for j in list.size():
-			var k: int = list[j]
-			var xf: Transform3D = ore_xf[k]
-			# الصناديق العلوية تختفي أولاً
-			var s := 1.0 if j < keep else 0.001
-			ore_mm.set_instance_transform(k, Transform3D(xf.basis.scaled(Vector3(s, s, s)), xf.origin))
-	ore_dirty.clear()
-
-
-func deposit(team: int, amount: float) -> void:
-	if net_client:
-		return
-	var t := teams[team]
-	var v := amount * t.income_mult * (1.25 if t.has_up("supply_lines") else 1.0)
-	t.money += v
-	t.harvested += v
-
-
-func apply_hit(target, dmg: float, attacker) -> void:
-	if net_client:
-		if Entity.valid(target) and allied(target.team, 0):
-			audio.combat()
-		return
-	if Entity.valid(target):
-		if allied(target.team, 0) or (is_instance_valid(attacker) and allied(attacker.team, 0)):
-			audio.combat()
-		target.take_damage(dmg, attacker if is_instance_valid(attacker) else null)
-
-
-## ضرر منطقة (قصف، قنابل، الصاروخ الاستراتيجي) لكل ما ليس من الفريق
-func area_damage(p: Vector3, r: float, dmg: float, team: int) -> void:
-	splash_damage(p, r, dmg, team, null, 0.6)
-
-
-## ضرر منطقة لكل ما هو معادٍ للفريق (قصف، مدفعية، راجمات، قنابل)
-func splash_damage(p: Vector3, r: float, dmg: float, team: int, attacker, falloff := 0.5) -> void:
-	if net_client:
-		return
-	for list: Array in [units.duplicate(), buildings.duplicate(), structures]:
-		for e in list:
-			if not e.alive or (team >= 0 and not hostile(e.team, team)):
-				continue
-			if e is Structure and (e.team < 0 or e.is_oil()):
-				continue
-			var d: float = e.edge_distance(p)
-			if d > r:
-				continue
-			var f := 1.0 - d / r * falloff
-			if e.is_air():
-				f *= 0.4
-			var was_alive: bool = e.alive
-			e.take_damage(dmg * f, attacker if Entity.valid(attacker) else null)
-			if was_alive and not e.alive and team >= 0 and not Entity.valid(attacker):
-				teams[team].cmd_points += e.cost()
-				teams[team].kills += 1
-
-
-func on_entity_died(e: Entity, attacker) -> void:
-	var t := teams[e.team]
-	if Entity.valid(attacker) and attacker.team != e.team:
-		var at := teams[attacker.team]
-		at.kills += 1
-		at.cmd_points += e.cost()
-		var rk := at.rank()
-		attacker.gain_xp(e.cost())
-		if attacker.team == 0 and at.rank() > rk:
-			pass
-	if e in selection:
-		selection.erase(e)
-		hud.selection_changed()
-	if e.is_building():
-		if e is Building and not e.occupants.is_empty():
-			e.eject(0.5)
-		# آخر مدخل للأنفاق: تضيع الوحدات بداخلها
-		if e is Building and e.kind == "tunnel":
-			var left := 0
-			for b2 in buildings:
-				if b2 != e and b2.team == e.team and b2.kind == "tunnel" and b2.alive:
-					left += 1
-			if left == 0:
-				for lu in t.tunnel_pool:
-					if is_instance_valid(lu):
-						lu.queue_free()
-				t.tunnel_pool.clear()
-		fx.building_destroyed(e)
-		if e.data.get("meltdown", false):
-			# انهيار المفاعل: انفجار هائل وإشعاع يؤذي كل من حوله
-			fx.explosion(e.position + Vector3(0, 2, 0), 3.5)
-			splash_damage(e.position, 14.0, 900.0, -1, null, 0.6)
-			fx.zones.append({"kind": "radiation", "team": -1, "t": 0.0, "dur": 15.0, "pos": e.position, "r": 10.0, "dps": 40.0, "tick": 1.0})
-		_remove_building(e)
-		t.buildings_lost += 1
-		if e.team == 0:
-			hud.msg("فقدنا: " + e.data.name, Color(1, 0.5, 0.4))
-	else:
-		var u: Unit = e
-		if not u.passengers.is_empty():
-			u.unload(0.5)
-		if u.is_vehicle:
-			fx.explosion(e.position + Vector3(0, 0.8, 0), 1.0)
-			fx.wreck(u)
-		else:
-			fx.explosion(e.position + Vector3(0, 0.6, 0), 0.15, false)
-			fx.corpse(u)
-		units.erase(e)
-		t.units_lost += 1
-		net_emit("rm", [e.nid])
-		by_nid.erase(e.nid)
-		e.queue_free()
-	_check_victory()
-
-
-func on_rank_up(e: Entity) -> void:
-	if e.team == 0 and e.visible:
-		fx.marker(e.position, Color(1.0, 0.85, 0.3))
-
-
-func _remove_building(b: Building) -> void:
-	net_emit("rm", [b.nid])
-	by_nid.erase(b.nid)
-	buildings.erase(b)
-	for y in b.size.y:
-		for x in b.size.x:
-			grid.set_block(b.origin + Vector2i(x, y), MapGrid.FREE)
-	if b.complete:
-		teams[b.team].remove_building(b.kind)
-	b.queue_free()
-
-
-func _check_victory() -> void:
-	if game_over or demo:
-		return
-	# الفريق يُهزم إذا لم يبقَ له مبنى حقيقي (غير الجدران والألغام) ولا جرافة
-	var alive := {}
-	var left := {}          # الأهداف المتبقية لكل فريق
-	for b in buildings:
-		if b.alive and not b.kind in ["wall", "minefield", "demo_trap"]:
-			alive[b.team] = true
-			left[b.team] = left.get(b.team, []) + [b]
-	for u in units:
-		if u.alive and u.is_dozer():
-			alive[u.team] = true
-			left[u.team] = left.get(u.team, []) + [u]
-	_reveal_last(left)
-	for t in teams:
-		if not t.defeated and not alive.has(t.id):
-			t.defeated = true
-			if t.id != 0:
-				hud.msg(("سقط حليفك: " if allied(t.id, 0) else "هُزم: ") + Data.TEAM_LABELS[t.id], Color(1.0, 0.8, 0.4))
-	var alliances := {}
-	for t in teams:
-		if not t.defeated:
-			alliances[t.alliance] = true
-	if not mission.is_empty():
-		# في الحملة يحدد مدير المهمة النصر؛ الهزيمة عند سقوط قاعدتك (وحليفك إن وُجد)
-		var lost := teams[0].defeated
-		if lost and team_mode:
-			for t in teams:
-				if allied(t.id, 0) and not t.defeated:
-					lost = false
-		if lost:
-			campaign_end(false, "سقطت قاعدتك.")
-		return
-	if net_host:
-		# اللعب الجماعي: لا تنتهي المعركة حتى يبقى تحالف واحد، ولو هُزم المضيف
-		if teams[0].defeated and not _net_lost_shown:
-			_net_lost_shown = true
-			fog.reveal_all = true
-			hud.show_end(false, "هُزم جيشك — المعركة مستمرة بين البقية")
-		if alliances.size() > 1:
-			return
-		var win_all: int = alliances.keys()[0] if alliances.size() == 1 else -1
-		Net.send_over(win_all)
-		net_over(win_all)
-		return
-	if alliances.size() > 1 and not teams[0].defeated:
-		return
-	if alliances.size() > 1 and teams[0].defeated and team_mode:
-		# حليفك ما زال يقاتل
-		var ally_alive := false
-		for t in teams:
-			if allied(t.id, 0) and not t.defeated:
-				ally_alive = true
-		if ally_alive:
-			return
-	game_over = true
-	SaveGame.delete()
-	var won: bool = alliances.has(teams[0].alliance) and alliances.size() == 1
-	var p := teams[0]
-	var stats := "المدة: %d:%02d\nالموارد المحصودة: $%d\nالوحدات المنتجة: %d\nالوحدات المفقودة: %d\nالأعداء المدمَّرون: %d\nرتبة القائد: %d" % [
-		int(time) / 60, int(time) % 60, int(p.harvested), p.units_built, p.units_lost, p.kills, p.rank()]
-	if autotest:
-		var winner := -1
-		for t in teams:
-			if not t.defeated:
-				winner = t.alliance
-		print("AUTOTEST GAME OVER winner_alliance=%d time=%.0f map=%s" % [winner, time, map_def.name])
-		_print_report()
-		get_tree().quit(0)
-		return
-	fog.reveal_all = true
-	fog.update(self, 0)
-	_apply_visibility()
-	hud.show_end(won, stats)
-	audio.play_music("victory" if won else "defeat", 1.0)
-	audio.say("victory" if won else "defeat", true)
-
-
-# ------------------------------------------------------------------ التشييد والإنتاج
-
-func _footprint_y(kind: String, o: Vector2i) -> float:
-	var s: Vector2i = Data.BUILDINGS[kind].size
-	return _ground_level(o, s)
-
-
-## الارتفاع الذي تُسوّى إليه الأرض تحت مبنى (متوسط الأركان والوسط)
-func _ground_level(o: Vector2i, s: Vector2i) -> float:
-	var y := 0.0
-	for p: Vector2 in [Vector2(o.x, o.y), Vector2(o.x + s.x, o.y), Vector2(o.x, o.y + s.y), Vector2(o.x + s.x, o.y + s.y),
-			Vector2(o.x + s.x * 0.5, o.y + s.y * 0.5)]:
-		y += terrain.height(p.x * C, p.y * C)
-	return y / 5.0
-
-
-## يسوّي الأرض تحت المبنى ويضع أرضية ترابية/خرسانية تمزجه بما حوله
-func _settle(e: Node3D, o: Vector2i, s: Vector2i, y: float) -> void:
-	var r := Rect2(Vector2(o) * C, Vector2(s) * C)
-	terrain.flatten(r.grow(0.4), y, 3.5)
-	e.add_child(Models.ground_pad(s.x * C, s.y * C))
-
-
-## يضع موقع بناء (المال يُخصم من المستدعي)
-func place_site(team: int, kind: String, o: Vector2i) -> Building:
-	var b := Building.new()
-	var gy := _footprint_y(kind, o)
-	b.setup(self, team, kind, o, gy)
-	_reg(b)
-	world.add_child(b)
-	_settle(b, o, b.size, gy)
-	buildings.append(b)
-	for y in b.size.y:
-		for x in b.size.x:
-			if not Data.BUILDINGS[kind].get("mine", false):   # الألغام لا تعيق الحركة
-				grid.set_block(o + Vector2i(x, y), MapGrid.BUILDING)
-	# أزل الزينة تحت المبنى
-	var r := b.rect().grow(0.5)
-	for n in world.get_children():
-		if n is Node3D and not (n is Entity) and not (n is MultiMeshInstance3D) and not (n is MeshInstance3D):
-			if r.has_point(Vector2(n.position.x, n.position.z)):
-				n.queue_free()
-	return b
-
-
-func on_building_complete(b: Building) -> void:
-	var t := teams[b.team]
-	t.add_building(b.kind)
-	if loading:
-		return
-	if b.kind == "refinery" and not net_client:
-		var h := spawn_unit(b.team, "harvester", b)
-		h.auto_gather()
-	if b.team == 0 and running:
-		hud.msg("اكتمل بناء: " + b.data.name, Color(0.5, 1.0, 0.6))
-		hud.refresh_commands()
-		audio.say("built")
-		haptic(30)
-
-
-func can_build(team: int, kind: String) -> bool:
-	var t := teams[team]
-	if team == 0 and mission.has("builds") and not kind in mission.builds:
-		# قائمة المهمة تذكر الدفاعات العامة: نقبل الدفاع المكافئ لجيش اللاعب
-		var ok := false
-		for g in mission.builds:
-			if Data.faction_defense(g, t.faction) == kind:
-				ok = true
-		if not ok:
-			return false
-	return t.building_count() > 0 and t.has_all(Data.BUILDINGS[kind].requires)
-
-
-func can_place(team: int, kind: String, o: Vector2i, margin := 0) -> bool:
-	var s: Vector2i = Data.BUILDINGS[kind].size
-	for y in range(-margin, s.y + margin):
-		for x in range(-margin, s.x + margin):
-			var c := o + Vector2i(x, y)
-			var inside := x >= 0 and y >= 0 and x < s.x and y < s.y
-			if inside:
-				if not grid.is_free(c) or grid.ore[grid.idx(c)] > 0.0:
-					return false
-			elif grid.in_bounds(c) and grid.blocked[grid.idx(c)] == MapGrid.BUILDING:
-				return false
-	var r := Rect2(o.x * C, o.y * C, s.x * C, s.y * C)
-	for u in units:
-		if not u.air and r.grow(0.3).has_point(Vector2(u.position.x, u.position.z)):
-			return false
-	for b in buildings:
-		if b.team == team and b.alive and b.complete and b.rect().grow(Data.BUILD_RADIUS).intersects(r):
-			return true
-	return false
-
-
-## يبدأ مبنى جديداً: يخصم المال ويرسل الجرافات
-func order_build(team: int, kind: String, o: Vector2i, dozers: Array) -> Building:
-	if net_client:
-		if can_place(0, kind, o) and teams[0].money >= Data.BUILDINGS[kind].cost:
-			net_cmd_main("order_build", [kind, o, dozers])
-			return _net_dummy()
-		return null
-	var t := teams[team]
-	var cost: float = Data.BUILDINGS[kind].cost
-	if t.money < cost or not can_build(team, kind) or not can_place(team, kind, o):
-		return null
-	t.money -= cost
-	var site := place_site(team, kind, o)
-	for d in dozers:
-		if Entity.valid(d):
-			d.cmd_build(site)
-	return site
-
-
-func can_queue(team: int, kind: String) -> bool:
-	var d: Dictionary = Data.UNITS[kind]
-	var t := teams[team]
-	if d.get("hero", false):
-		# بطل واحد فقط في كل مرة
-		for u in units:
-			if u.alive and u.team == team and u.kind == kind:
-				return false
-		for b in buildings:
-			if b.team == team and b.alive and kind in b.queue:
-				return false
-	return kind in t.produces(d.producer) and t.count(d.producer) > 0 and t.has_all(d.requires)
-
-
-func cost_of(team: int, kind: String) -> int:
-	return Data.unit_cost(kind, teams[team].faction)
-
-
-func _producer_for(team: int, kind: String):
-	var best = null
-	var bq := 999
-	for b in buildings:
-		if b.team == team and b.alive and b.can_produce(kind) and b.queue.size() < bq:
-			bq = b.queue.size()
-			best = b
-	return best
-
-
-func queue_unit(team: int, kind: String, src = null) -> bool:
-	if net_client:
-		net_cmd_main("queue_unit", [kind, src])
-		return true
-	var t := teams[team]
-	var d: Dictionary = Data.UNITS[kind]
-	if src == null:
-		src = _producer_for(team, kind)
-	var c := cost_of(team, kind)
-	if src == null or not can_queue(team, kind) or t.money < c or src.queue.size() >= 9:
-		return false
-	t.money -= c
-	src.queue.append(kind)
-	return true
-
-
-## هل الترقية قيد البحث أو مكتملة؟
-func upgrade_state(team: int, k: String) -> int:
-	if teams[team].has_up(k):
-		return 2
-	for b in buildings:
-		if b.team == team and ("@" + k) in b.queue:
-			return 1
-	return 0
-
-
-func can_research(team: int, k: String) -> bool:
-	return upgrade_state(team, k) == 0 and teams[team].count(Data.UPGRADES[k].at) > 0
-
-
-func queue_upgrade(team: int, k: String, src = null) -> bool:
-	if net_client:
-		net_cmd_main("queue_upgrade", [k, src])
-		return true
-	var t := teams[team]
-	var u: Dictionary = Data.UPGRADES[k]
-	if src == null:
-		for b in buildings:
-			if b.team == team and b.complete and b.kind == u.at:
-				src = b
-				break
-	if src == null or not can_research(team, k) or t.money < u.cost or src.queue.size() >= 9:
-		return false
-	t.money -= u.cost
-	src.queue.append("@" + k)
-	return true
-
-
-func on_upgrade_done(team: int, k: String) -> void:
-	var t := teams[team]
-	t.upgrades[k] = true
-	# ترقيات ظاهرة: أكياس رمل حول المباني، ودروع إضافية على جوانب المركبات
-	if k == "control_rods":
-		# الطاقة الإضافية للمحطات الموجودة
-		t.power_made += int(Data.BUILDINGS.power.power * 0.6) * t.count("power")
-	if k == "fortify":
-		for b in buildings:
-			if b.team == team and b.complete and b.alive:
-				b.fortify_visual()
-	if k == "composite":
-		for u in units:
-			if u.team == team and u.alive and u.is_vehicle and not u.air:
-				u.armor_visual()
-	# تطبيق زيادة الصحة على ما هو موجود الآن
-	for list: Array in [units, buildings]:
-		for e in list:
-			if e.team != team or not e.alive:
-				continue
-			var before: float = e.max_hp
-			var want: float = 1.0
-			match k:
-				"composite":
-					want = 1.25 if (e is Unit and e.is_vehicle and not e.air) else 1.0
-				"body_armor":
-					want = 1.2 if (e is Unit and not e.is_vehicle) else 1.0
-				"fortify":
-					want = 1.3 if e.is_building() else 1.0
-			if want != 1.0:
-				e.max_hp = before * want
-				e.hp *= want
-	if team == 0:
-		hud.msg("اكتمل البحث: " + Data.UPGRADES[k].name, Color(0.6, 1.0, 0.7))
-		audio.say("built")
-		haptic(30)
-		hud.refresh_commands()
-
-
-func cancel_unit(team: int, kind: String, src) -> bool:
-	if net_client:
-		net_cmd_main("cancel_unit", [kind, src])
-		return true
-	if src == null:
-		return false
-	var i: int = src.queue.rfind(kind)
-	if i < 0:
-		return false
-	src.queue.remove_at(i)
-	teams[team].money += Data.UPGRADES[kind.substr(1)].cost if kind.begins_with("@") else cost_of(team, kind)
-	if i == 0:
-		src.qprog = 0.0
-	return true
-
-
-func on_unit_produced(b: Building, kind: String) -> void:
-	b.open_door()
-	var u := spawn_unit(b.team, kind, b)
-	if u.jet:
-		# الطائرة النفاثة تقف على مدرج المطار حتى تُرسل
-		u.position = b.position
-		u.assign_pad()
-		u.position = u.pad
-		u.landed = true
-		u.heading = u.pad_heading
-	elif kind == "harvester":
-		u.auto_gather()
-	elif kind != "dozer":
-		u.cmd_move(b.rally + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
-	if b.team == 0:
-		hud.msg("وحدة جاهزة: " + Data.UNITS[kind].name, Color(0.7, 0.9, 1.0))
-		audio.say("unit_ready")
-
-
-func spawn_unit(team: int, kind: String, src: Building) -> Unit:
-	var u := Unit.new()
-	u.setup(self, team, kind)
-	_reg(u)
-	world.add_child(u)
-	var c := grid.nearest_free(grid.to_cell(src.dock_point()))
-	u.position = grid.to_world(c) + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
-	u.position.y = ground_y(u.position.x, u.position.z)
-	u.heading = 0.0
-	units.append(u)
-	teams[team].units_built += 1
-	if teams[team].has_up("composite"):
-		u.armor_visual()
-	return u
-
-
-# ------------------------------------------------------------------ قدرات القائد والصاروخ
-
-func use_power(team: int, k: String, target: Vector3) -> bool:
-	if net_client:
-		net_cmd_main("use_power", [k, target])
-		return true
-	var t := teams[team]
-	if not t.power_available(k, time):
-		return false
-	t.power_ready[k] = time + Data.POWERS[k].cooldown
-	match k:
-		"supply":
-			var hq = null
-			for b in buildings:
-				if b.team == team and b.kind == "hq":
-					hq = b
-			var p: Vector3 = (hq.dock_point() + Vector3(4, 0, 2)) if hq else target
-			fx.supply_drop(p)
-			t.money += 1500.0
-			if team == 0:
-				hud.msg("وصلت الإمدادات: +$1500", Color(1.0, 0.85, 0.4))
+				var ring := MeshInstance3D.new()
+				var tm := TorusMesh.new()
+				tm.inner_radius = 1.3 + i * 0.9
+				tm.outer_radius = 1.42 + i * 0.9
+				ring.mesh = tm
+				ring.material_override = Models.mat(Color(0.45, 0.75, 1.0), 1.0, 0.0, 3.2 - i * 0.6, true)
+				m.add_child(ring)
+				ring.position.y = 8.2 + i * 1.3
+			focus.append(m)
+			_pose_unit("bomber", sky + fr.call(-9.0, 9.0, 18.0), face - 1.3, true)
+			elev = 0.05
+			fill = 0.95
 		"artillery":
 			fx.artillery(team, target)
 		"airstrike":
@@ -3731,11 +2682,15 @@ func _open_ground(c: Vector3) -> Vector3:
 
 
 ## وحدة مجمّدة للتصوير: بلا منطق ولا حركة، في موضع واتجاه محددين
+var _posed: Array = []
+
+
 func _pose_unit(kind: String, p: Vector3, yaw: float, air := false) -> Unit:
 	var u := spawn_at(0, kind, p)
 	u.set_process(false)
 	u.set_physics_process(false)
 	units.erase(u)      # خارج منطق المعركة: لا يتحرك ولا يُستهدف
+	_posed.append(u)
 	u.heading = yaw
 	u.body.rotation.y = yaw
 	if air:
@@ -3751,7 +2706,7 @@ func _pose_unit(kind: String, p: Vector3, yaw: float, air := false) -> Unit:
 
 
 func _world_aabb(n: Node, acc: Array) -> void:
-	if n is VisualInstance3D and n.visible and not (n is Decal):
+	if n is VisualInstance3D and n.visible and not (n is Decal) and not (n is Light3D) and not (n is GPUParticles3D) and not (n is CPUParticles3D):
 		var b: AABB = (n as VisualInstance3D).global_transform * (n as VisualInstance3D).get_aabb()
 		if b.size.length() < 80.0:
 			acc[0] = b if acc[0] == null else (acc[0] as AABB).merge(b)
@@ -3783,8 +2738,10 @@ func _canopy(parent: Node3D, top: float, r: float, col: Color) -> void:
 		ln.material_override = Models.mat(Color(0.15, 0.15, 0.13))
 		parent.add_child(ln)
 		ln.position = (tip + base) * 0.5
-		ln.look_at_from_position(ln.position, tip, Vector3.FORWARD if absf((tip - base).normalized().y) < 0.99 else Vector3.RIGHT)
-		ln.rotate_object_local(Vector3.RIGHT, PI / 2)
+		# محور الأسطوانة (Y) على امتداد الحبل
+		var ax := (tip - base).normalized()
+		var side := ax.cross(Vector3.FORWARD).normalized()
+		ln.basis = Basis(side, ax, side.cross(ax)).orthonormalized()
 
 
 func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
@@ -3802,6 +2759,12 @@ func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
 	var elev := 0.15
 	var fill := 0.9
 	var flash_at: Unit = null
+	var aim := k in ["ambush", "reinforce", "artillery"]
+	# إضاءة استوديو خفيفة من جهة الكاميرا تُظهر تفاصيل الجوانب المظللة
+	var fl := DirectionalLight3D.new()
+	fl.light_energy = 0.55
+	fl.shadow_enabled = false
+	add_child(fl)
 	match k:
 		"airstrike":
 			focus.append(_pose_unit("fighter", sky, face - 0.75, true))
@@ -3811,6 +2774,7 @@ func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
 			fill = 1.45
 		"carpet":
 			focus.append(_pose_unit("bomber", sky, face - 1.1, true))
+			fill = 1.4
 			for i in 6:
 				var bomb := Models.missile_model(Color(0.25, 0.27, 0.22))
 				bomb.scale = Vector3.ONE * 0.15
@@ -3818,7 +2782,6 @@ func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
 				world.add_child(bomb)
 				bomb.global_position = sky + fr.call(1.5 - i * 0.7, -1.6 - i * 1.1, 0.5 + i * 0.6)
 			elev = -0.12
-			fill = 0.85
 		"paradrop":
 			_pose_unit("bomber", sky + fr.call(-9.0, 9.0, 26.0), face - 1.3, true)
 			for i in 3:
@@ -3837,13 +2800,13 @@ func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
 				var acc: Array = [null]
 				_world_aabb(crate, acc)
 				var sz: float = (acc[0] as AABB).size.x if acc[0] != null else 1.0
-				crate.scale = Vector3.ONE * (1.4 / maxf(sz, 0.01))
+				crate.scale = Vector3.ONE * (2.0 / maxf(sz, 0.01))
 				holder.global_position = sky + fr.call(-1.6 + i * 3.4, -i * 1.6, i * 2.0)
 				holder.rotation.y = face + 0.5 + i * 0.4
-				_canopy(holder, 1.0, 1.7, Color(0.9, 0.9, 0.86))
+				_canopy(holder, 1.3, 1.9, Color(0.86, 0.84, 0.76))
 				focus.append(holder)
 			elev = 0.0
-			fill = 0.8
+			fill = 1.15
 		"emp":
 			var m := Models.missile_model(Color(0.2, 0.5, 1.0))
 			m.scale = Vector3.ONE * 0.55
@@ -3882,7 +2845,7 @@ func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
 				var s2 := _pose_unit(kinds[i], c + fr.call(-2.1 + i * 1.4, 0.0, (i % 2) * 1.2), face - 0.4 + i * 0.15)
 				focus.append(s2)
 			elev = 0.12
-			fill = 0.95
+			fill = 1.15
 		"reinforce":
 			focus.append(_pose_unit("tank", c, face - 0.7))
 			_pose_unit("tank", c + fr.call(-5.0, 0.0, 6.0), face - 0.7)
@@ -3890,7 +2853,13 @@ func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
 				_pose_unit("rifle", c + fr.call(1.8 + i * 1.2, 0.0, -1.5 + i * 0.6), face - 0.5)
 			elev = 0.2
 			fill = 0.9
-	for i in 20:
+	fl.look_at_from_position(c + fwd * 10.0 + Vector3(0, 6, 0), c, Vector3.UP)
+	for i in 24:
+		for u in _posed:
+			if aim and u.model.get("skel"):
+				u.state = Unit.ATTACK
+				u.target = u
+			u._animate(1.0 / 30.0)
 		await get_tree().process_frame
 	var acc2: Array = [null]
 	for n in focus:
@@ -3903,11 +2872,13 @@ func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
 	cam.look_at(ctr)
 	if flash_at:
 		# طلقة لحظة التصوير: لهب الفوهة ودخانها عند طرف السبطانة
-		var fd := Vector3(sin(flash_at.heading), 0, cos(flash_at.heading))
-		var acc3: Array = [null]
-		_world_aabb(flash_at.body, acc3)
-		var half: float = (acc3[0] as AABB).size.length() * 0.42 if acc3[0] != null else 3.0
-		fx._muzzle_blast(flash_at.global_position + fd * half + Vector3(0, 2.0, 0), fd + Vector3(0, 0.35, 0), 2.2)
+		var src: Node3D = flash_at.turret if flash_at.turret else flash_at.body
+		var mz: Vector3 = src.global_transform * (flash_at.model.muzzle as Vector3)
+		if flash_at.model.get("tip"):
+			mz = (flash_at.model.tip as Node3D).global_position
+		var fd := (mz - src.global_position)
+		fd.y = 0.0
+		fx._muzzle_blast(mz, fd.normalized() + Vector3(0, 0.3, 0), 1.8)
 	for i in 10 if flash_at == null else 3:
 		await get_tree().process_frame
 	shot_frames = 1
