@@ -340,6 +340,13 @@ func _build_legend() -> void:
 func on_game_start() -> void:
 	_build_legend()
 	rebuild_powers()
+	var args := OS.get_cmdline_user_args()
+	if "--shot-pick" in args or "--shot-unlock" in args:
+		main.teams[0].cmd_points = Data.COMMANDER_RANK_PTS[2] + 10.0
+		if "--shot-pick" in args:
+			show_pick.call_deferred(true)
+		else:
+			(func() -> void: show_unlock("ترقية! رتبة القائد ★★", "لديك نقطة جنرال — قدرات متاحة الآن:", ["artillery", "paradrop", "emp", "ambush"], true)).call_deferred()
 
 
 var pick_btn: CmdButton
@@ -373,7 +380,7 @@ func _choose_power(k: String) -> void:
 	if main.net_client:
 		main.net_cmd_simple("choose", k)
 	if main.teams[0].choose(k):
-		msg("قدرة جديدة: " + Data.POWERS[k].name, Color(1.0, 0.85, 0.4))
+		show_unlock("قدرة جديدة: " + Data.POWERS[k].name, Data.POWER_DESC.get(k, ""), [k])
 		rebuild_powers()
 		show_pick.call_deferred(main.teams[0].points_left() > 0)
 
@@ -387,39 +394,161 @@ func show_pick(v: bool) -> void:
 	var t: Team = main.teams[0]
 	pick_panel = _modal()
 	pick_panel.visible = true
-	var p := _center_panel(620, 440)
+	var p := _center_panel(1000, 620)
 	pick_panel.add_child(p)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 8)
 	p.add_child(vb)
-	vb.add_child(_title("نقاط الجنرال: %d" % t.points_left(), 26, Color(1.0, 0.85, 0.35)))
-	vb.add_child(_title("اختر قدرة جديدة — كل رتبة تمنحك نقطة", 14, Color(0.85, 0.85, 0.85)))
+	var head := HBoxContainer.new()
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_theme_constant_override("separation", 18)
+	vb.add_child(head)
+	head.add_child(_title("قدرات القائد", 28, Color(1.0, 0.85, 0.35)))
+	var stars := _title("رتبة %s   •   نقاط متاحة: %d" % ["★".repeat(t.rank()), t.points_left()], 18, Color(1.0, 0.95, 0.8))
+	head.add_child(stars)
+	vb.add_child(_title("كل رتبة جديدة تمنحك نقطة. القدرات المميزة بالذهبي خاصة بجيشك.", 14, Color(0.8, 0.8, 0.78)))
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
 	vb.add_child(grid)
 	for k in Data.POWERS:
-		var owned: bool = k in t.chosen
-		var need: int = Data.POWERS[k].rank
-		var txt: String = "%s\n%s" % [Data.POWERS[k].name, Data.POWER_DESC.get(k, "")]
-		if owned:
-			txt = "✓ " + txt
-		elif t.rank() < need:
-			txt += " (رتبة %d)" % need
-		var b := _btn(txt, _choose_power.bind(k), Vector2(296, 66))
-		b.add_theme_font_size_override("font_size", 14)
-		b.disabled = not t.can_choose(k)
-		if k in Data.FACTIONS[t.faction].powers and not owned:
-			b.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
-		grid.add_child(b)
+		grid.add_child(_power_card(k, t))
 	var close := _btn("إغلاق", func() -> void: show_pick(false), Vector2(200, 48))
 	var cc := CenterContainer.new()
 	cc.add_child(close)
 	vb.add_child(cc)
 
 
+## صورة القدرة (مشهد من المعركة)، أو أيقونتها إن لم توجد الصورة
+func power_art(k: String) -> Texture2D:
+	var pth := "res://assets/powers/%s.jpg" % k
+	return load(pth) if ResourceLoader.exists(pth) else null
+
+
+## بطاقة قدرة: صورة، اسم، وصف، وحالة (مكتسبة / متاحة / مقفلة حتى رتبة)
+func _power_card(k: String, t: Team) -> Control:
+	var owned: bool = k in t.chosen
+	var need: int = Data.POWERS[k].rank
+	var locked: bool = t.rank() < need
+	var mine: bool = k in Data.FACTIONS[t.faction].powers
+	var b := TouchButton.new()
+	b.custom_minimum_size = Vector2(236, 232)
+	b.focus_mode = Control.FOCUS_NONE
+	b.disabled = not t.can_choose(k)
+	b.pressed.connect(_choose_power.bind(k))
+	var col := VBoxContainer.new()
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	col.offset_left = 6
+	col.offset_right = -6
+	col.offset_top = 6
+	col.offset_bottom = -6
+	col.add_theme_constant_override("separation", 4)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(col)
+	var frame := PanelContainer.new()
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0, 0, 0)
+	fsb.border_color = Color(1.0, 0.78, 0.3) if mine else Color(0.35, 0.35, 0.33)
+	fsb.set_border_width_all(2)
+	frame.add_theme_stylebox_override("panel", fsb)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(frame)
+	var img := TextureRect.new()
+	img.texture = power_art(k) if power_art(k) else _power_icon(k)
+	img.custom_minimum_size = Vector2(220, 124)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if locked:
+		img.modulate = Color(0.35, 0.35, 0.38)
+	elif owned:
+		img.modulate = Color(0.75, 0.9, 0.75)
+	frame.add_child(img)
+	var badge := _label(13, Color.WHITE)
+	badge.text = "✓ مكتسبة" if owned else ("🔒 رتبة %d" % need if locked else ("★ متاحة" if t.points_left() > 0 else "رتبة %d" % need))
+	badge.add_theme_color_override("font_color", Color(0.5, 1.0, 0.55) if owned else (Color(1, 0.55, 0.45) if locked else Color(1.0, 0.85, 0.35)))
+	badge.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	badge.add_theme_constant_override("outline_size", 5)
+	badge.position = Vector2(8, 4)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	img.add_child(badge)
+	var nm := _title(Data.POWERS[k].name, 18, Color(1.0, 0.85, 0.4) if mine else Color(1, 1, 1))
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(nm)
+	var ds := _label(13, Color(0.85, 0.85, 0.82))
+	ds.text = "%s\nإعادة الشحن: %d ث" % [Data.POWER_DESC.get(k, ""), int(Data.POWERS[k].cooldown)]
+	ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ds.autowrap_mode = TextServer.AUTOWRAP_WORD
+	ds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(ds)
+	if t.can_choose(k):
+		_add_glow(b)
+		b.set_meta("pulse", true)
+	return b
+
+
+var unlock_panel: Control
+var unlock_t := 0.0
+
+
+## إعلان على الشاشة: ترقية الرتبة أو قدرة جديدة، مع صورة القدرة
+func show_unlock(title: String, sub: String, keys: Array, with_pick := false) -> void:
+	if unlock_panel:
+		unlock_panel.queue_free()
+	unlock_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.055, 0.045, 0.92)
+	sb.border_color = Color(1.0, 0.78, 0.3)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.shadow_color = Color(1.0, 0.7, 0.2, 0.35)
+	sb.shadow_size = 16
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	unlock_panel.add_theme_stylebox_override("panel", sb)
+	unlock_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	unlock_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	unlock_panel.offset_top = 110
+	root.add_child(unlock_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	unlock_panel.add_child(vb)
+	vb.add_child(_title(title, 24, Color(1.0, 0.85, 0.35)))
+	if sub != "":
+		vb.add_child(_title(sub, 15, Color(0.9, 0.9, 0.86)))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	row.add_theme_constant_override("separation", 10)
+	vb.add_child(row)
+	for k in keys.slice(0, 4):
+		var c := VBoxContainer.new()
+		var tr := TextureRect.new()
+		tr.texture = power_art(k) if power_art(k) else _power_icon(k)
+		tr.custom_minimum_size = Vector2(168, 94)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		c.add_child(tr)
+		c.add_child(_title(Data.POWERS[k].name, 14, Color.WHITE))
+		row.add_child(c)
+	if with_pick:
+		var cc := CenterContainer.new()
+		cc.add_child(_btn("اختر قدرة الآن", func() -> void:
+			unlock_t = 0.0
+			show_pick(true), Vector2(220, 46)))
+		vb.add_child(cc)
+	unlock_panel.modulate.a = 0.0
+	create_tween().tween_property(unlock_panel, "modulate:a", 1.0, 0.35)
+	unlock_t = 7.0
+
+
 func _power_icon(k: String) -> Texture2D:
+	var art := "res://assets/powers/%s_icon.jpg" % k
+	if ResourceLoader.exists(art):
+		return load(art)
 	var key: String = {"carpet": "p_artillery", "ambush": "militia", "paradrop": "p_airstrike", "emp": "laser_tank",
 		"reinforce": "tank_destroyer"}.get(k, "p_" + k)
 	return main.icons.get_icon(key)
@@ -1116,17 +1245,18 @@ func _add_glow(b: Button) -> void:
 	gp.modulate.a = 0.0
 	b.add_child(gp)
 	b.set_meta("glow", gp)
+	b.add_to_group("glow_btn")
 	b.mouse_entered.connect(func(): b.set_meta("hover", true))
 	b.mouse_exited.connect(func(): b.set_meta("hover", false))
 
 
 func _update_glows(delta: float) -> void:
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
-	for b: Button in fac_btns + map_btns:
+	for b in get_tree().get_nodes_in_group("glow_btn"):
 		if not is_instance_valid(b) or not b.has_meta("glow"):
 			continue
 		var gp: Control = b.get_meta("glow")
-		var want := 1.0 if b.get_meta("hover", false) else (0.7 * pulse if b.button_pressed else 0.0)
+		var want := 1.0 if b.get_meta("hover", false) else (0.7 * pulse if b.button_pressed or b.get_meta("pulse", false) else 0.0)
 		gp.modulate.a = move_toward(gp.modulate.a, want, delta * 6.0)
 
 
@@ -1338,6 +1468,14 @@ func _on_cmd_long(id: String) -> void:
 
 func _process(delta: float) -> void:
 	_update_glows(delta)
+	if unlock_panel and unlock_t > 0.0:
+		if main == null or main.shot_path == "":
+			unlock_t -= delta
+		if unlock_t <= 0.6:
+			unlock_panel.modulate.a = maxf(0.0, unlock_t / 0.6)
+		if unlock_t <= 0.0:
+			unlock_panel.queue_free()
+			unlock_panel = null
 	if main == null or main.teams.is_empty():
 		return
 	if msg_t > 0.0:

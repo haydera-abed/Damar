@@ -1210,6 +1210,50 @@ func _fx_test() -> void:
 		fx._nuke(c + Vector3(0, 0, -400), 1)
 	for i in 30:
 		await get_tree().process_frame
+	if shot_fxt.begins_with("p_"):
+		# بطاقة قدرة القائد: مشهد حقيقي من المعركة يُصوَّر لحظة الذروة
+		var k := shot_fxt.substr(2)
+		# أرض مكشوفة بلا صناديق إمداد ولا عوائق حول الهدف
+		var best_c := grid.to_cell(c)
+		var best_s := -1
+		for yy in range(8, Data.MAP_H - 8, 3):
+			for xx in range(8, Data.MAP_W - 8, 3):
+				var ok := 0
+				for dy in range(-7, 8):
+					for dx in range(-7, 8):
+						var cc := Vector2i(xx + dx, yy + dy)
+						if grid.is_free(cc) and grid.ore_at(cc) <= 0.0:
+							ok += 1
+				if ok > best_s:
+					best_s = ok
+					best_c = Vector2i(xx, yy)
+		c = grid.to_world(best_c)
+		c.y = ground_y(c.x, c.z)
+		var cp: Vector3 = {"airstrike": Vector3(-10, 9, 17), "carpet": Vector3(-13, 11, 21), "artillery": Vector3(-9, 7, 15),
+			"supply": Vector3(-6, 5, 10), "paradrop": Vector3(-12, 6, 18), "ambush": Vector3(-6, 4, 9),
+			"emp": Vector3(-10, 8, 16), "reinforce": Vector3(-8, 6, 13)}.get(k, Vector3(0, 14, 26))
+		cam.position = c + cp
+		cam.look_at(c + Vector3(2, 2.5 if k != "paradrop" else 9.0, 0))
+		if k in ["airstrike", "carpet", "artillery", "emp"]:
+			for i in 4:
+				var u := spawn_at(1, ["tank", "heavy_tank", "flak_tank", "jeep"][i], c + Vector3(-6 + i * 4, 0, randf_range(-3, 3)))
+				u.heading = 0.6
+				u.cmd_stop()
+			for i in 3:
+				var b := place_site(1, "turret", grid.nearest_free(grid.to_cell(c + Vector3(-8 + i * 8, 0, -9))))
+				b.finish_instantly()
+		teams[0].chosen = Data.POWERS.keys()
+		teams[0].cmd_points = 1.0e7
+		match k:
+			"supply":
+				fx.supply_drop(c)
+			"reinforce":
+				for i in 6:
+					var p2 := c + Vector3(-5 + (i % 3) * 5, 0, -2 + (i / 3) * 5)
+					fx.ambush_dust(p2)
+					spawn_at(0, ["tank", "tank", "rifle", "rifle", "rocket", "rifle"][i], p2)
+			_:
+				use_power(0, k, c)
 	match shot_fxt:
 		"boom":
 			cam.position = c + Vector3(0, 14, 26)
@@ -2373,7 +2417,11 @@ func _announcer_checks() -> void:
 	var rk := t.rank()
 	if rk > _rank_seen:
 		audio.say("rank_up", true)
-		hud.msg("ترقية رتبة القائد! لديك نقطة جنرال — اختر قدرة جديدة", Color(1.0, 0.85, 0.3))
+		var opened: Array = []
+		for k in Data.POWERS:
+			if Data.POWERS[k].rank == rk and not k in t.chosen:
+				opened.append(k)
+		hud.show_unlock("ترقية! رتبة القائد %s" % "★".repeat(rk), "لديك نقطة جنرال — قدرات متاحة الآن:" if not opened.is_empty() else "لديك نقطة جنرال جديدة", opened, true)
 	_rank_seen = rk
 	for k in t.powers():
 		var ready := t.power_available(k, time)
