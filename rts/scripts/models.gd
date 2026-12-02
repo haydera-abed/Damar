@@ -774,6 +774,10 @@ static func scaffold(w: float, dd: float, h: float) -> Node3D:
 static func char_model(n: Node) -> void:
 	var m := mat(Color(0.09, 0.08, 0.07), 0.95, 0.1)
 	for c in n.get_children():
+		# حلقات التحديد والفريق وظلال التلامس لا تُحرق (كانت تظهر مربعات رمادية تحت الحطام)
+		if c is Decal or (c is MeshInstance3D and (c as MeshInstance3D).material_override is ShaderMaterial):
+			c.queue_free()
+			continue
 		if c is MeshInstance3D:
 			(c as MeshInstance3D).material_override = m
 		char_model(c)
@@ -1142,7 +1146,7 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	bx(root, Vector3(w - 0.3, 1.6, dd - 0.3), Vector3(0, -0.82, 0), concrete(CONCRETE.darkened(0.35)))
 	if not gun and not Data.BUILDINGS.get(kind, {}).get("mine", false):
 		# قاعدة خرسانية فاتحة بحافة مشطوفة تبرز قليلاً حول المبنى (تفصل المبنى بصرياً عن الرمل)
-		bbx(root, Vector3(w - 0.05, 0.42, dd - 0.05), Vector3(0, -0.13, 0), armor_mat(Color(0.33, 0.32, 0.29), 0.0, 0.0, 1.4, "concrete_wall_008"))
+		bbx(root, Vector3(w - 0.05, 0.42, dd - 0.05), Vector3(0, -0.13, 0), armor_mat(Color(0.24, 0.23, 0.21), 0.0, 0.0, 1.4, "concrete_wall_008"))
 	var model: Node3D = g.root
 	model.position.y = 0.0
 	if kind in FLAT_MODELS:

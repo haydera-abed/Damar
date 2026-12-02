@@ -83,8 +83,8 @@ void fragment() {
 	ALBEDO = col;
 	float r = tri(rough_tex, p, w).g;
 	ROUGHNESS = clamp(mix(0.5, 0.92, r) - chip * 0.25, 0.3, 1.0);
-	METALLIC = clamp(metal * (0.6 + chip), 0.0, 1.0);
-	SPECULAR = 0.4;
+	METALLIC = clamp(metal * (0.6 + chip), 0.0, 1.0) * 0.4;
+	SPECULAR = 0.25;
 	NORMAL_MAP = tri(normal_tex, p, w).rgb;
 	NORMAL_MAP_DEPTH = 1.3;
 }

@@ -924,7 +924,7 @@ func _begin_return() -> void:
 		state = IDLE
 		return
 	state = RETURN
-	_set_path(dock.dock_point())
+	_set_path(_dock_spot())
 
 
 func _return(delta: float) -> void:
@@ -943,7 +943,7 @@ func _return(delta: float) -> void:
 			_set_path(main.grid.to_world(ore_cell))
 		return
 	if _follow(delta):
-		_set_path(dock.dock_point())
+		_set_path(_dock_spot())
 
 
 
@@ -1093,3 +1093,9 @@ func net_tick(delta: float) -> void:
 	moving = d > 0.06
 	_place_on_ground(delta)
 	_animate(delta)
+
+
+## موقف الشاحنة أمام مركز الإمداد: كل شاحنة تقف في مسار جانبي مختلف حتى لا تتكدس فوق بعضها
+func _dock_spot() -> Vector3:
+	var lane := float(get_instance_id() % 3) - 1.0
+	return dock.dock_point() + Vector3(lane * 2.6, 0, 0)

@@ -50,6 +50,9 @@ func _ready() -> void:
 	theme_res = _make_theme()
 	root = Control.new()
 	root.theme = theme_res
+	# الهواتف بلغة عربية تعكس ترتيب الواجهة تلقائياً (فتخرج أزرار القدرات من حافة الشاشة):
+	# نثبّت الترتيب كما صُمم، والنصوص العربية تبقى من اليمين لليسار
+	root.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)

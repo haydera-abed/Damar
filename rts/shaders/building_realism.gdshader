@@ -21,9 +21,9 @@ uniform vec2 yr = vec2(-1.0, 1.0);
 uniform vec2 xr = vec2(-1.0, 1.0);
 uniform vec3 dust_col : source_color = vec3(0.70, 0.60, 0.46);
 uniform float dust_height = 1.2;
-uniform float dust_amt = 0.32;
+uniform float dust_amt = 0.2;
 uniform float cavity_amt = 0.4;
-uniform float edge_amt = 0.22;
+uniform float edge_amt = 0.12;
 varying vec3 lp;
 varying vec3 wpos;
 varying float hgt;
@@ -102,8 +102,8 @@ void fragment() {
 	r = mix(r, 0.5, metal * 0.6);
 	r = mix(r, 0.12, glass);
 	ROUGHNESS = clamp(mix(r, 0.97, dust), 0.08, 1.0);
-	METALLIC = clamp(0.1 + metal * 0.55 + glass * 0.35, 0.0, 1.0) * (1.0 - dust);
-	SPECULAR = mix(0.35, 0.6, glass);
+	METALLIC = clamp(0.05 + metal * 0.25 + glass * 0.2, 0.0, 1.0) * (1.0 - dust);
+	SPECULAR = mix(0.25, 0.5, glass);
 	if (has_normal) {
 		NORMAL_MAP = texture(normal_tex, UV).rgb;
 	}

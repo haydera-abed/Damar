@@ -20,7 +20,7 @@ func _draw() -> void:
 	var cam: Camera3D = main.camera
 	for list: Array in [main.buildings, main.units]:
 		for e in list:
-			if not e.alive or not e.visible:
+			if not e.alive or not e.is_visible_in_tree():
 				continue
 			var building: bool = e.is_building()
 			var unfinished: bool = building and not e.complete

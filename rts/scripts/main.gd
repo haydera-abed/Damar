@@ -3426,6 +3426,13 @@ func _take_shot() -> void:
 
 
 func _print_report() -> void:
+	var wet := 0
+	var wk := {}
+	for u in units:
+		if u.alive and not u.air and not grid.is_free(grid.to_cell(u.position)) and u.garrison == null:
+			wet += 1
+			wk[u.kind] = wk.get(u.kind, 0) + 1
+	print("BLOCKED_UNITS n=%d %s" % [wet, wk])
 	print("PERF t=%.0f fps=%.0f objects=%d nodes=%d draw_calls=%d prims=%d fx_temps=%d" % [time, Engine.get_frames_per_second(),
 		Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),

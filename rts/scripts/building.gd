@@ -292,7 +292,8 @@ func aim_point() -> Vector3:
 ## نقطة الخروج والتفريغ: في الجهة المواجهة لوسط الخريطة
 func dock_point() -> Vector3:
 	var dz := 1.0 if position.z < Data.MAP_H * Data.CELL * 0.5 else -1.0
-	return position + Vector3(0, 0, dz * (size.y * Data.CELL * 0.5 + 1.8))
+	# المسافة تكفي لطول شاحنة الإمداد حتى لا تدخل مقدمتها في جدار المبنى
+	return position + Vector3(0, 0, dz * (size.y * Data.CELL * 0.5 + (3.4 if kind in ["hq", "refinery"] else 1.8)))
 
 
 # ------------------------------------------------------------------ التشييد
@@ -393,10 +394,7 @@ func _add_micro_details() -> void:
 		var mh := clampf(h * 0.55, 0.9, 2.2)
 		Models.cy(self, 0.035, mh, mp + Vector3(0, mh * 0.5, 0), Models.mat(Color(0.2, 0.2, 0.2), 0.6, 0.6), Vector3.ZERO, -1.0, 6)
 		beacons.append(Models.beacon(self, mp + Vector3(0, mh + 0.08, 0), Color(1.0, 0.12, 0.08), 0.08))
-	else:
-		# ضوء تحذير جوي أحمر أعلى المباني
-		beacons.append(Models.beacon(self, Vector3(w * 0.32, h + 0.12, -dd * 0.3), Color(1.0, 0.12, 0.08), 0.1))
-	if kind == "hq":
+	if false:
 		# صحن رادار يدور باستمرار فوق مركز القيادة
 		_radar = Node3D.new()
 		_radar.position = Vector3(-w * 0.3, h - 0.1, -dd * 0.28)
