@@ -83,6 +83,10 @@ func _ready() -> void:
 	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	msg_lbl.add_theme_constant_override("outline_size", 6)
+	msg_lbl.add_theme_stylebox_override("normal", _band_style())
+	msg_lbl.position = Vector2(-380, 64)
+	msg_lbl.size = Vector2(760, 44)
+	msg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(msg_lbl)
 	alert_lbl = _label(20, Color(1.0, 0.4, 0.3))
 	alert_lbl.anchor_left = 1.0
@@ -318,6 +322,8 @@ func _build_legend() -> void:
 		intro_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 		intro_lbl.add_theme_constant_override("outline_size", 6)
 		intro_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		intro_lbl.add_theme_stylebox_override("normal", _band_style())
+		intro_lbl.add_theme_constant_override("line_spacing", 4)
 		root.add_child(intro_lbl)
 	intro_lbl.text = "جيشك: %s\nفي مواجهة: %s" % [faction_name(0), "، ".join(parts)]
 	intro_t = 6.0
@@ -658,6 +664,7 @@ func _build_menu() -> void:
 		nl.offset_bottom = -3
 		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(nl)
+		_add_glow(b)
 		frow.add_child(b)
 		fac_btns.append(b)
 		fac_thumbs.append(tr)
@@ -677,9 +684,25 @@ func _build_menu() -> void:
 		var md: Dictionary = Maps.LIST[i]
 		var big: bool = md.get("size", 96) > 96
 		var sub := ("%d لاعبين" % md.players if md.players > 2 else "لاعبان") + (" • كبيرة" if big else "")
-		var b := _btn("%s\n%s" % [md.name, sub], _pick_map.bind(i), Vector2(146, 58))
+		var b := _btn("", _pick_map.bind(i), Vector2(146, 58))
 		b.toggle_mode = true
-		b.add_theme_font_size_override("font_size", 14)
+		var mv := VBoxContainer.new()
+		mv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mv.alignment = BoxContainer.ALIGNMENT_CENTER
+		mv.add_theme_constant_override("separation", 1)
+		mv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mt1 := _title(md.name, 15, Color(1.0, 0.95, 0.85))
+		mt1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mt2 := _label(13, Color(1.0, 0.86, 0.5))
+		mt2.text = sub
+		mt2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mt2.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+		mt2.add_theme_constant_override("outline_size", 4)
+		mt2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mv.add_child(mt1)
+		mv.add_child(mt2)
+		b.add_child(mv)
+		_add_glow(b)
 		mgrid.add_child(b)
 		map_btns.append(b)
 	# معاينة الخريطة المختارة
@@ -1026,6 +1049,60 @@ func flash_screen() -> void:
 	tw.tween_property(flash_rect, "color:a", 0.0, 1.6).set_ease(Tween.EASE_OUT)
 
 
+## إطار ذهبي متوهج: يظهر بنعومة عند مرور الفأرة، ويبقى نابضاً خفيفاً حول العنصر المختار
+func _add_glow(b: Button) -> void:
+	var gp := Panel.new()
+	gp.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gp.offset_left = -3
+	gp.offset_top = -3
+	gp.offset_right = 3
+	gp.offset_bottom = 3
+	gp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.border_color = Color(1.0, 0.82, 0.35)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.shadow_color = Color(1.0, 0.72, 0.2, 0.55)
+	sb.shadow_size = 12
+	gp.add_theme_stylebox_override("panel", sb)
+	gp.modulate.a = 0.0
+	b.add_child(gp)
+	b.set_meta("glow", gp)
+	b.mouse_entered.connect(func(): b.set_meta("hover", true))
+	b.mouse_exited.connect(func(): b.set_meta("hover", false))
+
+
+func _update_glows(delta: float) -> void:
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
+	for b: Button in fac_btns + map_btns:
+		if not is_instance_valid(b) or not b.has_meta("glow"):
+			continue
+		var gp: Control = b.get_meta("glow")
+		var want := 1.0 if b.get_meta("hover", false) else (0.7 * pulse if b.button_pressed else 0.0)
+		gp.modulate.a = move_toward(gp.modulate.a, want, delta * 6.0)
+
+
+## خلفية متدرجة داكنة خلف النصوص الوسطى (تتلاشى نحو الأطراف) لتبقى مقروءة فوق الرمل
+func _band_style() -> StyleBoxTexture:
+	var g := Gradient.new()
+	g.set_color(0, Color(0.03, 0.03, 0.03, 0.0))
+	g.set_color(1, Color(0.03, 0.03, 0.03, 0.0))
+	g.add_point(0.22, Color(0.04, 0.035, 0.03, 0.72))
+	g.add_point(0.78, Color(0.04, 0.035, 0.03, 0.72))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 4
+	var sb := StyleBoxTexture.new()
+	sb.texture = gt
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	sb.content_margin_left = 60
+	sb.content_margin_right = 60
+	return sb
+
+
 func msg(text: String, col := Color.WHITE) -> void:
 	if main and main.demo:
 		return
@@ -1211,11 +1288,13 @@ func _on_cmd_long(id: String) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_glows(delta)
 	if main == null or main.teams.is_empty():
 		return
 	if msg_t > 0.0:
 		msg_t -= delta
 		msg_lbl.modulate.a = clampf(msg_t, 0.0, 1.0)
+	msg_lbl.visible = msg_t > 0.0 and msg_lbl.text != ""
 	if intro_lbl:
 		# حد للخطوة: أول إطار بعد التحميل قد يكون طويلاً
 		intro_t = maxf(0.0, intro_t - minf(delta, 0.1))

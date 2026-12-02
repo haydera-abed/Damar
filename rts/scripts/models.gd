@@ -285,30 +285,32 @@ static func sandbags(p: Node3D, from: Vector3, to: Vector3) -> void:
 			mi.scale = Vector3(0.95, 0.5, 1.6)
 
 
-static func ring(r: float) -> MeshInstance3D:
-	var t := TorusMesh.new()
-	t.inner_radius = r
-	t.outer_radius = r + 0.14
-	t.rings = 24
-	t.ring_segments = 4
+## حلقة تحديد ناعمة متوهجة تنبض (shaders/sel_ring.gdshader)
+static func _sel_quad(half: Vector2, shape: int, width: float) -> MeshInstance3D:
+	var pm := PlaneMesh.new()
+	var pad := width * 4.0 + 0.7
+	pm.size = (half + Vector2(pad, pad)) * 2.0
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/sel_ring.gdshader")
+	m.set_shader_parameter("shape", shape)
+	m.set_shader_parameter("half_size", half)
+	m.set_shader_parameter("width", width)
 	var mi := MeshInstance3D.new()
-	mi.mesh = t
-	mi.material_override = mat(Color(0.3, 1.0, 0.4), 1.0, 0.0, 0.0, true)
+	mi.mesh = pm
+	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position.y = 0.1
-	mi.scale.y = 0.3
+	mi.position.y = 0.12
 	return mi
 
 
+static func ring(r: float) -> MeshInstance3D:
+	return _sel_quad(Vector2(r, r), 0, 0.12)
+
+
 static func rect_ring(w: float, d: float) -> Node3D:
-	var n := Node3D.new()
-	var m := mat(Color(0.3, 1.0, 0.4), 1.0, 0.0, 0.0, true)
-	var t := 0.18
-	for s: Array in [[Vector3(w, 0.1, t), Vector3(0, 0.4, -d / 2)], [Vector3(w, 0.1, t), Vector3(0, 0.4, d / 2)],
-			[Vector3(t, 0.1, d), Vector3(-w / 2, 0.4, 0)], [Vector3(t, 0.1, d), Vector3(w / 2, 0.4, 0)]]:
-		var mi := add(n, box_mesh(s[0]), m, s[1])
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return n
+	var mi := _sel_quad(Vector2(w, d) * 0.5, 1, 0.16)
+	mi.position.y = 0.35
+	return mi
 
 
 # ------------------------------------------------------------------ الوحدات
@@ -916,7 +918,11 @@ static func _generated_unit(kind: String, tc: Color) -> Dictionary:
 	if kind in SOLDIERS:
 		r = 0.55
 	var tag := ring(r)
-	tag.material_override = mat(Color(tc.r, tc.g, tc.b, 0.85), 1.0, 0.0, 0.0, true)
+	var tm := tag.material_override as ShaderMaterial
+	tm.set_shader_parameter("col", Color(tc.r, tc.g, tc.b, 0.55))
+	tm.set_shader_parameter("pulse_on", false)
+	tm.set_shader_parameter("width", 0.08)
+	tm.set_shader_parameter("intensity", 1.0)
 	tag.position.y = 0.06
 	var is_air: bool = Data.UNITS.has(kind) and Data.UNITS[kind].get("air", false)
 	if is_air:

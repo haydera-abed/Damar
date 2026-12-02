@@ -1004,7 +1004,7 @@ func building_destroyed(b: Building) -> void:
 
 func marker(p: Vector3, c: Color) -> void:
 	var r := Models.ring(1.2)
-	r.material_override = Models.mat(c, 1.0, 0.0, 0.0, true)
+	(r.material_override as ShaderMaterial).set_shader_parameter("col", c)
 	r.position = Vector3(p.x, main.ground_y(p.x, p.z) + 0.15, p.z)
 	add_child(r)
 	temps.append([r, 0.45, "shrink", 0.45])
