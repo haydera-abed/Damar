@@ -1467,7 +1467,7 @@ func _physics_process(delta: float) -> void:
 
 func build_speed(team: int) -> float:
 	var t := teams[team]
-	return (0.5 if t.low_power() else 1.0) * t.prod_mult
+	return (0.5 if t.low_power() else 1.0) * t.prod_mult * t.ftrait("build_mult")
 
 
 func _rebuild_buckets() -> void:
@@ -3194,8 +3194,9 @@ func _frame_battle() -> void:
 			u.cmd_stop()
 			made.append(u)
 		if shot_lay.is_empty():
-			made[0].turret.rotation.y = -1.1
-			made[6].turret.rotation.y = -1.3
+			for k in [[0, -1.1], [6, -1.3]]:
+				if made[k[0]].turret:
+					made[k[0]].turret.rotation.y = k[1]
 		var turn := 1.2
 		for u in (made if not shot_lay.is_empty() else made.slice(7)):
 			if u.turret:
@@ -3203,9 +3204,9 @@ func _frame_battle() -> void:
 				turn = -turn * 0.9
 		if shot_fx:
 			var tank: Unit = made[0]
-			tank.turret.rotation.y = -0.5
-			var dir := (tank.turret.global_transform.basis * Vector3(0, 0, 1))
-			fx.shot(tank.turret.global_transform * (tank.model.muzzle as Vector3), tank.position + Vector3(dir.x, 0, dir.z).normalized() * 30.0, "shell", null, 0.0, tank)
+			var tn: Node3D = tank.turret if tank.turret else tank.model.root
+			var dir := (tn.global_transform.basis * Vector3(0, 0, 1))
+			fx.shot(tn.global_transform * (tank.model.muzzle as Vector3), tank.position + Vector3(dir.x, 0, dir.z).normalized() * 30.0, "shell", null, 0.0, tank)
 			fx.explosion(c + Vector3(-7, 0.5, -5), 1.3)
 			fx.explosion(c + Vector3(9, 0.5, -9), 0.5)
 			var r: Unit = made[3]
@@ -3280,6 +3281,10 @@ func _take_shot() -> void:
 
 
 func _print_report() -> void:
+	print("PERF t=%.0f fps=%.0f objects=%d nodes=%d draw_calls=%d prims=%d fx_temps=%d" % [time, Engine.get_frames_per_second(),
+		Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+		fx.temps.size()])
 	for t in teams:
 		var n := 0
 		var kinds := {}

@@ -415,8 +415,14 @@ func _army() -> void:
 				u.cmd_attack(threat)
 		return
 	var idle_home: Array = []
+	var busy := {}
+	if Entity.valid(scout):
+		busy[scout] = true
+	for g in wave.get("groups", []):
+		for u in g.units:
+			busy[u] = true
 	for u in army:
-		if u.state != Unit.IDLE:
+		if u.state != Unit.IDLE or busy.has(u):
 			continue
 		if u.position.distance_to(hq.position) < 40.0:
 			idle_home.append(u)
@@ -427,12 +433,12 @@ func _army() -> void:
 		else:
 			# قبل موعد الهجوم: الوحدات البعيدة تعود إلى نقطة التجمع
 			u.cmd_move(gather + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
-	if idle_home.size() >= wave_size and main.time >= next_wave_t:
-		var target = _nearest_enemy_building(hq.position)
+	_scout_tick(army, hq)
+	_wave_tick()
+	if idle_home.size() >= wave_size and main.time >= next_wave_t and wave.is_empty():
+		var target = _pick_target(hq.position)
 		if target:
-			for u in idle_home:
-				var off := Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
-				u.cmd_move(target.position + off, true)
+			_launch_pincer(idle_home, target, hq.position)
 			waves_sent += 1
 			wave_size = mini(wave_size + 2, wave_max)
 			next_wave_t = main.time + WAVE_GAP[clampi(difficulty, 0, 2)]
@@ -440,6 +446,132 @@ func _army() -> void:
 				print("AIWAVE team=%d t=%.0f size=%d diff=%d" % [team, main.time, idle_home.size(), difficulty])
 			if main.hostile(team, 0):
 				main.notify_enemy_wave()
+
+
+# ------------------------------------------------------------------ الاستطلاع والهجوم المنسّق
+
+var scout: Unit
+var scout_t := 60.0
+## مواقع دفاعات العدو التي رآها الكشّاف: [موضع، وقت الرؤية]
+var intel: Array = []
+## الموجة الجارية: {target, groups: [{units, stage}], phase, t0}
+var wave := {}
+
+
+## يرسل وحدة سريعة رخيصة دورياً عبر نقاط حول قاعدة العدو، ويسجّل دفاعاته
+func _scout_tick(army: Array, hq: Building) -> void:
+	if Entity.valid(scout):
+		for b in main.buildings:
+			if main.hostile(b.team, team) and b.alive and b.data.has("weapon") \
+					and b.position.distance_to(scout.position) < scout.sight + 4.0:
+				var known := false
+				for it in intel:
+					if (it[0] as Vector3).distance_to(b.position) < 2.0:
+						it[1] = main.time
+						known = true
+				if not known:
+					intel.append([b.position, main.time])
+		if scout.state == Unit.IDLE and scout.path.is_empty():
+			scout.cmd_move(hq.position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
+			scout = null
+		return
+	scout_t -= think_every
+	if scout_t > 0.0:
+		return
+	scout_t = 110.0
+	var best: Unit = null
+	for u in army:
+		if u.state == Unit.IDLE and not u.air and u.position.distance_to(hq.position) < 40.0:
+			if best == null or u.speed > best.speed or (u.speed == best.speed and u.cost() < best.cost()):
+				best = u
+	if best == null:
+		return
+	scout = best
+	var eb := _enemy_base()
+	var side := (eb - hq.position).cross(Vector3.UP).normalized()
+	var pts := [eb.lerp(hq.position, 0.45) + side * 22.0, eb + side * 18.0, eb - side * 18.0]
+	scout.cmd_move(pts[0])
+	for i in range(1, pts.size()):
+		scout.waypoints.append(pts[i])
+	if main.autotest:
+		print("AISCOUT team=%d t=%.0f unit=%s" % [team, main.time, scout.kind])
+
+
+## أفضل هدف: مبنى للعدو يقل حوله عدد الدفاعات المعروفة، ويفضّل الاقتصاد والإنتاج
+func _pick_target(from: Vector3):
+	var best = null
+	var best_score := INF
+	for b in main.buildings:
+		if not main.hostile(b.team, team) or not b.alive or b.kind in ["wall", "minefield", "demo_trap"]:
+			continue
+		var score: float = b.position.distance_to(from) * 0.4
+		for it in intel:
+			if main.time - float(it[1]) < 300.0 and (it[0] as Vector3).distance_to(b.position) < 20.0:
+				score += 45.0
+		if b.kind in ["refinery", "factory", "power", "barracks", "airfield"]:
+			score -= 25.0
+		if score < best_score:
+			best_score = score
+			best = b
+	return best if best else _nearest_enemy_building(from)
+
+
+## هجوم كمّاشة: مجموعتان تتجمّعان عند نقطتين على جانبي الهدف ثم تضربان معاً
+func _launch_pincer(units: Array, target, from: Vector3) -> void:
+	var to: Vector3 = target.position
+	var dir := (to - from).normalized()
+	var side := dir.cross(Vector3.UP).normalized()
+	var groups: Array = [[], []]
+	units.shuffle()
+	for i in units.size():
+		groups[i % 2].append(units[i])
+	var w := {"target": target, "phase": "stage", "t0": main.time, "groups": []}
+	for gi in 2:
+		var sgn := -1.0 if gi == 0 else 1.0
+		var stage := to - dir * 24.0 + side * sgn * 20.0
+		var c: Vector2i = main.grid.nearest_free(main.grid.to_cell(stage))
+		stage = main.grid.to_world(c)
+		for u in groups[gi]:
+			u.cmd_move(stage + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
+		w.groups.append({"units": groups[gi], "stage": stage})
+	wave = w
+	if main.autotest:
+		print("AIPINCER team=%d t=%.0f size=%d target=%s" % [team, main.time, units.size(), target.kind])
+
+
+func _wave_tick() -> void:
+	if wave.is_empty():
+		return
+	var alive := 0
+	for g in wave.groups:
+		g.units = (g.units as Array).filter(func(u): return Entity.valid(u))
+		alive += g.units.size()
+	if alive == 0:
+		wave = {}
+		return
+	if wave.phase == "stage":
+		var ready := true
+		for g in wave.groups:
+			var near := 0
+			for u in g.units:
+				if u.position.distance_to(g.stage) < 9.0:
+					near += 1
+			if near < int(ceil(g.units.size() * 0.6)):
+				ready = false
+		if ready or main.time - float(wave.t0) > 45.0:
+			var tgt = wave.target if Entity.valid(wave.target) else _pick_target(_hq().position if _hq() else Vector3.ZERO)
+			if tgt == null:
+				wave = {}
+				return
+			for g in wave.groups:
+				for u in g.units:
+					u.cmd_move(tgt.position + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)), true)
+			wave.phase = "attack"
+			wave.t0 = main.time
+			if main.autotest:
+				print("AISTRIKE team=%d t=%.0f units=%d" % [team, main.time, alive])
+	elif main.time - float(wave.t0) > 90.0:
+		wave = {}
 
 
 func _nearest_enemy_building(p: Vector3):

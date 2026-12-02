@@ -35,19 +35,29 @@ func has_up(k: String) -> bool:
 
 ## مضاعف صحة الوحدة حسب الترقيات
 func hp_mult_for(e) -> float:
+	var tr: Dictionary = Data.FACTIONS[faction].get("traits", {})
 	if e.is_building():
-		return 1.3 if has_up("fortify") else 1.0
-	if e.is_vehicle and not e.air:
-		return 1.25 if has_up("composite") else 1.0
-	if not e.is_vehicle:
-		return 1.2 if has_up("body_armor") else 1.0
-	return 1.0
+		var dm: float = tr.get("def_hp", 1.0) if e.data.has("def") else 1.0
+		return (1.3 if has_up("fortify") else 1.0) * dm
+	if e.air:
+		return tr.get("air_hp", 1.0)
+	if e.is_vehicle:
+		return (1.25 if has_up("composite") else 1.0) * tr.get("veh_hp", 1.0) * tr.get("ground_veh_hp", 1.0)
+	return (1.2 if has_up("body_armor") else 1.0) * tr.get("inf_hp", 1.0)
 
 
-## مضاعف ضرر السلاح حسب الترقيات
+func ftrait(k: String, def := 1.0) -> float:
+	return Data.FACTIONS[faction].get("traits", {}).get(k, def)
+
+
+## مضاعف ضرر السلاح حسب الترقيات (وميزة الجيش)
 func weapon_mult_for(e) -> float:
 	if e.weapon.is_empty():
 		return 1.0
+	return _weapon_up(e) * ftrait("dmg_mult")
+
+
+func _weapon_up(e) -> float:
 	var m := 1.0
 	var fx: String = e.weapon.fx
 	if not e.is_building() and e.air and has_up("air_missiles"):
@@ -146,7 +156,7 @@ func _bpower(kind: String) -> int:
 	var p: int = Data.BUILDINGS[kind].power
 	if kind == "power" and has_up("control_rods"):
 		p = int(p * 1.6)
-	return p if p >= 0 else int(round(p * Data.FACTIONS[faction].power_mult))
+	return p if p >= 0 else int(round(p * Data.FACTIONS[faction].power_mult * ftrait("power_hungry")))
 
 
 func add_building(kind: String) -> void:

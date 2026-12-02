@@ -553,7 +553,8 @@ var stage_nodes: Array = []
 ## مراحل تضرر المبنى: دخان أسود وحروق على السطح، ثم نيران إضافية وميلان وأنقاض عند القاعدة
 func _update_stage() -> void:
 	var f := hp / max_hp
-	var st := 0 if f > 0.66 else (1 if f > 0.33 else 2)
+	# أقل من 50%: دخان أسود وشرارات كهربائية، وأقل من 25%: نيران وميلان وأنقاض
+	var st := 0 if f > 0.5 else (1 if f > 0.25 else 2)
 	if st == dmg_stage or not complete:
 		return
 	dmg_stage = st
@@ -595,8 +596,22 @@ func _update_stage() -> void:
 			stage_nodes.append(deb)
 
 
+var spark_t := 0.0
+var _top_h := -1.0
+
+
 func _update_fire() -> void:
 	_update_stage()
+	if dmg_stage > 0 and complete:
+		# شرارات كهربائية متقطعة من أعلى المبنى المتضرر
+		spark_t -= get_process_delta_time()
+		if spark_t <= 0.0:
+			spark_t = randf_range(0.6, 1.8) / dmg_stage
+			var w: float = size.x * Data.CELL
+			var dd: float = size.y * Data.CELL
+			var hh := minf(_model_height(), data.height * 1.7) if _top_h < 0.0 else _top_h
+			_top_h = hh
+			main.fx.zap_spark(position + Vector3(randf_range(-w, w) * 0.3, hh * randf_range(0.55, 0.95), randf_range(-dd, dd) * 0.3))
 	var burning := hp < max_hp * 0.5
 	if burning and fire_fx == null:
 		fire_fx = main.fx.make_fire(maxf(size.x, size.y) * 0.5)

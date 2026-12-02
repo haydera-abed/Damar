@@ -55,6 +55,9 @@ func _apply() -> void:
 	var pitch := PITCH - (1.0 - (dist - MIN_DIST) / (MAX_DIST - MIN_DIST)) * deg_to_rad(8.0)
 	cam.position = focus + Vector3(0, sin(pitch) * dist, cos(pitch) * dist) + sh
 	cam.look_at(focus + sh, Vector3.UP)
+	# مسافة الظلال تتبع تقريب الكاميرا: ظلال أدق وأقل كلفة عند التقريب، وتغطي المشهد عند الابتعاد
+	if main and main.sun:
+		main.sun.directional_shadow_max_distance = clampf(dist * 2.4, 50.0, 140.0)
 	# عمق ميدان خفيف: الأفق البعيد يتموّه قليلاً فتتركز العين على المعركة (جودة عالية فما فوق)
 	var ca := cam.attributes as CameraAttributesPractical
 	if ca:

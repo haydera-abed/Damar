@@ -69,6 +69,7 @@ func _ready() -> void:
 	_spark_mat = _pmat(_tex_spark(), true)
 	_flash_mat = _pmat(_tex_star(), true)
 	_flash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_pools_init.call_deferred()
 	_debris_mat = Models.mat(Color(0.1, 0.09, 0.08), 0.9, 0.2)
 	_debris_mat.vertex_color_use_as_albedo = false
 	_dirt_mat = Models.mat(Color(0.42, 0.34, 0.24), 1.0, 0.0)
@@ -298,7 +299,87 @@ func _light(p: Vector3, energy: float, rng: float, life: float, col := Color(1.0
 	temps.append([l, life, "light", life, energy])
 
 
+# ------------------------------------------------------------------ مجمّعات MultiMesh (أداء)
+## كل ومضات الفوهات تُرسم باستدعاء رسم واحد، وكذلك كل خطوط الرصاص المضيئة:
+## بدل إنشاء عقدة ومادة جديدة لكل طلقة (الرشاش يطلق 10 طلقات في الثانية)
+const POOL_MAX := 256
+var _flash_mm: MultiMeshInstance3D
+var _tracer_mm: MultiMeshInstance3D
+var _flashes: Array = []     # [موضع، حجم، عمر، عمر كامل، لون، دوران]
+var _tracers: Array = []     # [تحويل، عمر، لون]
+
+
+func _make_pool(mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = POOL_MAX
+	mm.visible_instance_count = 0
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.extra_cull_margin = 16384.0    # المجمّع يغطي الخريطة كلها
+	add_child(mmi)
+	return mmi
+
+
+func _pools_init() -> void:
+	var fm := _flash_mat.duplicate() as StandardMaterial3D
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fm.billboard_keep_scale = true
+	fm.vertex_color_use_as_albedo = true
+	_flash_mm = _make_pool(_quad, fm)
+	var tm := StandardMaterial3D.new()
+	tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tm.vertex_color_use_as_albedo = true
+	tm.albedo_color = Color(4.0, 4.0, 4.0)    # ألوان أعلى من 1 ليلتقطها التوهج
+	tm.disable_receive_shadows = true
+	_tracer_mm = _make_pool(_tracer_mesh, tm)
+
+
+func _pools_process(delta: float) -> void:
+	if _flash_mm == null:
+		return
+	var mm := _flash_mm.multimesh
+	var n := 0
+	for i in range(_flashes.size() - 1, -1, -1):
+		var f: Array = _flashes[i]
+		f[2] -= delta
+		if f[2] <= 0.0:
+			_flashes.remove_at(i)
+	for f in _flashes:
+		if n >= POOL_MAX:
+			break
+		var k: float = clampf(f[2] / f[3], 0.0, 1.0)
+		var sc: float = f[1] * (1.0 + (1.0 - k) * 0.5)
+		var bas := Basis(Vector3.FORWARD, f[5]).scaled(Vector3.ONE * sc)
+		mm.set_instance_transform(n, Transform3D(bas, f[0]))
+		var c: Color = f[4]
+		mm.set_instance_color(n, Color(c.r, c.g, c.b, k))
+		n += 1
+	mm.visible_instance_count = n
+	var tmm := _tracer_mm.multimesh
+	n = 0
+	for i in range(_tracers.size() - 1, -1, -1):
+		_tracers[i][1] -= delta
+		if _tracers[i][1] <= 0.0:
+			_tracers.remove_at(i)
+	for t in _tracers:
+		if n >= POOL_MAX:
+			break
+		tmm.set_instance_transform(n, t[0])
+		tmm.set_instance_color(n, t[2])
+		n += 1
+	tmm.visible_instance_count = n
+
+
 func _billboard(p: Vector3, size: float, life: float, col: Color) -> void:
+	if _flash_mm:
+		if _flashes.size() < POOL_MAX:
+			_flashes.append([p, size, life, life, col, randf() * TAU])
+		return
 	var mi := MeshInstance3D.new()
 	mi.mesh = _quad
 	var m := _flash_mat.duplicate() as StandardMaterial3D
@@ -493,6 +574,16 @@ func zap_spark(p: Vector3) -> void:
 
 
 func _tracer(from: Vector3, to: Vector3, c: Color) -> void:
+	if _tracer_mm:
+		if _tracers.size() < POOL_MAX:
+			var len := minf(from.distance_to(to), 4.0)
+			var mid := (from + to) * 0.5
+			var xf := Transform3D(Basis(), mid)
+			if absf((to - from).normalized().y) < 0.98 and from.distance_to(to) > 0.01:
+				xf = xf.looking_at(to, Vector3.UP)
+			xf.basis = xf.basis.scaled(Vector3(1, 1, len))
+			_tracers.append([xf, 0.05, Color(c.r, c.g, c.b, 1.0) * 0.4])
+		return
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tracer_mesh
 	mi.material_override = Models.mat(c, 1.0, 0.0, 5.0, true)
@@ -672,13 +763,43 @@ func _fade_tracks(delta: float) -> void:
 			d.modulate.a = minf(d.modulate.a, t[1] / 4.0)
 
 
+var _scorch_mat: StandardMaterial3D
+
+
+## أثر احتراق وحفرة سوداء على الأرض: شبكة صغيرة تتبع ارتفاع الأرض (تعمل على كل أنواع العرض، بعكس Decal)
 func scorch(p: Vector3, size: float) -> void:
-	var d := Decal.new()
-	d.texture_albedo = _scorch_tex
-	d.size = Vector3(size * 2.0, 4.0, size * 2.0)
-	d.position = Vector3(p.x, main.ground_y(p.x, p.z), p.z)
-	d.rotation.y = randf() * TAU
-	d.cull_mask = 2       # على الأرض فقط، لا على المباني والوحدات
+	if _scorch_mat == null:
+		_scorch_mat = StandardMaterial3D.new()
+		_scorch_mat.albedo_texture = _scorch_tex
+		_scorch_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_scorch_mat.roughness = 1.0
+		_scorch_mat.render_priority = -1
+		_scorch_mat.no_depth_test = false
+	var r := size
+	var n := 5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rot := randf() * TAU
+	for j in n:
+		for i in n:
+			var lx := (i / float(n - 1) * 2.0 - 1.0) * r
+			var lz := (j / float(n - 1) * 2.0 - 1.0) * r
+			var wx := p.x + lx * cos(rot) - lz * sin(rot)
+			var wz := p.z + lx * sin(rot) + lz * cos(rot)
+			# حفرة: منخفض خفيف في الوسط
+			var dip := (1.0 - minf(1.0, Vector2(lx, lz).length() / r)) * minf(0.25, r * 0.06)
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(i / float(n - 1), j / float(n - 1)))
+			st.add_vertex(Vector3(wx, main.ground_y(wx, wz) + 0.06 - dip, wz))
+	for j in n - 1:
+		for i in n - 1:
+			var k := j * n + i
+			for q in [k, k + 1, k + n, k + 1, k + n + 1, k + n]:
+				st.add_index(q)
+	var d := MeshInstance3D.new()
+	d.mesh = st.commit()
+	d.material_override = _scorch_mat
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(d)
 	decals.append(d)
 	if decals.size() > 50:
@@ -1318,6 +1439,7 @@ func supply_drop(p: Vector3) -> void:
 # ------------------------------------------------------------------ التحديث
 
 func _process(delta: float) -> void:
+	_pools_process(delta)
 	_process_zones(delta)
 	_process_seqs(delta)
 	_fade_tracks(delta)

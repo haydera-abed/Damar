@@ -32,7 +32,7 @@ void vertex() {
 	lp = VERTEX;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// الارتفاع بالمتر عن أسفل النموذج (yr = مدى ارتفاع الشبكة المحلي)
-	hgt = (VERTEX.y - yr.x) * length(MODEL_MATRIX[1].xyz);
+	hgt = (VERTEX.y - yr.x) * length(MODEL_MATRIX[0].xyz);    // المقياس الأفقي: الانهيار (ضغط عمودي) لا يغطي المبنى بالغبار
 }
 
 float hash(vec3 p) {

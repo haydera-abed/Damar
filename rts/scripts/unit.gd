@@ -70,7 +70,7 @@ func setup(m: Node, t: int, k: String) -> void:
 	armor = data.armor
 	sight = data.sight
 	radius = data.radius
-	speed = data.speed
+	speed = data.speed * m.teams[t].ftrait("speed_mult") * (m.teams[t].ftrait("veh_speed") if data.armor == Data.ARMOR_HEAVY else 1.0)
 	air = data.get("air", false)
 	jet = data.get("jet", false)
 	ammo = data.get("ammo", 0)
