@@ -319,7 +319,7 @@ const BUILDINGS := {
 	"flame_tower": {"name": "برج اللهب", "desc": "قاذف لهب محصّن يحرق المشاة والمباني القريبة", "cost": 600, "time": 8.0, "hp": 1800.0,
 		"size": Vector2i(2, 2), "power": -15, "sight": 16.0, "requires": ["barracks"], "height": 2.4, "weapon": "flame_def", "def": "ai"},
 	"minefield": {"name": "حقل ألغام", "desc": "ألغام خفية تنفجر تحت العدو", "cost": 300, "time": 4.0, "hp": 150.0, "size": Vector2i(2, 2),
-		"power": 0, "sight": 3.0, "requires": ["barracks"], "height": 0.3, "mine": true, "stealth": true, "def": "mine"},
+		"power": 0, "sight": 3.0, "requires": ["barracks"], "height": 0.6, "mine": true, "stealth": true, "def": "mine"},
 	"tunnel": {"name": "مدخل شبكة الأنفاق", "desc": "أدخل الوحدات لتخرج من أي نفق آخر", "cost": 800, "time": 10.0, "hp": 1300.0, "size": Vector2i(2, 2),
 		"power": 0, "sight": 12.0, "requires": ["barracks"], "height": 2.0},
 	"hacker": {"name": "مركز الإنترنت", "desc": "دخل مستمر، واختراق يكشف قواعد العدو", "cost": 1200, "time": 14.0, "hp": 1000.0, "size": Vector2i(3, 3),
