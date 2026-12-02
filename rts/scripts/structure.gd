@@ -124,6 +124,9 @@ func enter(u: Unit) -> void:
 
 
 func eject(damage_frac := 0.0) -> void:
+	if main.net_client:
+		main.net_cmd_bld(self, "eject", [damage_frac])
+		return
 	var g: MapGrid = main.grid
 	var slots_out := g.free_slots(g.to_cell(position + Vector3(0, 0, size.y * Data.CELL * 0.5 + 2.0)), occupants.size())
 	for i in occupants.size():

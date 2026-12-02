@@ -10,6 +10,10 @@ var projectiles: Array = []
 var temps: Array = []        # [node, time_left, kind, total, extra]
 var movers: Array = []
 var decals: Array = []
+## اللعب الجماعي: عمق الاستدعاءات المرسلة (لا نرسل ما تستدعيه داخلياً)، وتحديث المؤثرات الذاتي لا يُرسل
+var _fxd := 0
+var _in_update := false
+var net_replay := false
 var tosses: Array = []       # أجسام مقذوفة: {node, vel, spin}
 var zones: Array = []        # مناطق تأثير مستمر: إشعاع، شعاع الجسيمات، عاصفة البرق
 
@@ -438,7 +442,15 @@ func _shockwave(p: Vector3, radius: float, life: float) -> void:
 
 # ------------------------------------------------------------------ الإطلاق والإصابة
 
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func shot(from: Vector3, to: Vector3, kind: String, target, dmg: float, attacker) -> void:
+	_fw("shot", [from, to, kind, target, dmg, attacker])
+	_fxd += 1
+	_shot_impl(from, to, kind, target, dmg, attacker)
+	_fxd -= 1
+
+
+func _shot_impl(from: Vector3, to: Vector3, kind: String, target, dmg: float, attacker) -> void:
 	var dir := (to - from).normalized()
 	match kind:
 		"bullet":
@@ -512,7 +524,15 @@ func shot(from: Vector3, to: Vector3, kind: String, target, dmg: float, attacker
 
 
 ## مدفعية (قوس عالٍ بطيء) وراجمات (رشقة صواريخ متتالية) — ضرر منطقة عند الارتطام
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func heavy_shot(from: Vector3, to: Vector3, weapon: Dictionary, target, dmg: float, attacker) -> void:
+	_fw("heavy_shot", [from, to, weapon, target, dmg, attacker])
+	_fxd += 1
+	_heavy_shot_impl(from, to, weapon, target, dmg, attacker)
+	_fxd -= 1
+
+
+func _heavy_shot_impl(from: Vector3, to: Vector3, weapon: Dictionary, target, dmg: float, attacker) -> void:
 	var team: int = attacker.team if Entity.valid(attacker) else -1
 	var splash: float = weapon.get("splash", 3.0)
 	if weapon.fx == "bomb":
@@ -586,7 +606,15 @@ func _lightning(from: Vector3, to: Vector3) -> void:
 
 
 ## علاج (صليب أخضر) أو إصلاح (شرر وأدوات)
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func heal_fx(p: Vector3, infantry: bool) -> void:
+	_fw("heal_fx", [p, infantry])
+	_fxd += 1
+	_heal_fx_impl(p, infantry)
+	_fxd -= 1
+
+
+func _heal_fx_impl(p: Vector3, infantry: bool) -> void:
 	if infantry:
 		_billboard(p, 0.8, 0.5, Color(0.4, 1.0, 0.5))
 	else:
@@ -696,7 +724,15 @@ func _rocket_node() -> Node3D:
 # ------------------------------------------------------------------ الانفجارات
 
 ## انفجار بطبقات. size: 0.2 قذيفة، 1 مركبة/قنبلة، 2.5+ مبنى/صاروخ
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func explosion(p: Vector3, size: float, ground := true) -> void:
+	_fw("explosion", [p, size, ground])
+	_fxd += 1
+	_explosion_impl(p, size, ground)
+	_fxd -= 1
+
+
+func _explosion_impl(p: Vector3, size: float, ground := true) -> void:
 	var gy: float = main.ground_y(p.x, p.z)
 	var on_ground := ground and p.y - gy < 3.0
 	# وميض أبيض قصير وضوء قوي يضيء ما حوله
@@ -938,7 +974,15 @@ func make_fire(size: float) -> Node3D:
 
 # ------------------------------------------------------------------ الحطام
 
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func wreck(u: Unit) -> void:
+	_fw("wreck", [u])
+	_fxd += 1
+	_wreck_impl(u)
+	_fxd -= 1
+
+
+func _wreck_impl(u: Unit) -> void:
 	var w := Node3D.new()
 	add_child(w)
 	w.global_transform = u.body.global_transform
@@ -971,7 +1015,15 @@ func wreck(u: Unit) -> void:
 	temps.append([f, 10.0, "plain", 10.0])
 
 
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func corpse(u: Unit) -> void:
+	_fw("corpse", [u])
+	_fxd += 1
+	_corpse_impl(u)
+	_fxd -= 1
+
+
+func _corpse_impl(u: Unit) -> void:
 	var w := Node3D.new()
 	add_child(w)
 	w.global_transform = u.body.global_transform
@@ -998,7 +1050,15 @@ func corpse(u: Unit) -> void:
 
 
 ## انهيار مبنى: سلسلة انفجارات، عمود دخان، أنقاض متفحمة مشتعلة
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func building_destroyed(b: Building) -> void:
+	_fw("building_destroyed", [b])
+	_fxd += 1
+	_building_destroyed_impl(b)
+	_fxd -= 1
+
+
+func _building_destroyed_impl(b: Building) -> void:
 	var p := b.position
 	sfx.play("collapse", p, 6.0)
 	var half := Vector2(b.size) * Data.CELL * 0.4
@@ -1039,7 +1099,15 @@ func marker(p: Vector3, c: Color) -> void:
 
 # ------------------------------------------------------------------ الأسلحة الاستراتيجية (واحد لكل جيش)
 
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func superweapon(id: String, team: int, from: Vector3, target: Vector3) -> void:
+	_fw("superweapon", [id, {"team": team}, from, target])
+	_fxd += 1
+	_superweapon_impl(id, team, from, target)
+	_fxd -= 1
+
+
+func _superweapon_impl(id: String, team: int, from: Vector3, target: Vector3) -> void:
 	match id:
 		"nuke":
 			strategic_missile(team, from, target)
@@ -1179,7 +1247,15 @@ func _process_zones(delta: float) -> void:
 			zones.remove_at(i)
 
 
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func airstrike(team: int, target: Vector3, bombs := 6, dmg := 230.0, radius := 5.0, scale := 1.0) -> void:
+	_fw("airstrike", [{"team": team}, target, bombs, dmg, radius, scale])
+	_fxd += 1
+	_airstrike_impl(team, target, bombs, dmg, radius, scale)
+	_fxd -= 1
+
+
+func _airstrike_impl(team: int, target: Vector3, bombs := 6, dmg := 230.0, radius := 5.0, scale := 1.0) -> void:
 	var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	var from := target - dir * 140.0 + Vector3(0, 28, 0)
 	var to := target + dir * 140.0 + Vector3(0, 28, 0)
@@ -1200,7 +1276,15 @@ func airstrike(team: int, target: Vector3, bombs := 6, dmg := 230.0, radius := 5
 		"bombs": bombs, "dmg": dmg, "radius": radius, "big": scale})
 
 
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func artillery(team: int, target: Vector3) -> void:
+	_fw("artillery", [{"team": team}, target])
+	_fxd += 1
+	_artillery_impl(team, target)
+	_fxd -= 1
+
+
+func _artillery_impl(team: int, target: Vector3) -> void:
 	sfx.play("whistle", target + Vector3(0, 10, 0), 6.0)
 	for i in 10:
 		var off := Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
@@ -1217,7 +1301,15 @@ func artillery(team: int, target: Vector3) -> void:
 
 
 ## قصف سجادي: خط طويل من القذائف الثقيلة
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func carpet(team: int, target: Vector3) -> void:
+	_fw("carpet", [{"team": team}, target])
+	_fxd += 1
+	_carpet_impl(team, target)
+	_fxd -= 1
+
+
+func _carpet_impl(team: int, target: Vector3) -> void:
 	var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	for i in 18:
 		var p := target + dir * (-18.0 + i * 2.1) + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
@@ -1233,7 +1325,15 @@ func carpet(team: int, target: Vector3) -> void:
 
 
 ## نبضة كهرومغناطيسية: موجة زرقاء تشلّ مركبات العدو
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func emp(p: Vector3) -> void:
+	_fw("emp", [p])
+	_fxd += 1
+	_emp_impl(p)
+	_fxd -= 1
+
+
+func _emp_impl(p: Vector3) -> void:
 	p.y = main.ground_y(p.x, p.z)
 	_shockwave(p, 14.0, 0.9)
 	_billboard(p + Vector3(0, 3, 0), 12.0, 0.35, Color(0.5, 0.75, 1.0))
@@ -1246,7 +1346,15 @@ func emp(p: Vector3) -> void:
 
 
 ## إنزال مظلي: طائرة نقل تعبر وتُسقط جنوداً بالمظلات
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func paradrop(team: int, target: Vector3, kinds: Array) -> void:
+	_fw("paradrop", [{"team": team}, target, kinds])
+	_fxd += 1
+	_paradrop_impl(team, target, kinds)
+	_fxd -= 1
+
+
+func _paradrop_impl(team: int, target: Vector3, kinds: Array) -> void:
 	var dir := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	var from := target - dir * 140.0 + Vector3(0, 32, 0)
 	var to := target + dir * 140.0 + Vector3(0, 32, 0)
@@ -1280,12 +1388,28 @@ func _chute_node(team: int) -> Node3D:
 
 
 ## كمين: مقاتلون يخرجون من الغبار عند الهدف
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func ambush_dust(p: Vector3) -> void:
+	_fw("ambush_dust", [p])
+	_fxd += 1
+	_ambush_dust_impl(p)
+	_fxd -= 1
+
+
+func _ambush_dust_impl(p: Vector3) -> void:
 	_ps(Vector3(p.x, main.ground_y(p.x, p.z) + 0.3, p.z), _dust_mat, _dust_grad, 24, 2.5, Vector2(2.0, 5.0),
 		Vector2(2.0, 3.5), Vector3(0, 0.2, 0), 88.0)
 
 
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func strategic_missile(team: int, from: Vector3, target: Vector3) -> void:
+	_fw("strategic_missile", [{"team": team}, from, target])
+	_fxd += 1
+	_strategic_missile_impl(team, from, target)
+	_fxd -= 1
+
+
+func _strategic_missile_impl(team: int, from: Vector3, target: Vector3) -> void:
 	var m := Node3D.new()
 	var body := Models.missile_model(Data.TEAM_COLORS[team])
 	body.rotation.x = PI / 2
@@ -1452,7 +1576,15 @@ func _process_seqs(delta: float) -> void:
 			seqs.remove_at(i)
 
 
+## (لعب جماعي) يُرسل للعملاء ثم يُنفَّذ محلياً
 func supply_drop(p: Vector3) -> void:
+	_fw("supply_drop", [p])
+	_fxd += 1
+	_supply_drop_impl(p)
+	_fxd -= 1
+
+
+func _supply_drop_impl(p: Vector3) -> void:
 	var c := Models.crate_model()
 	add_child(c)
 	var g: float = main.ground_y(p.x, p.z)
@@ -1463,7 +1595,18 @@ func supply_drop(p: Vector3) -> void:
 
 # ------------------------------------------------------------------ التحديث
 
+func _fw(name: String, args: Array) -> void:
+	if _fxd == 0 and not _in_update and not net_replay and main.net_host:
+		main.net_emit(name, args)
+
+
 func _process(delta: float) -> void:
+	_in_update = true
+	_process_body(delta)
+	_in_update = false
+
+
+func _process_body(delta: float) -> void:
 	_pools_process(delta)
 	_process_zones(delta)
 	_process_seqs(delta)
@@ -1619,7 +1762,8 @@ func _process(delta: float) -> void:
 			node.position = pos
 			node.rotation = Vector3(0, 0, sin(mv.t * 2.0) * 0.12)
 			if k >= 1.0:
-				main.spawn_at(mv.team, mv.unit, to)
+				if not main.net_client:
+					main.spawn_at(mv.team, mv.unit, to)
 				_ps(to + Vector3(0, 0.3, 0), _dust_mat, _dust_grad, 5, 1.0, Vector2(0.5, 1.5), Vector2(0.8, 1.4), Vector3.ZERO, 88.0)
 				node.queue_free()
 				movers.remove_at(i)

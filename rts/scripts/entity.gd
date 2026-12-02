@@ -20,6 +20,11 @@ var bar_height := 2.0
 var xp := 0.0
 var rank := 0
 var reveal_until := -100.0
+## اللعب الجماعي: رقم الكيان الموحد بين الأجهزة، وقيم مستلمة من المضيف (عند العميل)
+var nid := 0
+var net_tyaw := 0.0
+var net_firing := false
+var net_occ := 0
 
 
 ## خفيّ عن الأعداء (وحدات التخفي والألغام) ما لم يُطلق النار مؤخراً
@@ -104,3 +109,11 @@ func set_selected(v: bool) -> void:
 	selected = v
 	if ring:
 		ring.visible = v
+
+
+## عدد الجنود بالداخل (عند العميل يأتي من المضيف)
+func occ_count() -> int:
+	if main and main.net_client:
+		return net_occ
+	var occ = get("occupants")
+	return occ.size() if occ is Array else 0

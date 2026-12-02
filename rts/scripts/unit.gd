@@ -48,6 +48,12 @@ var dust: CPUParticles3D
 var engine: AudioStreamPlayer3D
 var engine_t := 0.0
 var stun_t := 0.0
+## اللعب الجماعي (العميل): الموقع والاتجاه المستلمان من المضيف
+var net_pos := Vector3.ZERO
+var net_heading := 0.0
+var net_hidden := false
+var net_seen := false
+var net_remote := false
 # شاحنة الإمداد
 var cargo := 0.0
 var ore_cell := Vector2i(-1, -1)
@@ -151,6 +157,9 @@ func aim_point() -> Vector3:
 # ------------------------------------------------------------------ الأوامر
 
 func cmd_move(p: Vector3, amove := false) -> void:
+	if main.net_client:
+		main.net_cmd_unit(self, "cmd_move", [p, amove])
+		return
 	goal = p
 	attack_move = amove
 	target = null
@@ -161,6 +170,9 @@ func cmd_move(p: Vector3, amove := false) -> void:
 
 
 func cmd_attack(e: Entity) -> void:
+	if main.net_client:
+		main.net_cmd_unit(self, "cmd_attack", [e])
+		return
 	if not can_hit(e):
 		return
 	target = e
@@ -172,6 +184,9 @@ func cmd_attack(e: Entity) -> void:
 
 
 func cmd_gather(c: Vector2i) -> void:
+	if main.net_client:
+		main.net_cmd_unit(self, "cmd_gather", [c])
+		return
 	if not is_harvester():
 		return
 	ore_cell = c
@@ -180,6 +195,9 @@ func cmd_gather(c: Vector2i) -> void:
 
 
 func cmd_build(b) -> void:
+	if main.net_client:
+		main.net_cmd_unit(self, "cmd_build", [b])
+		return
 	if not is_dozer():
 		return
 	site = b
@@ -189,6 +207,9 @@ func cmd_build(b) -> void:
 
 ## دخول مبنى مدني أو السيطرة على بئر نفط
 func cmd_enter(s) -> void:
+	if main.net_client:
+		main.net_cmd_unit(self, "cmd_enter", [s])
+		return
 	if s == self:
 		return
 	var tunnel: bool = s is Building and s.kind == "tunnel"
@@ -201,6 +222,9 @@ func cmd_enter(s) -> void:
 
 
 func cmd_stop() -> void:
+	if main.net_client:
+		main.net_cmd_unit(self, "cmd_stop", [])
+		return
 	state = IDLE
 	path = PackedVector3Array()
 	target = null
@@ -361,6 +385,9 @@ var waypoints: Array = []
 
 
 func cmd_guard(p: Vector3) -> void:
+	if main.net_client:
+		main.net_cmd_unit(self, "cmd_guard", [p])
+		return
 	waypoints.clear()
 	guarding = true
 	guard_pos = Vector3(p.x, 0, p.z)
@@ -373,6 +400,9 @@ func cmd_guard(p: Vector3) -> void:
 
 ## يضيف نقطة لمسار الوحدة (أول نقطة تبدأ الحركة فوراً)
 func add_waypoint(p: Vector3) -> void:
+	if main.net_client:
+		main.net_cmd_unit(self, "add_waypoint", [p])
+		return
 	guarding = false
 	if state == MOVE or (state == ATTACK and not waypoints.is_empty()):
 		waypoints.append(p)
@@ -412,6 +442,9 @@ func load_unit(u: Unit) -> void:
 
 
 func unload(damage_frac := 0.0) -> void:
+	if main.net_client:
+		main.net_cmd_unit(self, "unload", [damage_frac])
+		return
 	var g: MapGrid = main.grid
 	var cells := g.free_slots(g.to_cell(position - Vector3(sin(heading), 0, cos(heading)) * (radius + 1.5)), passengers.size())
 	for i in passengers.size():
@@ -1025,3 +1058,38 @@ func _enter(delta: float) -> void:
 			return
 	if _follow(delta):
 		_set_path(s.approach_point(position))
+
+
+## العميل: تتحرك الوحدة بنعومة نحو آخر حالة أرسلها المضيف، مع نفس الحركة والمؤثرات المحلية
+func net_tick(delta: float) -> void:
+	var to := net_pos
+	var dx := Vector2(to.x - position.x, to.z - position.z)
+	var d := dx.length()
+	var k := minf(1.0, delta * 9.0)
+	if d > 10.0:
+		position = to
+	else:
+		position.x = lerpf(position.x, to.x, k)
+		position.z = lerpf(position.z, to.z, k)
+	heading = lerp_angle(heading, net_heading, k)
+	if turret:
+		turret.rotation.y = lerp_angle(turret.rotation.y, net_tyaw, k)
+	if net_hidden:
+		visible = false
+	elif main.allied(team, 0):
+		visible = true
+	state = ATTACK if net_firing else (MOVE if d > 0.06 else IDLE)
+	target = self if net_firing else null
+	if stun_t > 0.0:
+		stun_t -= delta
+		if randf() < delta * 3.0 and visible:
+			main.fx.zap_spark(position + Vector3(randf_range(-1, 1), 1.2, randf_range(-1, 1)))
+	if jet:
+		moving = d > 0.06
+		position.y = lerpf(position.y, to.y, k)
+		body.rotation = Vector3(0, heading, 0)
+		_animate(delta)
+		return
+	moving = d > 0.06
+	_place_on_ground(delta)
+	_animate(delta)

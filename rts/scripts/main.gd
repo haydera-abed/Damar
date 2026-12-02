@@ -111,6 +111,13 @@ static var pending_load := {}
 static var tutorial_mode := false
 var tutorial: Tutorial
 var autosave_t := 60.0
+## اللعب الجماعي عبر الواي فاي
+var net_host := false        # هذا الجهاز يشغّل المعركة
+var net_client := false      # هذا الجهاز يعرض لقطات المضيف ويرسل أوامره
+var net_remote := false      # أمر وارد من عميل يُنفَّذ الآن عند المضيف
+var ns: NetSync
+var by_nid := {}
+var next_nid := 1
 var running := false
 var demo := false             # معركة العرض خلف القائمة
 static var trailer_played := false
@@ -261,6 +268,16 @@ func _ready() -> void:
 		for ti in range(1, base_cells.size()):
 			if int(mission.alliance[ti]) == int(mission.alliance[0]):
 				team_mode = true
+	var netm: bool = Net.in_match and not Net.setup.is_empty()
+	if netm:
+		net_host = Net.is_host()
+		net_client = Net.is_client()
+		team_mode = bool(Net.setup.teams)
+		difficulty = int(Net.setup.difficulty)
+		base_cells = []
+		for i in int(Net.setup.n):
+			base_cells.append(map_def.bases[Net.swap(i)])
+		Net.game = self
 	Data.MAP_W = map_def.get("size", 96)
 	Data.MAP_H = map_def.get("size", 96)
 	_build_environment()
@@ -285,9 +302,18 @@ func _ready() -> void:
 		if not mission.is_empty():
 			t.faction = int(mission.factions[i])
 			t.alliance = int(mission.alliance[i])
+		if netm:
+			t.faction = int(Net.setup.factions[Net.swap(i)])
+			t.alliance = int(Net.setup.alliances[Net.swap(i)])
 		teams.append(t)
-	for i in teams.size():
-		_spawn_start(i)
+	if netm:
+		ns = NetSync.new(self)
+		for si in structures.size():
+			structures[si].nid = 1000000 + si
+			by_nid[structures[si].nid] = structures[si]
+	if not net_client:
+		for i in teams.size():
+			_spawn_start(i)
 	if not mission.is_empty():
 		teams[0].money = float(mission.get("money", teams[0].money))
 	ghost_ok_mat = Models.mat(Color(0.3, 1.0, 0.4, 0.4), 1.0, 0.0, 0.0, true)
@@ -348,7 +374,7 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	# حفظ عند إغلاق اللعبة أو انتقالها للخلفية (مكالمة، تطبيق آخر)
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT]:
-		if running and not game_over and not autotest and not demo and mission.is_empty() and shot_path == "":
+		if running and not game_over and not autotest and not demo and mission.is_empty() and shot_path == "" and not (net_host or net_client):
 			SaveGame.write(self)
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and running and not game_over:
 		if placing != "" or targeting != "":
@@ -1128,9 +1154,15 @@ func start_game() -> void:
 	running = true
 	hud.show_menu(false)
 	ais.clear()
-	for i in range(1, teams.size()):
-		# الحليف الآلي بصعوبة متوسطة؛ الخصوم بالصعوبة المختارة
-		ais.append(AI.new(self, i, 1 if allied(0, i) else difficulty))
+	if net_host or net_client:
+		# اللعب الجماعي: الكمبيوتر يدير الفرق الشاغرة فقط (عند المضيف)
+		if net_host:
+			for i in Net.setup.ai:
+				ais.append(AI.new(self, int(i), difficulty))
+	else:
+		for i in range(1, teams.size()):
+			# الحليف الآلي بصعوبة متوسطة؛ الخصوم بالصعوبة المختارة
+			ais.append(AI.new(self, i, 1 if allied(0, i) else difficulty))
 	if autotest:
 		ais.append(AI.new(self, 0, 1))
 	hud.on_game_start()
@@ -1386,11 +1418,17 @@ func save_and_quit() -> void:
 func toggle_pause() -> void:
 	if game_over or not running:
 		return
+	if net_host or net_client:
+		# اللعب الجماعي: القائمة تظهر لكن المعركة لا تتوقف
+		hud.show_pause(not hud.pause_panel.visible)
+		return
 	get_tree().paused = not get_tree().paused
 	hud.show_pause(get_tree().paused)
 
 
 func restart(skip: bool) -> void:
+	if net_host or net_client:
+		Net.leave()
 	skip_menu = skip
 	if not skip:
 		campaign_mission = -1
@@ -1429,8 +1467,11 @@ func _physics_process(delta: float) -> void:
 	autosave_t -= delta
 	if autosave_t <= 0.0:
 		autosave_t = 60.0
-		if not autotest and not demo and mission.is_empty() and shot_path == "":
+		if not autotest and not demo and mission.is_empty() and shot_path == "" and not (net_host or net_client):
 			SaveGame.write(self)
+	if net_client:
+		_client_tick(delta)
+		return
 	_rebuild_buckets()
 	for u in units.duplicate():
 		if u.alive:
@@ -1685,6 +1726,8 @@ func find_dock(team: int, p: Vector3):
 
 
 func on_ore_changed(c: Vector2i) -> void:
+	if net_host:
+		net_emit("ore", [c.x, c.y, grid.ore_at(c)])
 	ore_dirty[grid.idx(c)] = true
 
 
@@ -1721,6 +1764,8 @@ func _flush_ore() -> void:
 
 
 func deposit(team: int, amount: float) -> void:
+	if net_client:
+		return
 	var t := teams[team]
 	var v := amount * t.income_mult * (1.25 if t.has_up("supply_lines") else 1.0)
 	t.money += v
@@ -1728,6 +1773,10 @@ func deposit(team: int, amount: float) -> void:
 
 
 func apply_hit(target, dmg: float, attacker) -> void:
+	if net_client:
+		if Entity.valid(target) and allied(target.team, 0):
+			audio.combat()
+		return
 	if Entity.valid(target):
 		if allied(target.team, 0) or (is_instance_valid(attacker) and allied(attacker.team, 0)):
 			audio.combat()
@@ -1741,6 +1790,8 @@ func area_damage(p: Vector3, r: float, dmg: float, team: int) -> void:
 
 ## ضرر منطقة لكل ما هو معادٍ للفريق (قصف، مدفعية، راجمات، قنابل)
 func splash_damage(p: Vector3, r: float, dmg: float, team: int, attacker, falloff := 0.5) -> void:
+	if net_client:
+		return
 	for list: Array in [units.duplicate(), buildings.duplicate(), structures]:
 		for e in list:
 			if not e.alive or (team >= 0 and not hostile(e.team, team)):
@@ -1809,6 +1860,8 @@ func on_entity_died(e: Entity, attacker) -> void:
 			fx.corpse(u)
 		units.erase(e)
 		t.units_lost += 1
+		net_emit("rm", [e.nid])
+		by_nid.erase(e.nid)
 		e.queue_free()
 	_check_victory()
 
@@ -1819,6 +1872,8 @@ func on_rank_up(e: Entity) -> void:
 
 
 func _remove_building(b: Building) -> void:
+	net_emit("rm", [b.nid])
+	by_nid.erase(b.nid)
 	buildings.erase(b)
 	for y in b.size.y:
 		for x in b.size.x:
@@ -1861,6 +1916,18 @@ func _check_victory() -> void:
 					lost = false
 		if lost:
 			campaign_end(false, "سقطت قاعدتك.")
+		return
+	if net_host:
+		# اللعب الجماعي: لا تنتهي المعركة حتى يبقى تحالف واحد، ولو هُزم المضيف
+		if teams[0].defeated and not _net_lost_shown:
+			_net_lost_shown = true
+			fog.reveal_all = true
+			hud.show_end(false, "هُزم جيشك — المعركة مستمرة بين البقية")
+		if alliances.size() > 1:
+			return
+		var win_all: int = alliances.keys()[0] if alliances.size() == 1 else -1
+		Net.send_over(win_all)
+		net_over(win_all)
 		return
 	if alliances.size() > 1 and not teams[0].defeated:
 		return
@@ -1923,6 +1990,7 @@ func place_site(team: int, kind: String, o: Vector2i) -> Building:
 	var b := Building.new()
 	var gy := _footprint_y(kind, o)
 	b.setup(self, team, kind, o, gy)
+	_reg(b)
 	world.add_child(b)
 	_settle(b, o, b.size, gy)
 	buildings.append(b)
@@ -1944,7 +2012,7 @@ func on_building_complete(b: Building) -> void:
 	t.add_building(b.kind)
 	if loading:
 		return
-	if b.kind == "refinery":
+	if b.kind == "refinery" and not net_client:
 		var h := spawn_unit(b.team, "harvester", b)
 		h.auto_gather()
 	if b.team == 0 and running:
@@ -1990,6 +2058,11 @@ func can_place(team: int, kind: String, o: Vector2i, margin := 0) -> bool:
 
 ## يبدأ مبنى جديداً: يخصم المال ويرسل الجرافات
 func order_build(team: int, kind: String, o: Vector2i, dozers: Array) -> Building:
+	if net_client:
+		if can_place(0, kind, o) and teams[0].money >= Data.BUILDINGS[kind].cost:
+			net_cmd_main("order_build", [kind, o, dozers])
+			return _net_dummy()
+		return null
 	var t := teams[team]
 	var cost: float = Data.BUILDINGS[kind].cost
 	if t.money < cost or not can_build(team, kind) or not can_place(team, kind, o):
@@ -2031,6 +2104,9 @@ func _producer_for(team: int, kind: String):
 
 
 func queue_unit(team: int, kind: String, src = null) -> bool:
+	if net_client:
+		net_cmd_main("queue_unit", [kind, src])
+		return true
 	var t := teams[team]
 	var d: Dictionary = Data.UNITS[kind]
 	if src == null:
@@ -2058,6 +2134,9 @@ func can_research(team: int, k: String) -> bool:
 
 
 func queue_upgrade(team: int, k: String, src = null) -> bool:
+	if net_client:
+		net_cmd_main("queue_upgrade", [k, src])
+		return true
 	var t := teams[team]
 	var u: Dictionary = Data.UPGRADES[k]
 	if src == null:
@@ -2112,6 +2191,9 @@ func on_upgrade_done(team: int, k: String) -> void:
 
 
 func cancel_unit(team: int, kind: String, src) -> bool:
+	if net_client:
+		net_cmd_main("cancel_unit", [kind, src])
+		return true
 	if src == null:
 		return false
 	var i: int = src.queue.rfind(kind)
@@ -2146,6 +2228,7 @@ func on_unit_produced(b: Building, kind: String) -> void:
 func spawn_unit(team: int, kind: String, src: Building) -> Unit:
 	var u := Unit.new()
 	u.setup(self, team, kind)
+	_reg(u)
 	world.add_child(u)
 	var c := grid.nearest_free(grid.to_cell(src.dock_point()))
 	u.position = grid.to_world(c) + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
@@ -2161,6 +2244,9 @@ func spawn_unit(team: int, kind: String, src: Building) -> Unit:
 # ------------------------------------------------------------------ قدرات القائد والصاروخ
 
 func use_power(team: int, k: String, target: Vector3) -> bool:
+	if net_client:
+		net_cmd_main("use_power", [k, target])
+		return true
 	var t := teams[team]
 	if not t.power_available(k, time):
 		return false
@@ -2226,6 +2312,7 @@ func use_power(team: int, k: String, target: Vector3) -> bool:
 func spawn_at(team: int, kind: String, p: Vector3) -> Unit:
 	var u := Unit.new()
 	u.setup(self, team, kind)
+	_reg(u)
 	world.add_child(u)
 	u.position = p
 	u.position.y = ground_y(p.x, p.z)
@@ -2237,6 +2324,9 @@ func spawn_at(team: int, kind: String, p: Vector3) -> Unit:
 
 
 func launch_silo(team: int, b: Building, target: Vector3) -> bool:
+	if net_client:
+		net_cmd_main("launch_silo", [b, target])
+		return true
 	if not Entity.valid(b) or not b.silo_ready():
 		return false
 	b.fire_silo()
@@ -2607,6 +2697,8 @@ func _command(p: Vector3, hit) -> void:
 		var b: Building = sel[0]
 		if b.is_producer():
 			b.rally = Vector3(p.x, 0, p.z)
+			if net_client:
+				net_cmd_bld(b, "rally", [b.rally])
 			fx.marker(p, Color(0.4, 1.0, 0.5))
 		elif hit:
 			select([hit])
@@ -2840,16 +2932,28 @@ func sell_selected() -> void:
 	var b: Building = selection[0]
 	if b.team != 0 or b.kind == "hq":
 		return
-	var refund: float = Data.BUILDINGS[b.kind].cost * (0.5 * (b.hp / b.max_hp) if b.complete else 0.75 * b.progress + 0.25)
-	teams[0].money += refund
-	for k in b.queue:
-		teams[0].money += Data.UPGRADES[k.substr(1)].cost if k.begins_with("@") else Data.UNITS[k].cost
-	hud.msg("بِيع: %s (+$%d)" % [b.data.name, int(refund)])
 	select([])
+	if net_client:
+		net_cmd_bld(b, "sell", [])
+		hud.msg("بِيع: %s" % b.data.name)
+		return
+	var refund := sell_building(0, b)
+	hud.msg("بِيع: %s (+$%d)" % [b.data.name, int(refund)])
+
+
+## بيع مبنى: يعيد جزءاً من ثمنه وثمن طابوره
+func sell_building(team: int, b: Building) -> float:
+	if not b.alive or b.team != team or b.kind == "hq":
+		return 0.0
+	var refund: float = Data.BUILDINGS[b.kind].cost * (0.5 * (b.hp / b.max_hp) if b.complete else 0.75 * b.progress + 0.25)
+	teams[team].money += refund
+	for k in b.queue:
+		teams[team].money += Data.UPGRADES[k.substr(1)].cost if k.begins_with("@") else Data.UNITS[k].cost
 	b.alive = false
 	fx.explosion(b.position, 0.6)
 	_remove_building(b)
 	_check_victory()
+	return refund
 
 
 ## حين تقل أهداف الخصم المتبقية تُكشف مواقعها على الخريطة حتى يستطيع اللاعب إنهاء المعركة
@@ -3336,3 +3440,172 @@ func _print_report() -> void:
 		print("t=%4.0f team%d money=%5d power=%d/%d rank=%d buildings=%s units=%d %s built=%d lost=%d kills=%d harvested=%d ups=%s pw=%s garr=%d apc=%d tech=%s" % [
 			time, t.id, int(t.money), t.power_used, t.power_made, t.rank(), t.counts, n, kinds, t.units_built,
 			t.units_lost, t.kills, int(t.harvested), t.upgrades.keys(), t.chosen, _count_garr(t.id), _count_apc(t.id), _tech_owned(t.id)])
+
+
+# ------------------------------------------------------------------ اللعب الجماعي (واي فاي)
+
+var _dummy_b: Building
+
+
+func _net_dummy() -> Building:
+	if _dummy_b == null:
+		_dummy_b = Building.new()
+	return _dummy_b
+
+
+func _reg(e: Entity) -> void:
+	if net_client:
+		return
+	e.nid = next_nid
+	next_nid += 1
+	by_nid[e.nid] = e
+
+
+## المضيف: حدث مؤثرات يُعاد تشغيله عند العملاء
+func net_emit(name: String, args: Array) -> void:
+	if net_host:
+		Net.emit_event(name, NetSync.encode(args))
+
+
+func net_cmd_main(f: String, args: Array) -> void:
+	Net.send_cmd({"f": "main", "a": [f, NetSync.encode(args)]})
+
+
+func net_cmd_unit(u: Unit, m: String, args: Array) -> void:
+	Net.send_cmd({"f": "unit", "a": [u.nid, m, NetSync.encode(args)]})
+
+
+func net_cmd_bld(b: Entity, m: String, args: Array) -> void:
+	Net.send_cmd({"f": "bld", "a": [b.nid, m, NetSync.encode(args)]})
+
+
+func net_cmd_simple(f: String, v) -> void:
+	Net.send_cmd({"f": f, "a": [v]})
+
+
+func net_snapshot(for_team: int, with_teams: bool) -> Dictionary:
+	return ns.snapshot(for_team, with_teams)
+
+
+func net_exec(team: int, c: Dictionary) -> void:
+	ns.exec(team, c)
+
+
+func net_apply(d: Dictionary) -> void:
+	if ns:
+		ns.apply(d)
+
+
+func net_event(name: String, args: Array) -> void:
+	if ns:
+		ns.event(name, args)
+
+
+## العميل: وحدة جديدة رآها في لقطة المضيف
+func net_spawn_unit(nid: int, kind: String, team: int, p: Vector3) -> Unit:
+	var u := Unit.new()
+	u.setup(self, team, kind)
+	u.nid = nid
+	by_nid[nid] = u
+	world.add_child(u)
+	u.position = p
+	u.net_pos = p
+	units.append(u)
+	if team == 0 and running and time > 3.0:
+		audio.say("unit_ready")
+	return u
+
+
+func net_place_building(nid: int, kind: String, team: int, o: Vector2i) -> Building:
+	var b := place_site(team, kind, o)
+	b.nid = nid
+	by_nid[nid] = b
+	return b
+
+
+func net_remove(e: Entity) -> void:
+	by_nid.erase(e.nid)
+	if e in selection:
+		selection.erase(e)
+		e.set_selected(false)
+		hud.selection_changed()
+	e.alive = false
+	if e is Building:
+		buildings.erase(e)
+		for y in e.size.y:
+			for x in e.size.x:
+				grid.set_block(e.origin + Vector2i(x, y), MapGrid.FREE)
+	else:
+		units.erase(e)
+	e.queue_free()
+
+
+## العميل: لا محاكاة؛ تحريك الوحدات نحو مواقعها المستلمة وتحديث المؤثرات والضباب
+func _client_tick(delta: float) -> void:
+	time += delta
+	for u in units:
+		if u.alive:
+			u.net_tick(delta)
+	for b in buildings:
+		if b.alive:
+			b.net_tick(delta)
+	_announcer_checks()
+	fog_t -= delta
+	if fog_t <= 0.0:
+		fog_t = 0.25
+		_victory_t -= 0.25
+		if _victory_t <= 0.0:
+			_victory_t = 2.0
+			_net_defeat_check()
+		fog.update(self, 0)
+		_apply_visibility()
+		_flush_ore()
+	if placing != "":
+		_update_ghost_validity()
+
+
+var _net_lost_shown := false
+
+
+## هزيمة اللاعب في معركة جماعية: تظهر الشاشة لكن المعركة تستمر حتى يبقى تحالف واحد
+func _net_defeat_check() -> void:
+	if _net_lost_shown or game_over:
+		return
+	var alive := false
+	for b in buildings:
+		if b.team == 0 and b.alive and not b.kind in ["wall", "minefield", "demo_trap"]:
+			alive = true
+	for u in units:
+		if u.team == 0 and u.alive and u.is_dozer():
+			alive = true
+	if not alive and time > 10.0:
+		_net_lost_shown = true
+		fog.reveal_all = true
+		hud.show_end(false, "هُزم جيشك — المعركة مستمرة بين البقية")
+
+
+func net_over(alliance: int) -> void:
+	if game_over:
+		return
+	game_over = true
+	var won: bool = alliance == teams[0].alliance
+	fog.reveal_all = true
+	fog.update(self, 0)
+	_apply_visibility()
+	var p := teams[0]
+	hud.show_end(won, "المدة: %d:%02d\nالوحدات المنتجة: %d\nالأعداء المدمَّرون: %d" % [int(time) / 60, int(time) % 60, p.units_built, p.kills])
+	audio.play_music("victory" if won else "defeat", 1.0)
+	audio.say("victory" if won else "defeat", true)
+
+
+## المضيف: لاعب خرج من المعركة فيتولى الكمبيوتر جيشه
+func net_player_left(team: int) -> void:
+	ais.append(AI.new(self, team, 1))
+	hud.msg("خرج لاعب — الكمبيوتر يقود جيشه الآن", Color(1.0, 0.8, 0.4))
+
+
+func net_host_lost() -> void:
+	if game_over:
+		return
+	game_over = true
+	hud.show_end(false, "انقطع الاتصال بالمضيف")

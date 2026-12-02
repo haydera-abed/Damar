@@ -183,6 +183,9 @@ func has_room() -> bool:
 
 ## الأنفاق: تخرج كل الوحدات المخزنة من هذا المدخل
 func tunnel_exit() -> void:
+	if main.net_client:
+		main.net_cmd_bld(self, "tunnel_exit", [])
+		return
 	var pool: Array = main.teams[team].tunnel_pool
 	occupants = pool.duplicate()
 	pool.clear()
@@ -212,6 +215,9 @@ func enter(u) -> void:
 
 
 func eject(damage_frac := 0.0) -> void:
+	if main.net_client:
+		main.net_cmd_bld(self, "eject", [damage_frac])
+		return
 	var g: MapGrid = main.grid
 	var cells := g.free_slots(g.to_cell(dock_point()), occupants.size())
 	for i in occupants.size():
@@ -644,3 +650,17 @@ func fire_silo() -> void:
 	charge = 0.0
 	model.missile.visible = false
 	model.missile.position.y = -6.0
+
+
+## العميل: مؤثرات المبنى المحلية فقط (الأبواب، الرادار، الأضواء، الدخان والنار)، والبرج يتبع اتجاه المضيف
+func net_tick(delta: float) -> void:
+	if not complete:
+		return
+	_animate_life(delta)
+	if model.spinner:
+		model.spinner.rotate_y(delta * 1.1)
+	_update_fire()
+	if turret:
+		turret.rotation.y = lerp_angle(turret.rotation.y, net_tyaw, minf(1.0, delta * 9.0))
+		if net_firing and model.get("barrels"):
+			(model.barrels as Node3D).rotate_object_local(Vector3(0, 0, 1), delta * 22.0)

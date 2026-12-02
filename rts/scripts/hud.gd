@@ -367,6 +367,8 @@ func rebuild_powers() -> void:
 
 
 func _choose_power(k: String) -> void:
+	if main.net_client:
+		main.net_cmd_simple("choose", k)
 	if main.teams[0].choose(k):
 		msg("قدرة جديدة: " + Data.POWERS[k].name, Color(1.0, 0.85, 0.4))
 		rebuild_powers()
@@ -755,7 +757,7 @@ func _build_menu() -> void:
 	_pick_map(menu_map)
 	_pick_faction(menu_faction)
 	_pick_mode(menu_teams)
-	var start := _btn("ابدأ المعركة", func() -> void: main.start_from_menu(menu_map, menu_faction, menu_teams), Vector2(240, 58))
+	var start := _btn("ابدأ المعركة", func() -> void: main.start_from_menu(menu_map, menu_faction, menu_teams), Vector2(210, 58))
 	start.add_theme_font_size_override("font_size", 24)
 	start.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	var c := HBoxContainer.new()
@@ -767,18 +769,41 @@ func _build_menu() -> void:
 		var resume := _btn("متابعة المعركة المحفوظة", func() -> void: main.resume_saved(), Vector2(240, 58))
 		resume.add_theme_font_size_override("font_size", 17)
 		c.add_child(resume)
-	var tut := _btn("الدرس التعليمي", func() -> void: main.start_tutorial(), Vector2(170, 58))
+	var tut := _btn("الدرس التعليمي", func() -> void: main.start_tutorial(), Vector2(140, 58))
 	tut.add_theme_font_size_override("font_size", 17)
 	c.add_child(tut)
-	var camp := _btn("الحملة", func() -> void: show_campaign(true), Vector2(150, 58))
+	var camp := _btn("الحملة", func() -> void: show_campaign(true), Vector2(120, 58))
 	camp.add_theme_font_size_override("font_size", 20)
 	camp.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	c.add_child(camp)
 	c.move_child(camp, 0)
-	var trl := _btn("شاهد العرض", func() -> void: main.replay_trailer(), Vector2(150, 58))
+	var mp := _btn("لعب جماعي\n(واي فاي)", func() -> void: _open_lobby(), Vector2(130, 58))
+	mp.add_theme_font_size_override("font_size", 15)
+	mp.add_theme_color_override("font_color", Color(0.6, 0.9, 1.0))
+	c.add_child(mp)
+	if "--shot-lobby" in OS.get_cmdline_user_args():
+		(func() -> void:
+			_open_lobby()
+			Net.host_room("أحمد", menu_faction)
+			Net.opts.map = 2
+			Net.lobby.append({"id": 2, "name": "علي", "faction": 4})
+			lobby_ui.view = "room"
+			lobby_ui._refresh()).call_deferred()
+	var trl := _btn("شاهد العرض", func() -> void: main.replay_trailer(), Vector2(120, 58))
 	trl.add_theme_font_size_override("font_size", 17)
 	c.add_child(trl)
 	vb.add_child(c)
+
+
+var lobby_ui: LobbyUI
+
+
+func _open_lobby() -> void:
+	if lobby_ui == null:
+		lobby_ui = LobbyUI.new()
+		root.add_child(lobby_ui)
+		lobby_ui.setup(self)
+	lobby_ui.open()
 
 
 func _pick_map(i: int) -> void:
@@ -797,6 +822,8 @@ func _pick_map(i: int) -> void:
 
 func _pick_faction(i: int) -> void:
 	menu_faction = i
+	if Net.mode != Net.OFF and not Net.in_match:
+		Net.set_faction(i)
 	for j in fac_btns.size():
 		fac_btns[j].button_pressed = j == i
 		fac_thumbs[j].modulate = Color.WHITE if j == i else Color(0.55, 0.55, 0.55)
@@ -828,6 +855,7 @@ func _pick_diff(i: int) -> void:
 
 var next_btn: Button
 var again_btn: Button
+var watch_btn: Button
 var camp_panel: Control
 var camp_btns: Array[Button] = []
 var brief_pic: TextureRect
@@ -1018,6 +1046,8 @@ func _build_end() -> void:
 	vb.add_child(next_btn)
 	again_btn = _btn("معركة جديدة", func() -> void: main.restart(true), Vector2(300, 54))
 	vb.add_child(again_btn)
+	watch_btn = _btn("متابعة مشاهدة المعركة", func() -> void: end_panel.visible = false, Vector2(300, 54))
+	vb.add_child(watch_btn)
 	vb.add_child(_btn("القائمة الرئيسية", func() -> void: main.restart(false), Vector2(300, 54)))
 
 
@@ -1049,6 +1079,9 @@ func show_end(won: bool, stats: String) -> void:
 		end_title.text = "أُنجزت المهمة!" if won else "فشلت المهمة"
 	next_btn.visible = camp and won and main.campaign_mission + 1 < Campaign.MISSIONS.size()
 	again_btn.text = "أعد المهمة" if camp else "معركة جديدة"
+	var net: bool = main.net_host or main.net_client
+	again_btn.visible = not net
+	watch_btn.visible = net and not main.game_over
 	end_title.add_theme_color_override("font_color", Color(0.5, 1.0, 0.5) if won else Color(1.0, 0.4, 0.3))
 	end_stats.text = stats
 
@@ -1156,7 +1189,7 @@ func refresh_commands() -> void:
 			entries.append(["s:harvester", "harvester", "الشاحنات", ""])
 		entries.append(["c:army", "", "كل الجيش", ""])
 	elif sel[0] is Structure:
-		if not sel[0].is_oil() and sel[0].occupants.size() > 0:
+		if not sel[0].is_oil() and sel[0].occ_count() > 0:
 			entries.append(["c:eject", "", "إخلاء المبنى", ""])
 	elif sel[0].is_building():
 		var b: Building = sel[0]
@@ -1177,7 +1210,7 @@ func refresh_commands() -> void:
 		if b.kind == "hacker" and b.complete:
 			var cd2 := maxf(0.0, main.hack_ready - main.time)
 			entries.append(["c:hack", "", "اختراق الاستطلاع", "جاهز" if cd2 <= 0.0 else "%d ث" % int(cd2)])
-		if b.occupants.size() > 0:
+		if b.occ_count() > 0:
 			entries.append(["c:eject", "", "إخلاء المخبأ", ""])
 		if b.kind == "tunnel" and b.complete and not main.teams[0].tunnel_pool.is_empty():
 			entries.append(["c:tunnel_exit", "", "إخراج هنا (%d)" % main.teams[0].tunnel_pool.size(), ""])
@@ -1284,6 +1317,8 @@ func _on_cmd(id: String) -> void:
 				"st_attack", "st_defense", "st_scout":
 					var sk: String = k.substr(3)
 					main.teams[0].stance = sk
+					if main.net_client:
+						main.net_cmd_simple("stance", sk)
 					msg("وضعية الجيش: %s — %s" % [Data.STANCES[sk].name, Data.STANCES[sk].desc], Color(1.0, 0.85, 0.4))
 					refresh_commands()
 				"wp":
