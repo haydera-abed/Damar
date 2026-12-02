@@ -24,12 +24,10 @@ static func load_quality() -> void:
 	if quality >= 0:
 		return
 	var cf := ConfigFile.new()
+	# نسخة واحدة: تبدأ دائماً بالجودة المتوسطة عند أول تشغيل، واللاعب يرفعها أو يخفّضها من الإعدادات
 	quality = 1
-	if cf.load("user://settings.cfg") == OK:
+	if cf.load("user://settings.cfg") == OK and int(cf.get_value("gfx", "ver", 0)) >= 2:
 		quality = int(cf.get_value("gfx", "quality", 1))
-	elif ultra_available():
-		# على الهاتف: نسخة ألترا تبدأ بالجودة العالية (SSAO فقط) لا الفائقة (SSIL/SSR/ضباب حجمي) حتى لا يسخن الجهاز
-		quality = 2 if OS.has_feature("mobile") else 3
 	quality = mini(quality, max_quality())
 	high_quality = quality > 0
 
@@ -38,6 +36,7 @@ static func save_quality() -> void:
 	var cf := ConfigFile.new()
 	cf.load("user://settings.cfg")
 	cf.set_value("gfx", "quality", quality)
+	cf.set_value("gfx", "ver", 2)
 	cf.save("user://settings.cfg")
 
 
