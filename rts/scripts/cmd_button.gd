@@ -26,6 +26,14 @@ func _init(min_size := Vector2(80, 78)) -> void:
 	button_up.connect(_on_up)
 
 
+## مساحة لمس موسّعة (بنصف المسافة بين الأزرار حتى لا تتداخل مع جيرانها)
+var touch_pad := 3.0
+
+
+func _has_point(p: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, size).grow(touch_pad).has_point(p)
+
+
 func configure(new_id: String, tex: Texture2D, t: String, s := "") -> void:
 	id = new_id
 	icon_tex = tex

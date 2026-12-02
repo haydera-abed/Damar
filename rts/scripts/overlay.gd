@@ -61,5 +61,13 @@ func _draw() -> void:
 	var ic: InputCtrl = main.input_ctrl
 	if ic.box_active:
 		var br := Rect2(ic.box_a, Vector2.ZERO).expand(ic.box_b)
-		draw_rect(br, Color(0.4, 1.0, 0.5, 0.15))
-		draw_rect(br, Color(0.4, 1.0, 0.5, 0.9), false, 2.0)
+		# مربع تحديد واضح على الهاتف: تعبئة خفيفة، حد متوهج سميك، وزوايا بارزة
+		draw_rect(br, Color(0.4, 1.0, 0.5, 0.14))
+		draw_rect(br.grow(2.0), Color(0.4, 1.0, 0.5, 0.25), false, 6.0)
+		draw_rect(br, Color(0.55, 1.0, 0.6, 0.95), false, 2.5)
+		var cl := minf(18.0, minf(br.size.x, br.size.y) * 0.4)
+		for c in [br.position, Vector2(br.end.x, br.position.y), br.end, Vector2(br.position.x, br.end.y)]:
+			var sx := 1.0 if c.x <= br.get_center().x else -1.0
+			var sy := 1.0 if c.y <= br.get_center().y else -1.0
+			draw_line(c, c + Vector2(cl * sx, 0), Color(1, 1, 1, 0.95), 4.0)
+			draw_line(c, c + Vector2(0, cl * sy), Color(1, 1, 1, 0.95), 4.0)

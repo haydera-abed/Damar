@@ -70,6 +70,9 @@ func _apply() -> void:
 func shake(amount: float, at: Vector3) -> void:
 	if Vector2(at.x - focus.x, at.z - focus.z).length() < dist * 1.5:
 		shake_amt = maxf(shake_amt, amount)
+		# اهتزاز الهاتف مع الانفجارات القريبة الكبيرة فقط
+		if amount >= 0.25 and main:
+			main.haptic(int(clampf(amount * 160.0, 40.0, 120.0)))
 
 
 func center_on(p: Vector3) -> void:
@@ -113,9 +116,24 @@ func _pan_screen(prev: Vector2, cur: Vector2) -> void:
 	_apply()
 
 
+## ضغطة مطولة بإصبع واحد ثم سحب = مربع تحديد (بلا حاجة لزر «تحديد بالسحب»)
+const HOLD_SELECT := 0.42
+var hold_t := -1.0
+
+
 func _process(delta: float) -> void:
 	if not main.running or get_tree().paused:
 		return
+	if touches.size() == 1 and not tap_moved and not box_active and hold_t >= 0.0:
+		hold_t += delta
+		if hold_t >= HOLD_SELECT:
+			hold_t = -1.0
+			box_active = true
+			box_a = tap_start
+			box_b = tap_start
+			main.haptic(25)
+	elif touches.size() != 1:
+		hold_t = -1.0
 	var v := Vector2.ZERO
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
 		v.x -= 1
@@ -148,6 +166,9 @@ func _finish_box() -> void:
 	var r := Rect2(box_a, Vector2.ZERO).expand(box_b)
 	if r.size.length() > 10.0:
 		main.box_select(r)
+	elif not box_mode:
+		# ضغطة مطولة بلا سحب: تُعامل كنقرة عادية
+		_tap(box_a)
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -167,6 +188,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				tap_start = st.position
 				tap_moved = false
 				tap_index = st.index
+				hold_t = 0.0
 				if box_mode:
 					box_active = true
 					box_a = st.position

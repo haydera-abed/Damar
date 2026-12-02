@@ -28,7 +28,8 @@ static func load_quality() -> void:
 	if cf.load("user://settings.cfg") == OK:
 		quality = int(cf.get_value("gfx", "quality", 1))
 	elif ultra_available():
-		quality = 3
+		# على الهاتف: نسخة ألترا تبدأ بالجودة العالية (SSAO فقط) لا الفائقة (SSIL/SSR/ضباب حجمي) حتى لا يسخن الجهاز
+		quality = 2 if OS.has_feature("mobile") else 3
 	quality = mini(quality, max_quality())
 	high_quality = quality > 0
 
@@ -56,6 +57,7 @@ static func load_settings() -> void:
 		music_vol = float(cf.get_value("audio", "music", 0.8))
 		sfx_vol = float(cf.get_value("audio", "sfx", 1.0))
 		cam_speed = float(cf.get_value("input", "cam_speed", 1.0))
+		vibration = bool(cf.get_value("input", "vibration", true))
 	apply_audio_volumes()
 
 
@@ -65,6 +67,7 @@ static func save_settings() -> void:
 	cf.set_value("audio", "music", music_vol)
 	cf.set_value("audio", "sfx", sfx_vol)
 	cf.set_value("input", "cam_speed", cam_speed)
+	cf.set_value("input", "vibration", vibration)
 	cf.save("user://settings.cfg")
 
 
@@ -472,8 +475,16 @@ func apply_quality() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.6 if quality >= 2 else 1.0
 	# ظلال ناعمة واقعية (تتسع حوافها مع البعد عن الجسم وتبقى حادة عند نقطة التلامس)
-	sun.light_angular_distance = 0.6 if quality >= 2 else 0.0
-	RenderingServer.directional_shadow_atlas_set_size(4096 if quality >= 2 else 2048, true)
+	var mobile := OS.has_feature("mobile")
+	# ظلال PCSS (حواف ناعمة متغيرة) مكلفة: على الهاتف للجودة الفائقة فقط
+	sun.light_angular_distance = 0.6 if quality >= (3 if mobile else 2) else 0.0
+	# دقة خريطة الظلال: 4096 على الحاسوب، و2048 على الهاتف (توفير ذاكرة الرسوم والبطارية)، و1024 للمتوسطة على الهاتف
+	RenderingServer.directional_shadow_atlas_set_size((2048 if quality >= 2 else 1024) if mobile else (4096 if quality >= 2 else 2048), true)
+	if mobile and quality < 3:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# SSAO بنصف الدقة وجودة منخفضة على الهاتف: نفس العمق تقريباً بربع الكلفة
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if mobile else RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
+		mobile, 0.5, 2, 50.0, 300.0)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if quality >= 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	get_tree().call_group("contact_shadow", "set_visible", quality > 0)
@@ -1941,6 +1952,7 @@ func on_building_complete(b: Building) -> void:
 		hud.msg("اكتمل بناء: " + b.data.name, Color(0.5, 1.0, 0.6))
 		hud.refresh_commands()
 		audio.say("built")
+		haptic(30)
 
 
 func can_build(team: int, kind: String) -> bool:
@@ -2096,6 +2108,7 @@ func on_upgrade_done(team: int, k: String) -> void:
 	if team == 0:
 		hud.msg("اكتمل البحث: " + Data.UPGRADES[k].name, Color(0.6, 1.0, 0.7))
 		audio.say("built")
+		haptic(30)
 		hud.refresh_commands()
 
 
@@ -2671,6 +2684,35 @@ func eject_selected() -> void:
 		if (e is Structure or e is Building) and e.team == 0:
 			e.eject()
 	select([])
+
+
+## زر «القاعدة»: الكاميرا تعود إلى مركز القيادة (أو أي مبنى متبقٍ)
+func go_home() -> void:
+	var best = null
+	for b in buildings:
+		if b.team == 0 and b.alive:
+			if best == null or b.kind == "hq":
+				best = b
+			if b.kind == "hq":
+				break
+	if best:
+		input_ctrl.center_on(best.position)
+		haptic(15)
+
+
+## اهتزاز خفيف (على الهاتف فقط، ويمكن إيقافه من الإعدادات)
+static var vibration := true
+var _haptic_cool := 0.0
+
+
+func haptic(ms: int) -> void:
+	if not vibration or not OS.has_feature("mobile") or autotest or demo:
+		return
+	if ms >= 40 and time < _haptic_cool:
+		return
+	if ms >= 40:
+		_haptic_cool = time + 0.35
+	Input.vibrate_handheld(ms, 0.6 if ms < 40 else 1.0)
 
 
 func select(list: Array) -> void:

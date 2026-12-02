@@ -191,7 +191,8 @@ func _make_theme() -> Theme:
 
 
 func _btn(text: String, cb: Callable, min_size := Vector2(92, 48)) -> Button:
-	var b := Button.new()
+	var b := TouchButton.new()
+	b.touch_pad = 6.0
 	b.text = text
 	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_NONE
@@ -223,6 +224,9 @@ func _build_top() -> void:
 	btn_box.toggle_mode = true
 	btn_box.add_theme_font_size_override("font_size", 15)
 	hb.add_child(btn_box)
+	var home := _btn("⌂ القاعدة", func() -> void: main.go_home(), Vector2(96, 40))
+	home.add_theme_font_size_override("font_size", 15)
+	hb.add_child(home)
 	var army := _btn("كل الجيش", func() -> void: main.select_army(), Vector2(96, 40))
 	army.add_theme_font_size_override("font_size", 15)
 	hb.add_child(army)
@@ -257,10 +261,11 @@ func _build_powers() -> void:
 	group_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	group_box.offset_top = 92
 	group_box.offset_right = -8
-	group_box.add_theme_constant_override("separation", 4)
+	group_box.add_theme_constant_override("separation", 10)
 	root.add_child(group_box)
 	for i in 4:
-		var gb := CmdButton.new(Vector2(54, 46))
+		var gb := CmdButton.new(Vector2(58, 50))
+		gb.touch_pad = 5.0
 		gb.configure("g%d" % i, null, str(i + 1))
 		gb.tapped.connect(func(_id: String) -> void: main.group_tap(i))
 		gb.long_pressed.connect(func(_id: String) -> void: main.group_assign(i))
@@ -985,6 +990,12 @@ func _build_pause() -> void:
 	_slider_row(vb, "سرعة الكاميرا", Game.cam_speed, 0.6, 1.8, func(v: float) -> void:
 		Game.cam_speed = v
 		Game.save_settings())
+	var vib := _btn("الاهتزاز: يعمل" if Game.vibration else "الاهتزاز: متوقف", func() -> void: pass, Vector2(300, 48))
+	vib.pressed.connect(func() -> void:
+		Game.vibration = not Game.vibration
+		vib.text = "الاهتزاز: يعمل" if Game.vibration else "الاهتزاز: متوقف"
+		Game.save_settings())
+	vb.add_child(vib)
 	vb.add_child(_btn("إعادة المعركة", func() -> void: main.restart(true), Vector2(300, 54)))
 	vb.add_child(_btn("حفظ والخروج للقائمة", func() -> void: main.save_and_quit(), Vector2(300, 54)))
 

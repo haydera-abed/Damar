@@ -255,9 +255,28 @@ func _tex_ring() -> Texture2D:
 
 # ------------------------------------------------------------------ أدوات الجسيمات
 
+## مجمّع الجسيمات (Object Pooling): الباعثات المنتهية تُعاد للاستعمال بدل حذفها وإنشاء غيرها مع كل انفجار
+var _ps_pool: Array[CPUParticles3D] = []
+const PS_POOL_MAX := 96
+
+
+## نسبة عدد الجسيمات حسب جودة الرسوم (شاشات الهاتف الصغيرة لا تحتاج كثافة الحاسوب)
+func _pmul() -> float:
+	return [0.4, 0.6, 0.85, 1.0][clampi(Game.quality, 0, 3)]
+
+
 func _ps(p: Vector3, mat: Material, grad: Gradient, amount: int, life: float, vel: Vector2, scl: Vector2,
 		grav := Vector3.ZERO, spread := 75.0, dir := Vector3.UP, mesh: Mesh = null, one_shot := true) -> CPUParticles3D:
-	var c := CPUParticles3D.new()
+	var c: CPUParticles3D
+	var pooled := one_shot and not _ps_pool.is_empty()
+	if pooled:
+		c = _ps_pool.pop_back()
+		c.visible = true
+	else:
+		c = CPUParticles3D.new()
+	if one_shot:
+		c.set_meta("pool", true)
+		amount = maxi(1, int(round(amount * _pmul())))
 	c.mesh = mesh if mesh else _quad
 	c.material_override = mat
 	c.one_shot = one_shot
@@ -274,8 +293,12 @@ func _ps(p: Vector3, mat: Material, grad: Gradient, amount: int, life: float, ve
 	c.scale_amount_min = scl.x
 	c.scale_amount_max = scl.y
 	c.scale_amount_curve = _grow if mesh == null else _shrink
-	if grad:
-		c.color_ramp = grad
+	c.color_ramp = grad
+	# قيم قد يغيّرها مستدعٍ سابق لنفس الباعث المعاد استعماله
+	c.particle_flag_align_y = false
+	c.flatness = 0.0
+	c.anim_speed_min = 0.0
+	c.anim_speed_max = 0.0
 	c.angle_min = 0.0
 	c.angle_max = 360.0
 	c.position = p
@@ -283,7 +306,9 @@ func _ps(p: Vector3, mat: Material, grad: Gradient, amount: int, life: float, ve
 	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if mesh == null:
 		_fbize(c)
-	add_child(c)
+	if not pooled:
+		add_child(c)
+	c.restart()
 	c.emitting = true
 	temps.append([c, life + 0.3 if one_shot else 1e9, "plain", life])
 	return c
@@ -1473,7 +1498,12 @@ func _process(delta: float) -> void:
 				n.scale = Vector3.ONE * maxf(0.3, r * sqrt(k))
 				(t[4][0] as StandardMaterial3D).albedo_color.a = 1.0 - k
 		if t[1] <= 0.0:
-			n.queue_free()
+			if n is CPUParticles3D and n.has_meta("pool") and n.get_parent() == self and _ps_pool.size() < PS_POOL_MAX:
+				(n as CPUParticles3D).emitting = false
+				n.visible = false
+				_ps_pool.append(n)
+			else:
+				n.queue_free()
 			temps.remove_at(i)
 	for i in range(tosses.size() - 1, -1, -1):
 		var o: Dictionary = tosses[i]
