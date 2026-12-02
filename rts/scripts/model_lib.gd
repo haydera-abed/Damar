@@ -49,7 +49,7 @@ const TURRET_SPLIT := {
 }
 static var _split_cache := {}
 
-const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon", "fire_base", "tesla", "laser_turret", "sniper_tower", "missile_tower", "patriot", "fortress_cannon"]
+const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon", "fire_base", "tesla", "laser_turret", "sniper_tower", "missile_tower", "patriot", "fortress_cannon", "gatling"]
 ## دوران النماذج المولَّدة للمباني حتى تتجه فوهاتها إلى +Z
 const BUILDING_YAW := {"stinger": PI / 2, "flak_cannon": PI}
 
@@ -74,15 +74,21 @@ static func has(kind: String) -> bool:
 			_fix_materials((_scenes[kind] as PackedScene).instantiate(), {}, ModelStyle.bright(kind))
 			# النماذج المصممة بمئات الأجزاء المنفصلة: ندمجها في شبكة لكل مادة (أقل استدعاءات رسم على الجوال)
 			if Models.GLB_DEFENSES.has(kind) or kind in ["wall", "minefield", "bunker"]:
-				_scenes[kind] = _merged((_scenes[kind] as PackedScene))
+				_scenes[kind] = _merged((_scenes[kind] as PackedScene), SPIN_PARTS.get(kind, AABB()))
 	return _scenes[kind] != null
 
 
-static func _merged(ps: PackedScene) -> PackedScene:
+## أجزاء تدور أثناء الإطلاق (بإحداثيات النموذج): الأجزاء الواقعة بالكامل داخل هذا الصندوق تُفصل في محور دوران
+const SPIN_PARTS := {"gatling": AABB(Vector3(-0.235, 0.58, 0.3), Vector3(0.47, 0.47, 1.9))}
+
+
+static func _merged(ps: PackedScene, spin_box := AABB()) -> PackedScene:
 	var src: Node = ps.instantiate()
 	var tools := {}    # المادة -> SurfaceTool
 	var mats := {}
-	_collect(src, Transform3D.IDENTITY, tools, mats)
+	var stools := {}
+	var smats := {}
+	_collect(src, Transform3D.IDENTITY, tools, mats, spin_box, stools, smats)
 	src.free()
 	var root := Node3D.new()
 	root.name = "merged"
@@ -96,17 +102,41 @@ static func _merged(ps: PackedScene) -> PackedScene:
 	mi.mesh = mesh
 	root.add_child(mi)
 	mi.owner = root
+	if not stools.is_empty():
+		# محور الدوران في مركز الصندوق (محور السبطانات)، والشبكة مزاحة عكسه
+		var c := spin_box.get_center()
+		var pv := Node3D.new()
+		pv.name = "spin_pivot"
+		pv.position = Vector3(c.x, c.y, 0.0)
+		root.add_child(pv)
+		pv.owner = root
+		var smesh := ArrayMesh.new()
+		for key in stools:
+			var st: SurfaceTool = stools[key]
+			st.commit(smesh)
+			smesh.surface_set_material(smesh.get_surface_count() - 1, smats[key])
+		var smi := MeshInstance3D.new()
+		smi.name = "spin"
+		smi.mesh = smesh
+		smi.position = -Vector3(c.x, c.y, 0.0)
+		pv.add_child(smi)
+		smi.owner = root
 	var out := PackedScene.new()
 	out.pack(root)
 	root.free()
 	return out
 
 
-static func _collect(n: Node, xf: Transform3D, tools: Dictionary, mats: Dictionary) -> void:
+static func _collect(n: Node, xf: Transform3D, tools: Dictionary, mats: Dictionary,
+		spin_box := AABB(), stools := {}, smats := {}) -> void:
 	if n is Node3D:
 		xf = xf * (n as Node3D).transform
 	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
 		var mesh := (n as MeshInstance3D).mesh
+		var wb: AABB = xf * mesh.get_aabb()
+		if spin_box.size != Vector3.ZERO and spin_box.grow(0.01).encloses(wb):
+			tools = stools
+			mats = smats
 		for i in mesh.get_surface_count():
 			var m: Material = (n as MeshInstance3D).get_active_material(i)
 			var key: int = m.get_instance_id() if m else 0
@@ -117,7 +147,7 @@ static func _collect(n: Node, xf: Transform3D, tools: Dictionary, mats: Dictiona
 				mats[key] = m
 			(tools[key] as SurfaceTool).append_from(mesh, i, xf)
 	for c in n.get_children():
-		_collect(c, xf, tools, mats)
+		_collect(c, xf, tools, mats, spin_box, stools, smats)
 
 
 ## مواد النماذج المولَّدة لامعة وفاتحة أكثر من اللازم تحت شمس الصحراء: نجعلها مطفأة وأغمق قليلاً.

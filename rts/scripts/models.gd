@@ -1036,9 +1036,9 @@ static func set_base_y(n: Node, y: float) -> void:
 
 
 ## دفاعات لها نماذج واقعية مصممة (GLB) بدل الرأس المبني بالكود: "static" = موقع ثابت لا يدور كله
-const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret", "fire_base": "turret", "tesla": "static", "laser_turret": "turret", "sniper_tower": "static", "aa": "turret", "missile_tower": "turret", "patriot": "turret", "turret": "turret", "fortress_cannon": "turret"}
+const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret", "fire_base": "turret", "tesla": "static", "laser_turret": "turret", "sniper_tower": "static", "aa": "turret", "missile_tower": "turret", "patriot": "turret", "turret": "turret", "fortress_cannon": "turret", "gatling": "turret"}
 ## ارتفاع الفوهة ومدى تقدّمها (نسبة من حجم النموذج) للنماذج الدوّارة
-const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5), "tesla": Vector3(0, 0.9, 0.0), "laser_turret": Vector3(0, 0.47, 0.5), "sniper_tower": Vector3(0, 0.8, 0.25), "aa": Vector3(0, 0.75, 0.4), "missile_tower": Vector3(0, 0.55, 0.45), "patriot": Vector3(0, 0.75, 0.45), "turret": Vector3(0, 0.36, 0.5), "fortress_cannon": Vector3(0, 0.5, 0.5)}
+const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5), "tesla": Vector3(0, 0.9, 0.0), "laser_turret": Vector3(0, 0.47, 0.5), "sniper_tower": Vector3(0, 0.8, 0.25), "aa": Vector3(0, 0.75, 0.4), "missile_tower": Vector3(0, 0.55, 0.45), "patriot": Vector3(0, 0.75, 0.45), "turret": Vector3(0, 0.36, 0.5), "fortress_cannon": Vector3(0, 0.5, 0.5), "gatling": Vector3(0, 0.42, 0.5)}
 
 
 ## نماذج ملوّنة بألوان الرؤوس (بلا خامة): مادة تستعمل لون الرأس مع تفاصيل سطح بإسقاط ثلاثي
@@ -1164,6 +1164,10 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 			d.turret = model
 			var mf: Vector3 = GLB_MUZZLE.get(kind, Vector3(0, 0.6, 0.55))
 			d.muzzle = Vector3(0, gs.y * mf.y, gs.z * mf.z)
+			# سبطانات دوّارة (الغاتلينغ): المحور المفصول عند تحميل النموذج
+			var sp := model.find_child("spin_pivot", true, false)
+			if sp:
+				d.barrels = sp
 		_texturize(model)
 	if kind == "silo":
 		var missile := pivot(root, Vector3(0, -6.0, 0))
