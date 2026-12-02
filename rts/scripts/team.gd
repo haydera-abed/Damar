@@ -37,7 +37,8 @@ func has_up(k: String) -> bool:
 func hp_mult_for(e) -> float:
 	var tr: Dictionary = Data.FACTIONS[faction].get("traits", {})
 	if e.is_building():
-		var dm: float = tr.get("def_hp", 1.0) if e.data.has("def") else 1.0
+		# الدفاعات المسلحة أقل صحة (توازن مع المركبات)، والمخبأ والجدار كما هما
+		var dm: float = tr.get("def_hp", 1.0) * (0.65 if e.data.has("weapon") else 1.0) if e.data.has("def") else 1.0
 		return (1.3 if has_up("fortify") else 1.0) * dm
 	if e.air:
 		return tr.get("air_hp", 1.0)

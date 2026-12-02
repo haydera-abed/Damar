@@ -111,6 +111,10 @@ static var pending_load := {}
 static var tutorial_mode := false
 var tutorial: Tutorial
 var autosave_t := 60.0
+var duel: Array = []        # اختبار توازن: نوع الوحدة، عددها، نوع الدفاع، عدده
+var _duel_step := 0
+var _duel_u: Array = []
+var _duel_d: Array = []
 ## اللعب الجماعي عبر الواي فاي
 var net_host := false        # هذا الجهاز يشغّل المعركة
 var net_client := false      # هذا الجهاز يعرض لقطات المضيف ويرسل أوامره
@@ -240,6 +244,10 @@ func _ready() -> void:
 		elif a.begins_with("--shot-lay="):
 			shot_showcase = true
 			shot_lay = Array(a.split("=")[1].split(","))
+		elif a.begins_with("--duel="):
+			duel = a.split("=")[1].split(",")
+			autotest = true
+			reveal_map = true
 		elif a == "--shot-fx":
 			shot_fx = true
 			shot_showcase = true
@@ -3206,7 +3214,38 @@ func _jet_step() -> void:
 				print("JET t=%d %s ammo=%d landed=%s alt=%.1f state=%d enemy_hp=%.0f/%.0f" % [time, j.kind, j.ammo, j.landed, j.alt, j.state, _ft.enemy.hp if is_instance_valid(_ft.enemy) else -1, _ft.ehp])
 
 
+func _duel_tick() -> void:
+	if _duel_step == 0 and time > 2.0:
+		_duel_step = 1
+		ais.clear()
+		var mid := grid.to_world(grid.nearest_free(Vector2i(Data.MAP_W / 2, Data.MAP_H / 2)))
+		for i in int(duel[3]):
+			var c := grid.nearest_free(grid.to_cell(mid + Vector3(-3 + i * 6, 0, 0)))
+			var b := place_site(1, duel[2], c)
+			b.finish_instantly()
+			_duel_d.append(b)
+		teams[1].power_made += 500
+		for i in int(duel[1]):
+			var u := spawn_at(0, duel[0], mid + Vector3(-6 + i * 3, 0, 40))
+			_duel_u.append(u)
+		for u in _duel_u:
+			u.cmd_attack(_duel_d[0])
+	elif _duel_step == 1:
+		var du := _duel_u.filter(func(u) -> bool: return Entity.valid(u))
+		var dd := _duel_d.filter(func(b) -> bool: return Entity.valid(b))
+		for u in du:
+			if u.state == Unit.IDLE and not dd.is_empty():
+				u.cmd_attack(dd[0])
+		if du.is_empty() or dd.is_empty() or time > 200.0:
+			_duel_step = 2
+			print("DUEL %s x%s vs %s x%s -> units_left=%d defs_left=%d t=%.0f" % [duel[0], duel[1], duel[2], duel[3], du.size(), dd.size(), time])
+			get_tree().quit(0)
+
+
 func _autotest_step(delta: float) -> void:
+	if not duel.is_empty():
+		_duel_tick()
+		return
 	if jet_test:
 		_jet_step()
 	if save_test and time > 90.0 and not _save_test_done:
