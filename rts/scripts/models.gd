@@ -1017,9 +1017,9 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 
 
 ## دفاعات لها نماذج واقعية مصممة (GLB) بدل الرأس المبني بالكود: "static" = موقع ثابت لا يدور كله
-const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret", "fire_base": "turret", "tesla": "static", "laser_turret": "turret", "sniper_tower": "static", "aa": "turret", "missile_tower": "turret", "patriot": "turret"}
+const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret", "fire_base": "turret", "tesla": "static", "laser_turret": "turret", "sniper_tower": "static", "aa": "turret", "missile_tower": "turret", "patriot": "turret", "turret": "turret", "fortress_cannon": "turret"}
 ## ارتفاع الفوهة ومدى تقدّمها (نسبة من حجم النموذج) للنماذج الدوّارة
-const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5), "tesla": Vector3(0, 0.9, 0.0), "laser_turret": Vector3(0, 0.47, 0.5), "sniper_tower": Vector3(0, 0.8, 0.25), "aa": Vector3(0, 0.75, 0.4), "missile_tower": Vector3(0, 0.55, 0.45), "patriot": Vector3(0, 0.75, 0.45)}
+const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5), "tesla": Vector3(0, 0.9, 0.0), "laser_turret": Vector3(0, 0.47, 0.5), "sniper_tower": Vector3(0, 0.8, 0.25), "aa": Vector3(0, 0.75, 0.4), "missile_tower": Vector3(0, 0.55, 0.45), "patriot": Vector3(0, 0.75, 0.45), "turret": Vector3(0, 0.36, 0.5), "fortress_cannon": Vector3(0, 0.5, 0.5)}
 
 
 ## نماذج ملوّنة بألوان الرؤوس (بلا خامة): مادة تستعمل لون الرأس مع تفاصيل سطح بإسقاط ثلاثي
@@ -1057,6 +1057,8 @@ static func _texturize(n: Node) -> void:
 			if "glass" in nm or "amber" in nm or "lens" in nm or "ceramic" in nm:
 				continue
 			var c := sm.albedo_color
+			if nm == "neutral":
+				c = Color(0.16, 0.17, 0.1)    # مادة بلا لون في التصميم: طلاء زيتوني (قيمة خطية)
 			var metallic := "steel" in nm or "metal" in nm or "pewter" in nm or "iron" in nm or "graphite" in nm
 			var armor := "armor" in nm or "olive" in nm or "coating" in nm or "drab" in nm
 			# ألوان glTF خطية: نحوّلها لفضاء الألوان المعتاد مع تشبّع أوضح قليلاً
@@ -1102,7 +1104,7 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	model.position.y = 0.0
 	var lift := 0.0
 	if gun:
-		lift = _fort_base(root, minf(w, dd) * 0.5, tc)
+		lift = _fort_base(root, minf(w, dd) * 0.5, tc, GLB_DEFENSES.get(kind, "") == "static")
 	model.position.y = lift
 	root.add_child(model)
 	var gs: Vector3 = g.size
@@ -1150,7 +1152,7 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 	var r := minf(w, dd) * 0.5
 	var lift := _fort_base(root, r, tc)
 	var tur := pivot(root, Vector3(0, lift, 0))
-	tur.scale = Vector3.ONE * 1.3
+	tur.scale = Vector3.ONE * 1.05
 	var pc := faction_paint(cur_faction)
 	var armor := armor_mat(pc)
 	var armor_d := armor_mat(pc.darkened(0.15), 0.7)
@@ -1332,7 +1334,7 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 			cy(tur, 0.04, 1.3, Vector3(0, 0.75, 0.6), steel, Vector3(PI / 2, 0, 0), -1.0, 6)
 			cy(tur, 0.06, 0.35, Vector3(0, 0.85, 0.25), steel, Vector3(PI / 2, 0, 0), -1.0, 8)
 			bbx(tur, Vector3(0.05, 0.25, 0.3), Vector3(0.23, 0.55, -0.1), team)
-			d.muzzle = Vector3(0, 0.75, 1.25) / 1.3
+			d.muzzle = Vector3(0, 0.75, 1.25) / 1.05
 		"missile_tower":
 			# برج صواريخ موجّهة: عمود قصير، حاضنتا صواريخ أنبوبيتان وجهاز توجيه بصري
 			bbx(tur, Vector3(1.1, 0.8, 1.2), Vector3(0, 0.55, -0.1), armor)
@@ -1401,7 +1403,7 @@ static func _defense_building(kind: String, w: float, dd: float, tc: Color) -> D
 	if kind != "sniper_tower":
 		_base_clutter(root, r, lift)
 	d.turret = tur
-	d.muzzle = (d.muzzle as Vector3) * 1.3
+	d.muzzle = (d.muzzle as Vector3) * 1.05
 	var fl := make_flag(tc, cur_faction, 2.4, 0.75, 0.47)
 	(fl.root as Node3D).position = Vector3(w * 0.42, 0, dd * 0.42)
 	(fl.root as Node3D).rotation.y = randf_range(-0.4, 0.4) - PI * 0.75
@@ -1492,21 +1494,38 @@ static func _airfield_building(w: float, dd: float, tc: Color) -> Dictionary:
 
 ## منصة دفاعية محصّنة: قاعدة خرسانية ثمانية الأضلاع، حلقة مزدوجة من أكياس الرمل، وحزام بلون الفريق.
 ## تعيد ارتفاع سطح المنصة الذي يجلس عليه البرج.
-static func _fort_base(root: Node3D, r: float, tc: Color) -> float:
-	var h := 0.55
-	cy(root, r * 0.86, h, Vector3(0, h * 0.5, 0), concrete(CONCRETE.darkened(0.12)), Vector3.ZERO, r * 0.8, 8)
-	# حزام رفيع بلون الفريق حول جانب المنصة
-	cy(root, r * 0.862, 0.08, Vector3(0, h * 0.62, 0), mat(tc.darkened(0.25), 0.7, 0.0), Vector3.ZERO, r * 0.862, 8)
-	var sand := tmat("burned_ground_01", Color(0.78, 0.68, 0.5), 1.2, 0.0)
-	for layer in 2:
-		var n := 18
-		for i in n:
-			if layer == 1 and i % 6 == 0:
-				continue
-			var a := (i + layer * 0.5) / n * TAU
-			var bag := bx(root, Vector3(0.78, 0.3, 0.42), Vector3(cos(a) * r * 0.98, 0.15 + layer * 0.27, sin(a) * r * 0.98), sand)
-			bag.rotation.y = -a + PI * 0.5
-			bag.scale = Vector3(1.0, 1.0, 1.0) * randf_range(0.92, 1.08)
+static func _fort_base(root: Node3D, r: float, tc: Color, light := false) -> float:
+	# قاعدة دفاع واقعية منصوبة في الأرض: بلاطة خرسانية مثمنة بحافة مشطوفة تبرز قليلاً فوق التراب،
+	# حولها ساتر ترابي منخفض وأكياس رمل متفرقة، وحلقة دوران فولاذية تحت الرأس
+	var h := 0.22
+	var conc := armor_mat(Color(0.36, 0.35, 0.32), 0.0, 0.0, 1.2, "concrete_wall_008")
+	var dirt := armor_mat(Color(0.47, 0.36, 0.24), 0.0, 0.0, 1.0, "burned_ground_01")
+	# ساتر ترابي منخفض يندمج مع الأرض
+	cy(root, r * 0.9, 0.2, Vector3(0, 0.02, 0), dirt, Vector3.ZERO, r * 1.12, 14)
+	# البلاطة الخرسانية (جزء منها تحت الأرض)
+	cy(root, r * 0.82, h + 0.3, Vector3(0, (h - 0.3) * 0.5, 0), conc, Vector3.ZERO, r * 0.86, 8)
+	cy(root, r * 0.78, 0.05, Vector3(0, h + 0.005, 0), armor_mat(Color(0.32, 0.31, 0.29), 0.0, 0.0, 1.4, "concrete_wall_008"), Vector3.ZERO, r * 0.82, 8)
+	# شريط رفيع بلون الفريق على حافة البلاطة
+	cy(root, r * 0.83, 0.05, Vector3(0, h - 0.06, 0), mat(tc.darkened(0.3), 0.7), Vector3.ZERO, r * 0.87, 8)
+	if light:
+		return h
+	# حلقة الدوران الفولاذية ومسامير التثبيت
+	var steel := armor_mat(Color(0.26, 0.26, 0.25), 0.0, 0.7, 0.7)
+	cy(root, r * 0.5, 0.08, Vector3(0, h + 0.04, 0), steel, Vector3.ZERO, r * 0.52, 20)
+	for i in 8:
+		var a := i * TAU / 8.0 + 0.2
+		cy(root, 0.05, 0.06, Vector3(cos(a) * r * 0.62, h + 0.03, sin(a) * r * 0.62), steel, Vector3.ZERO, -1.0, 6)
+	# أكياس رمل متفرقة على الساتر (ليست حلقة كاملة)
+	var sand := tmat("burned_ground_01", Color(0.74, 0.64, 0.47), 1.2, 0.0)
+	var a0 := randf() * TAU
+	for seg in 3:
+		var base_a := a0 + seg * TAU / 3.0
+		for k in 4:
+			var a := base_a + k * 0.16
+			for layer in 2:
+				var bag := bx(root, Vector3(0.66, 0.26, 0.4), Vector3(cos(a + layer * 0.08) * r * 0.95, 0.17 + layer * 0.24, sin(a + layer * 0.08) * r * 0.95), sand)
+				bag.rotation.y = -a + PI * 0.5
+				bag.scale = Vector3.ONE * randf_range(0.9, 1.08)
 	return h
 
 

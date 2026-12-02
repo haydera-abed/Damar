@@ -49,10 +49,13 @@ const TURRET_SPLIT := {
 }
 static var _split_cache := {}
 
-const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon", "fire_base", "tesla", "laser_turret", "sniper_tower", "missile_tower", "patriot"]
+const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon", "fire_base", "tesla", "laser_turret", "sniper_tower", "missile_tower", "patriot", "fortress_cannon"]
 ## دوران النماذج المولَّدة للمباني حتى تتجه فوهاتها إلى +Z
 const BUILDING_YAW := {"stinger": PI / 2, "flak_cannon": PI}
 
+## أقصى ارتفاع (متر) للدفاعات المصممة حتى تبقى أصغر بوضوح من المصانع والمباني (المصنع نحو 6 أمتار)
+const DEF_MAX_H := {"sniper_tower": 4.4, "tesla": 4.2, "fire_base": 2.8, "patriot": 2.8, "aa": 2.8, "stinger": 2.0, "fortress_cannon": 2.8}
+const DEF_FILL := 0.82
 static var _scenes := {}
 static var _info := {}
 static var _yaw := {}
@@ -197,6 +200,10 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 		s = minf(fit.x / maxf(box.size.x, 0.01), fit.y / maxf(box.size.z, 0.01))
 		# النماذج النحيلة (برج المراقبة) لا تتضخم إلى ارتفاع غير منطقي
 		var mh: float = float(Data.BUILDINGS.get(kind, {}).get("height", 0.0)) * 1.7
+		if Models.GLB_DEFENSES.has(kind):
+			# الدفاعات أصغر من المصانع والمباني: تملأ جزءاً من أرضها وارتفاعها محدود
+			s *= DEF_FILL
+			mh = DEF_MAX_H.get(kind, 2.6)
 		if mh > 0.0 and box.size.y * s > mh:
 			s = mh / box.size.y
 	elif UNITS[kind].has("height"):
