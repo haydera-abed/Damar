@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""يحوّل لقطات قدرات القائد (المصوّرة من داخل اللعبة بـ --shot-fxt=p_<قدرة>) إلى صور بطاقات:
+"""يحوّل لقطات قدرات القائد (المصوّرة من داخل اللعبة بـ --shot-fxt=w_<قدرة>:1 — صورة السلاح نفسه) إلى صور بطاقات:
 قص سينمائي 16:9، تدرّج لوني دافئ، تباين، إطار معتم (Vignette)، وأيقونة مربعة للأزرار.
 
 الاستخدام:  python3 tools/power_art.py <مجلد اللقطات> assets/powers
@@ -37,9 +37,9 @@ def main() -> None:
         k = f[:-4]
         im = Image.open(os.path.join(src, f)).convert("RGB")
         w, h = im.size
-        # قص خفيف نحو مركز الحدث
-        cw, ch = int(w * 0.82), int(w * 0.82 * 9 / 16)
-        x0, y0 = (w - cw) // 2, max(0, (h - ch) // 2 + int(h * 0.04))
+        # قص خفيف حول السلاح (مع هامش علوي للطائرات)
+        cw, ch = int(w * 0.9), int(w * 0.9 * 9 / 16)
+        x0, y0 = (w - cw) // 2, max(0, (h - ch) // 2 - int(h * 0.03))
         card = grade(im.crop((x0, y0, x0 + cw, y0 + ch)).resize((640, 360), Image.LANCZOS))
         card = card.filter(ImageFilter.UnsharpMask(radius=1.2, percent=60, threshold=2))
         card.save(os.path.join(out, k + ".jpg"), quality=86)

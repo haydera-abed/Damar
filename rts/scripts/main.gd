@@ -3823,13 +3823,18 @@ func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
 			fill = 1.45
 		"carpet":
 			focus.append(_pose_unit("bomber", sky, face - 1.1, true))
-			fill = 1.4
+			fill = 1.2
 			for i in 6:
 				var bomb := Models.missile_model(Color(0.25, 0.27, 0.22))
 				bomb.scale = Vector3.ONE * 0.15
+				for ch in bomb.get_children():
+					if ch is MeshInstance3D:
+						ch.material_override = Models.mat(Color(0.24, 0.26, 0.2), 0.6, 0.4)
 				bomb.rotation.x = PI
 				world.add_child(bomb)
 				bomb.global_position = sky + fr.call(1.5 - i * 0.7, -1.6 - i * 1.1, 0.5 + i * 0.6)
+				if i in [0, 3]:
+					focus.append(bomb)
 			elev = -0.12
 		"paradrop":
 			_pose_unit("bomber", sky + fr.call(-9.0, 9.0, 26.0), face - 1.3, true)
@@ -3849,7 +3854,7 @@ func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
 				var acc: Array = [null]
 				_world_aabb(crate, acc)
 				var sz: float = (acc[0] as AABB).size.x if acc[0] != null else 1.0
-				crate.scale = Vector3.ONE * (2.0 / maxf(sz, 0.01))
+				crate.scale = Vector3.ONE * (2.6 / maxf(sz, 0.01))
 				holder.global_position = sky + fr.call(-1.6 + i * 3.4, -i * 1.6, i * 2.0)
 				holder.rotation.y = face + 0.5 + i * 0.4
 				_canopy(holder, 1.3, 1.9, Color(0.86, 0.84, 0.76))
