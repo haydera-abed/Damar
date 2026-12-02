@@ -1210,6 +1210,9 @@ func _fx_test() -> void:
 		fx._nuke(c + Vector3(0, 0, -400), 1)
 	for i in 30:
 		await get_tree().process_frame
+	if shot_fxt.begins_with("w_"):
+		await _weapon_portrait(shot_fxt.substr(2), c, cam)
+		return
 	if shot_fxt.begins_with("p_"):
 		# بطاقة قدرة القائد: مشهد حقيقي من المعركة يُصوَّر لحظة الذروة
 		var k := shot_fxt.substr(2)
@@ -3703,3 +3706,209 @@ func net_host_lost() -> void:
 		return
 	game_over = true
 	hud.show_end(false, "انقطع الاتصال بالمضيف")
+
+
+# ------------------------------------------------------------------ صور قدرات القائد (السلاح نفسه)
+
+## أرض مكشوفة بلا موارد ولا عوائق (لتصوير البطاقات)
+func _open_ground(c: Vector3) -> Vector3:
+	var best_c := grid.to_cell(c)
+	var best_s := -1
+	for yy in range(8, Data.MAP_H - 8, 3):
+		for xx in range(8, Data.MAP_W - 8, 3):
+			var ok := 0
+			for dy in range(-7, 8, 2):
+				for dx in range(-7, 8, 2):
+					var cc := Vector2i(xx + dx, yy + dy)
+					if grid.is_free(cc) and grid.ore_at(cc) <= 0.0:
+						ok += 1
+			if ok > best_s:
+				best_s = ok
+				best_c = Vector2i(xx, yy)
+	var p := grid.to_world(best_c)
+	p.y = ground_y(p.x, p.z)
+	return p
+
+
+## وحدة مجمّدة للتصوير: بلا منطق ولا حركة، في موضع واتجاه محددين
+func _pose_unit(kind: String, p: Vector3, yaw: float, air := false) -> Unit:
+	var u := spawn_at(0, kind, p)
+	u.set_process(false)
+	u.set_physics_process(false)
+	units.erase(u)      # خارج منطق المعركة: لا يتحرك ولا يُستهدف
+	u.heading = yaw
+	u.body.rotation.y = yaw
+	if air:
+		u.global_position = p
+	# الصورة للسلاح وحده: بلا حلقات تحديد أو ظلال أرضية أو علامات
+	for ch in u.get_children():
+		if ch != u.body and ch is Node3D:
+			ch.visible = false
+	for ch in u.body.get_children():
+		if ch is MeshInstance3D and ch.material_override is ShaderMaterial and (ch.material_override as ShaderMaterial).shader.resource_path.contains("sel_ring"):
+			ch.visible = false
+	return u
+
+
+func _world_aabb(n: Node, acc: Array) -> void:
+	if n is VisualInstance3D and n.visible and not (n is Decal):
+		var b: AABB = (n as VisualInstance3D).global_transform * (n as VisualInstance3D).get_aabb()
+		if b.size.length() < 80.0:
+			acc[0] = b if acc[0] == null else (acc[0] as AABB).merge(b)
+	for ch in n.get_children():
+		_world_aabb(ch, acc)
+
+
+## مظلة فوق جسم معلّق
+func _canopy(parent: Node3D, top: float, r: float, col: Color) -> void:
+	var cn := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = r
+	sm.height = r
+	sm.is_hemisphere = true
+	cn.mesh = sm
+	cn.material_override = Models.mat(col, 0.9)
+	cn.position.y = top + r * 1.3
+	parent.add_child(cn)
+	for i in 4:
+		var a := i * PI / 2 + PI / 4
+		var ln := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.02
+		cm.bottom_radius = 0.02
+		var tip := Vector3(cos(a) * r * 0.9, top + r * 1.3, sin(a) * r * 0.9)
+		var base := Vector3(0, top, 0)
+		cm.height = tip.distance_to(base)
+		ln.mesh = cm
+		ln.material_override = Models.mat(Color(0.15, 0.15, 0.13))
+		parent.add_child(ln)
+		ln.position = (tip + base) * 0.5
+		ln.look_at_from_position(ln.position, tip, Vector3.FORWARD if absf((tip - base).normalized().y) < 0.99 else Vector3.RIGHT)
+		ln.rotate_object_local(Vector3.RIGHT, PI / 2)
+
+
+func _weapon_portrait(k: String, c: Vector3, cam: Camera3D) -> void:
+	c = _open_ground(c)
+	var sky := c + Vector3(0, 60, 0)
+	# الكاميرا من جهة الشمس (مع ميل جانبي) فتظهر تفاصيل السلاح مضاءة
+	var sd := sun.global_transform.basis.z
+	var az := atan2(sd.x, sd.z) + 0.55
+	var fwd := Vector3(sin(az), 0, cos(az))       # من الهدف نحو الكاميرا
+	var rgt := Vector3.UP.cross(fwd).normalized()
+	# موضع نسبي للكاميرا: x يمين الصورة، y أعلى، z بعيداً عن الكاميرا
+	var fr := func(x: float, y: float, z: float) -> Vector3: return rgt * -x + Vector3.UP * y - fwd * z
+	var face := az     # اتجاه يواجه الكاميرا
+	var focus: Array = []
+	var elev := 0.15
+	var fill := 0.9
+	var flash_at: Unit = null
+	match k:
+		"airstrike":
+			focus.append(_pose_unit("fighter", sky, face - 0.75, true))
+			var w := _pose_unit("fighter", sky + fr.call(-5.5, 1.6, 7.0), face - 0.75, true)
+			w.body.rotation.z = 0.12
+			elev = 0.0
+			fill = 1.45
+		"carpet":
+			focus.append(_pose_unit("bomber", sky, face - 1.1, true))
+			for i in 6:
+				var bomb := Models.missile_model(Color(0.25, 0.27, 0.22))
+				bomb.scale = Vector3.ONE * 0.15
+				bomb.rotation.x = PI
+				world.add_child(bomb)
+				bomb.global_position = sky + fr.call(1.5 - i * 0.7, -1.6 - i * 1.1, 0.5 + i * 0.6)
+			elev = -0.12
+			fill = 0.85
+		"paradrop":
+			_pose_unit("bomber", sky + fr.call(-9.0, 9.0, 26.0), face - 1.3, true)
+			for i in 3:
+				var sp := _pose_unit(["rifle", "rocket", "rifle"][i], sky + fr.call(-3.2 + i * 3.2, -absf(i - 1.0) * 1.8, absf(i - 1.0) * 2.0), face - 0.3 + i * 0.3, true)
+				_canopy(sp, 2.0, 1.5, Color(0.55, 0.56, 0.44))
+				focus.append(sp)
+			elev = 0.0
+			fill = 0.85
+		"supply":
+			_pose_unit("bomber", sky + fr.call(-10.0, 11.0, 30.0), face - 1.3, true)
+			for i in 2:
+				var crate: Node3D = load("res://assets/models/wooden_military_crate/wooden_military_crate_1k.gltf").instantiate()
+				var holder := Node3D.new()
+				world.add_child(holder)
+				holder.add_child(crate)
+				var acc: Array = [null]
+				_world_aabb(crate, acc)
+				var sz: float = (acc[0] as AABB).size.x if acc[0] != null else 1.0
+				crate.scale = Vector3.ONE * (1.4 / maxf(sz, 0.01))
+				holder.global_position = sky + fr.call(-1.6 + i * 3.4, -i * 1.6, i * 2.0)
+				holder.rotation.y = face + 0.5 + i * 0.4
+				_canopy(holder, 1.0, 1.7, Color(0.9, 0.9, 0.86))
+				focus.append(holder)
+			elev = 0.0
+			fill = 0.8
+		"emp":
+			var m := Models.missile_model(Color(0.2, 0.5, 1.0))
+			m.scale = Vector3.ONE * 0.55
+			world.add_child(m)
+			m.global_position = sky
+			m.look_at(sky + fr.call(1.0, -0.9, -0.6), Vector3.UP)
+			m.rotate_object_local(Vector3.RIGHT, -PI / 2)
+			var lt := OmniLight3D.new()
+			lt.light_color = Color(0.4, 0.7, 1.0)
+			lt.light_energy = 5.0
+			lt.omni_range = 10.0
+			lt.position.y = 3.0
+			m.add_child(lt)
+			for i in 3:
+				var ring := MeshInstance3D.new()
+				var tm := TorusMesh.new()
+				tm.inner_radius = 1.8 + i * 1.1
+				tm.outer_radius = 1.95 + i * 1.1
+				ring.mesh = tm
+				ring.material_override = Models.mat(Color(0.45, 0.75, 1.0), 1.0, 0.0, 3.0 - i * 0.7, true)
+				m.add_child(ring)
+				ring.position.y = 1.0 - i * 1.4
+			focus.append(m)
+			elev = 0.1
+			fill = 0.8
+		"artillery":
+			var a := _pose_unit("artillery", c, face - 0.9)
+			focus.append(a)
+			_pose_unit("artillery", c + fr.call(-5.0, 0.0, 7.0), face - 0.9)
+			elev = 0.18
+			fill = 1.15
+			flash_at = a
+		"ambush":
+			var kinds := ["rpg_militia", "militia", "rpg_militia", "militia"]
+			for i in 4:
+				var s2 := _pose_unit(kinds[i], c + fr.call(-2.1 + i * 1.4, 0.0, (i % 2) * 1.2), face - 0.4 + i * 0.15)
+				focus.append(s2)
+			elev = 0.12
+			fill = 0.95
+		"reinforce":
+			focus.append(_pose_unit("tank", c, face - 0.7))
+			_pose_unit("tank", c + fr.call(-5.0, 0.0, 6.0), face - 0.7)
+			for i in 3:
+				_pose_unit("rifle", c + fr.call(1.8 + i * 1.2, 0.0, -1.5 + i * 0.6), face - 0.5)
+			elev = 0.2
+			fill = 0.9
+	for i in 20:
+		await get_tree().process_frame
+	var acc2: Array = [null]
+	for n in focus:
+		_world_aabb(n.body if n is Unit else n, acc2)
+	var bb: AABB = acc2[0] if acc2[0] != null else AABB(c, Vector3.ONE * 4)
+	var ctr := bb.get_center()
+	var rad := bb.size.length() * 0.5
+	var dist := rad / tan(deg_to_rad(cam.fov * 0.5)) / fill
+	cam.position = ctr + (fwd + Vector3(0, elev, 0)).normalized() * dist
+	cam.look_at(ctr)
+	if flash_at:
+		# طلقة لحظة التصوير: لهب الفوهة ودخانها عند طرف السبطانة
+		var fd := Vector3(sin(flash_at.heading), 0, cos(flash_at.heading))
+		var acc3: Array = [null]
+		_world_aabb(flash_at.body, acc3)
+		var half: float = (acc3[0] as AABB).size.length() * 0.42 if acc3[0] != null else 3.0
+		fx._muzzle_blast(flash_at.global_position + fd * half + Vector3(0, 2.0, 0), fd + Vector3(0, 0.35, 0), 2.2)
+	for i in 10 if flash_at == null else 3:
+		await get_tree().process_frame
+	shot_frames = 1
+	_take_shot()
