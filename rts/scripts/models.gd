@@ -22,7 +22,11 @@ const SAND_BAG := Color(0.62, 0.56, 0.42)
 static func tex(name: String, map: String) -> Texture2D:
 	var key := name + "/" + map
 	if not _tex.has(key):
-		_tex[key] = load("res://assets/textures/%s/%s.jpg" % [name, map])
+		var p := "res://assets/textures/%s/%s.jpg" % [name, map]
+		if not ResourceLoader.exists(p):
+			# بعض الخامات بلا خريطة نتوءات/خشونة: نستعير خريطة خامة مشابهة بدل الخطأ
+			p = "res://assets/textures/%s/%s.jpg" % [{"nor": "rocky_trail", "arm": "concrete_wall_008"}.get(map, name), map]
+		_tex[key] = load(p) if ResourceLoader.exists(p) else null
 	return _tex[key]
 
 
@@ -1499,9 +1503,6 @@ static func _fort_base(root: Node3D, r: float, tc: Color, light := false) -> flo
 	# حولها ساتر ترابي منخفض وأكياس رمل متفرقة، وحلقة دوران فولاذية تحت الرأس
 	var h := 0.22
 	var conc := armor_mat(Color(0.36, 0.35, 0.32), 0.0, 0.0, 1.2, "concrete_wall_008")
-	var dirt := armor_mat(Color(0.47, 0.36, 0.24), 0.0, 0.0, 1.0, "burned_ground_01")
-	# ساتر ترابي منخفض يندمج مع الأرض
-	cy(root, r * 0.9, 0.2, Vector3(0, 0.02, 0), dirt, Vector3.ZERO, r * 1.12, 14)
 	# البلاطة الخرسانية (جزء منها تحت الأرض)
 	cy(root, r * 0.82, h + 0.3, Vector3(0, (h - 0.3) * 0.5, 0), conc, Vector3.ZERO, r * 0.86, 8)
 	cy(root, r * 0.78, 0.05, Vector3(0, h + 0.005, 0), armor_mat(Color(0.32, 0.31, 0.29), 0.0, 0.0, 1.4, "concrete_wall_008"), Vector3.ZERO, r * 0.82, 8)
@@ -1653,6 +1654,60 @@ static func _rel_xform(n: Node3D, ancestor: Node3D) -> Transform3D:
 			t = (cur as Node3D).transform * t
 		cur = cur.get_parent()
 	return t
+
+
+static var _blend_mat: ShaderMaterial
+
+
+## دمج القاعدة مع الأرض: شبكة رقيقة تتبع ارتفاع الأرض حول المبنى (تعمل على كل أنواع العرض، بعكس Decal)
+## center: موضع المبنى في العالم، half: نصف أبعاد القاعدة، round: قاعدة دائرية (الأبراج)
+static func ground_blend(main: Node, center: Vector3, half: Vector2, margin: float, round := false, mode := 0,
+		track_len := 9.0, dir := 1.0) -> MeshInstance3D:
+	if _blend_mat == null:
+		_blend_mat = ShaderMaterial.new()
+		_blend_mat.shader = preload("res://shaders/ground_blend.gdshader")
+		_blend_mat.set_shader_parameter("dirt_tex", tex("dry_ground_01", "diff"))
+		_blend_mat.set_shader_parameter("dirt_nor", tex("rocky_trail", "nor"))
+		_blend_mat.set_shader_parameter("grav_tex", tex("gravelly_sand", "diff"))
+		_blend_mat.render_priority = -2
+	var m: ShaderMaterial = _blend_mat.duplicate()
+	m.set_shader_parameter("mode", mode)
+	m.set_shader_parameter("half_size", half)
+	m.set_shader_parameter("margin", margin)
+	m.set_shader_parameter("round_shape", round)
+	m.set_shader_parameter("seed", randf() * 10.0)
+	m.set_shader_parameter("track_len", track_len)
+	var ex := half + Vector2(margin, margin)
+	if mode == 1:
+		ex = Vector2(1.6, track_len)
+	var step := 0.6
+	var nx := maxi(2, int(ceil(ex.x * 2.0 / step)) + 1)
+	var nz := maxi(2, int(ceil(ex.y * 2.0 / step)) + 1)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var z0 := -ex.y if mode == 0 else 0.0
+	var zl := ex.y * 2.0 if mode == 0 else ex.y
+	for j in nz:
+		for i in nx:
+			var x := -ex.x + ex.x * 2.0 * i / (nx - 1)
+			var z := (z0 + zl * j / (nz - 1)) * dir
+			var y: float = main.ground_y(center.x + x, center.z + z) - center.y + 0.05
+			st.set_normal(Vector3.UP)
+			st.add_vertex(Vector3(x, y, z))
+	for j in nz - 1:
+		for i in nx - 1:
+			var k := j * nx + i
+			st.add_index(k)
+			st.add_index(k + 1)
+			st.add_index(k + nx)
+			st.add_index(k + 1)
+			st.add_index(k + nx + 1)
+			st.add_index(k + nx)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 static var _blob_tex: Texture2D

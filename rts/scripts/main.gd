@@ -381,7 +381,7 @@ func _build_environment() -> void:
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.45
+	e.ambient_light_energy = 0.4
 	e.ambient_light_sky_contribution = 0.85
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -411,11 +411,12 @@ func _build_environment() -> void:
 	env_res = e
 	add_child(env)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, 32, 0)
+	sun.rotation_degrees = Vector3(-44, 32, 0)     # ظلال أطول قليلاً تعطي عمقاً وتربط الأجسام بالأرض
 	sun.light_energy = 1.35
 	sun.light_color = th.sun
 	sun.shadow_enabled = true
-	sun.shadow_bias = 0.04
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.0     # انحياز أقل = لا "طفو" للأجسام فوق ظلالها
 	sun.directional_shadow_max_distance = 110.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
@@ -438,8 +439,9 @@ func apply_quality() -> void:
 	# الجودة الفائقة: ظلال محيطية، إضاءة منعكسة بين الأسطح، انعكاسات، وضباب حجمي بأشعة شمس مرئية
 	var ultra := quality == 3
 	env_res.ssao_enabled = ultra
-	env_res.ssao_radius = 1.6
-	env_res.ssao_intensity = 2.2
+	env_res.ssao_radius = 1.2
+	env_res.ssao_intensity = 2.6
+	env_res.ssao_light_affect = 0.15
 	env_res.ssao_power = 1.4
 	env_res.ssao_detail = 0.6
 	env_res.ssil_enabled = ultra
@@ -467,6 +469,8 @@ func apply_quality() -> void:
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_4X if quality >= 2 else Viewport.ANISOTROPY_2X
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.6 if quality >= 2 else 1.0
+	# ظلال ناعمة واقعية (تتسع حوافها مع البعد عن الجسم وتبقى حادة عند نقطة التلامس)
+	sun.light_angular_distance = 0.6 if quality >= 2 else 0.0
 	RenderingServer.directional_shadow_atlas_set_size(4096 if quality >= 2 else 2048, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if quality >= 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)

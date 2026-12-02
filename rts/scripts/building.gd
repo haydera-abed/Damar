@@ -48,6 +48,7 @@ func setup(m: Node, t: int, k: String, o: Vector2i, base_y: float) -> void:
 	if k == "airfield" and dock_point().z < position.z:
 		model.root.rotation.y = PI     # الساحة الأمامية باتجاه وسط الخريطة
 	turret = model.turret
+	_add_ground_blend()
 	if k == "wall":
 		orient_wall(true)
 	bar_height = data.height + 1.2
@@ -67,6 +68,25 @@ func finish_instantly() -> void:
 
 func is_building() -> bool:
 	return true
+
+
+## تدرّج ترابي وحصى وظل خفيف حول القاعدة يمزجها بالأرض، وآثار جنازير أمام مصنع المركبات
+func _add_ground_blend() -> void:
+	if kind in ["wall", "minefield", "demo_trap"]:
+		return
+	var w := size.x * Data.CELL
+	var dd := size.y * Data.CELL
+	if data.has("def") and kind != "bunker":
+		var r := minf(w, dd) * 0.5
+		add_child(Models.ground_blend(main, position, Vector2(r * 0.86, r * 0.86), r * 0.9, true))
+	else:
+		add_child(Models.ground_blend(main, position, Vector2(w, dd) * 0.46, 2.4))
+	if kind in ["factory", "refinery"]:
+		var dz := signf(dock_point().z - position.z)
+		var start := Vector3(0, 0, dz * dd * 0.5)
+		var trk := Models.ground_blend(main, position + start, Vector2.ZERO, 0.0, false, 1, 9.0, dz)
+		trk.position = start
+		add_child(trk)
 
 
 ## الحاجز الخرساني يصطف مع جيرانه: على طول X إن كانت الجدران المجاورة يميناً/يساراً، وإلا على طول Z
