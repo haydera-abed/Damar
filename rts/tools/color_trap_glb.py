@@ -38,6 +38,7 @@ def main():
     ap.add_argument("src")
     ap.add_argument("dst")
     ap.add_argument("--grid", type=int, default=80)
+    ap.add_argument("--scheme", default="trap", choices=["trap", "netgun"])
     a = ap.parse_args()
     j, b = read_glb(a.src)
     prim = j["meshes"][0]["primitives"][0]
@@ -83,6 +84,26 @@ def main():
     C[is_bag] = bags[is_bag]
     is_dirt = (h < 0.1) | ((h < 0.2) & (r > 0.85))
     C[is_dirt] = (dirt[None] * (0.8 + 0.35 * n2[:, None]))[is_dirt]
+    if a.scheme == "netgun":
+        # مدفع تحت شبكة تمويه: الشبكة (الجزء العلوي) بقع زيتونية ورملية، الأعمدة خشب،
+        # المدفع معدن زيتوني داكن، والأرض تراب
+        olive_d = np.array([0.27, 0.29, 0.17])
+        tan = np.array([0.55, 0.48, 0.32])
+        brown = np.array([0.36, 0.26, 0.16])
+        gun = np.array([0.24, 0.25, 0.2])
+        n3 = noise(NP, 5.0)
+        net = olive_d[None] * (1 - n3[:, None]) + tan[None] * n3[:, None]
+        net = net * (0.75 + 0.4 * n2[:, None])
+        C = gun[None] * (0.8 + 0.35 * n2[:, None])
+        C = C * (1 - 0.25 * n1[:, None]) + rust[None] * 0.25 * n1[:, None]
+        hy = NP[:, 1] - lo[1]
+        is_net = hy > 0.5
+        C[is_net] = net[is_net]
+        # الأعمدة: قرب أطراف المجسم وتحت الشبكة
+        is_pole = (~is_net) & ((np.abs(rx) > 0.72) | (np.abs(rz) > 0.72)) & (hy > 0.06) & (NP[:, 2] < 0.8 * hi[2])
+        C[is_pole] = (brown[None] * (0.8 + 0.3 * n2[:, None]))[is_pole]
+        is_dirt = hy < 0.05
+        C[is_dirt] = (dirt[None] * (0.8 + 0.35 * n2[:, None]))[is_dirt]
     C = np.clip(C, 0, 1)
     lin = C.astype(np.float32)    # Godot يقرأ ألوان الرؤوس كما هي (sRGB)
     col = np.concatenate([lin, np.ones((len(lin), 1), np.float32)], 1)

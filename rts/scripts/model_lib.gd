@@ -49,7 +49,7 @@ const TURRET_SPLIT := {
 }
 static var _split_cache := {}
 
-const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon", "fire_base", "tesla", "laser_turret", "sniper_tower", "missile_tower", "patriot", "fortress_cannon", "gatling"]
+const BUILDINGS := ["hq", "power", "refinery", "barracks", "factory", "airfield", "turret", "aa", "silo", "bunker", "gatling", "radar", "tunnel", "hacker", "strategy", "drop_zone", "reactor", "black_market", "air_control", "stinger", "flame_tower", "flak_cannon", "fire_base", "tesla", "laser_turret", "sniper_tower", "missile_tower", "patriot", "fortress_cannon", "gatling", "hidden_cannon"]
 ## دوران النماذج المولَّدة للمباني حتى تتجه فوهاتها إلى +Z
 const BUILDING_YAW := {"stinger": PI / 2, "flak_cannon": PI}
 
@@ -234,7 +234,7 @@ static func instance(kind: String, tc: Color, fit: Vector2 = Vector2.ZERO) -> Di
 			s *= 0.86
 		if Models.GLB_DEFENSES.has(kind):
 			# الدفاعات أصغر من المصانع والمباني: تملأ جزءاً من أرضها وارتفاعها محدود
-			s *= DEF_FILL
+			s *= DEF_FILL * (1.18 if kind == "hidden_cannon" else 1.0)
 			mh = DEF_MAX_H.get(kind, 2.6)
 		if mh > 0.0 and box.size.y * s > mh:
 			s = mh / box.size.y

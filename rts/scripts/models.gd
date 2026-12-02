@@ -1036,13 +1036,13 @@ static func set_base_y(n: Node, y: float) -> void:
 
 
 ## دفاعات لها نماذج واقعية مصممة (GLB) بدل الرأس المبني بالكود: "static" = موقع ثابت لا يدور كله
-const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret", "fire_base": "turret", "tesla": "static", "laser_turret": "turret", "sniper_tower": "static", "aa": "turret", "missile_tower": "turret", "patriot": "turret", "turret": "turret", "fortress_cannon": "turret", "gatling": "turret"}
+const GLB_DEFENSES := {"stinger": "static", "flame_tower": "turret", "flak_cannon": "turret", "fire_base": "turret", "tesla": "static", "laser_turret": "turret", "sniper_tower": "static", "aa": "turret", "missile_tower": "turret", "patriot": "turret", "turret": "turret", "fortress_cannon": "turret", "gatling": "turret", "hidden_cannon": "static"}
 ## ارتفاع الفوهة ومدى تقدّمها (نسبة من حجم النموذج) للنماذج الدوّارة
-const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5), "tesla": Vector3(0, 0.9, 0.0), "laser_turret": Vector3(0, 0.47, 0.5), "sniper_tower": Vector3(0, 0.8, 0.25), "aa": Vector3(0, 0.75, 0.4), "missile_tower": Vector3(0, 0.55, 0.45), "patriot": Vector3(0, 0.75, 0.45), "turret": Vector3(0, 0.36, 0.5), "fortress_cannon": Vector3(0, 0.5, 0.5), "gatling": Vector3(0, 0.42, 0.5)}
+const GLB_MUZZLE := {"flame_tower": Vector3(0, 0.36, 0.5), "flak_cannon": Vector3(0, 0.9, 0.45), "fire_base": Vector3(0, 0.85, 0.5), "tesla": Vector3(0, 0.9, 0.0), "laser_turret": Vector3(0, 0.47, 0.5), "sniper_tower": Vector3(0, 0.8, 0.25), "aa": Vector3(0, 0.75, 0.4), "missile_tower": Vector3(0, 0.55, 0.45), "patriot": Vector3(0, 0.75, 0.45), "turret": Vector3(0, 0.36, 0.5), "fortress_cannon": Vector3(0, 0.5, 0.5), "gatling": Vector3(0, 0.42, 0.5), "hidden_cannon": Vector3(0, 0.55, 0.5)}
 
 
 ## نماذج ملوّنة بألوان الرؤوس (بلا خامة): مادة تستعمل لون الرأس مع تفاصيل سطح بإسقاط ثلاثي
-const VCOL_MODELS := ["demo_trap"]
+const VCOL_MODELS := ["demo_trap", "hidden_cannon"]
 ## مبانٍ مصممة بألوان مسطحة (بلا خامات) خارج الدفاعات المسلحة: تُكسى بخامات حسب اسم المادة
 const FLAT_MODELS := ["bunker"]
 
@@ -1148,7 +1148,7 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 	if kind in FLAT_MODELS:
 		_texturize(model)
 	var lift := 0.0
-	if gun:
+	if gun and not Data.BUILDINGS.get(kind, {}).get("stealth", false):
 		lift = _fort_base(root, minf(w, dd) * 0.5, tc, GLB_DEFENSES.get(kind, "") == "static")
 	model.position.y = lift
 	root.add_child(model)
@@ -1177,7 +1177,7 @@ static func _generated_building(kind: String, size: Vector2i, tc: Color) -> Dict
 		d.missile = missile
 	# علم الفريق عند الزاوية
 	var small: bool = kind in ["turret", "aa", "gatling", "bunker", "wall", "tunnel", "radar", "demo_trap"] or GLB_DEFENSES.has(kind)
-	if kind != "wall" and not Data.BUILDINGS.get(kind, {}).get("mine", false):
+	if kind != "wall" and not Data.BUILDINGS.get(kind, {}).get("stealth", false):
 		var fl := make_flag(tc, cur_faction, 3.0 if small else 5.0, 1.0 if small else 1.9, 0.62 if small else 1.15)
 		(fl.root as Node3D).position = Vector3(w * 0.42, 0, dd * 0.42)
 		(fl.root as Node3D).rotation.y = randf_range(-0.4, 0.4) - PI * 0.75
