@@ -249,9 +249,6 @@ func _produce() -> void:
 		# مع وجود مصنع: المشاة أقل حتى يبقى مال للمركبات
 		if has_factory and b.kind == "barracks" and (b.queue.size() >= 1 or t.money < 700.0):
 			continue
-		# الجيش الجوي: المال للطائرات أولاً، والمشاة من الفائض فقط
-		if air_army and b.kind == "barracks" and t.count("airfield") > 0 and t.money < 1200.0:
-			continue
 		# نوفّر المال لمركبة أو طائرة غالية اخترناها
 		if b.kind == "barracks" and saving != "" and t.money < main.cost_of(team, saving) + 250.0:
 			continue
