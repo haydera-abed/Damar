@@ -3264,8 +3264,23 @@ func _jet_step() -> void:
 		_ft.enemy = enemy
 		_ft.ehp = enemy.hp
 		for j in _ft.jets:
-			j.cmd_attack(enemy)
+			if "--jet-guard" in OS.get_cmdline_user_args():
+				_ft.gp = af.position + Vector3(-40, 0, -30)
+				j.cmd_guard(_ft.gp)
+			else:
+				j.cmd_attack(enemy)
 		print("JET launched ", _ft.jets.size(), " landed=", _ft.jets[0].landed)
+	if _ft.has("gp") and time > 40.0 and not _ft.has("gtank"):
+		_ft.gtank = spawn_at(1, "tank", _ft.gp + Vector3(6, 0, 4))
+		print("JET enemy tank spawned near guard point")
+	if _ft.has("gp") and int(time) % 2 == 0 and not _ft.has("g%d" % int(time)):
+		_ft["g%d" % int(time)] = true
+		for j in _ft.jets:
+			if is_instance_valid(j):
+				print("JETG t=%d %s ph=%s st=%d ammo=%d dist=%.1f alt=%.1f tank_hp=%s" % [time, j.kind, j.gphase, j.state, j.ammo,
+					Vector2(j.position.x - _ft.gp.x, j.position.z - _ft.gp.z).length(), j.alt,
+					str(_ft.gtank.hp) if _ft.has("gtank") and is_instance_valid(_ft.gtank) and _ft.gtank.alive else "-"])
+		return
 	if _ft.has("af") and int(time) % 2 == 0 and not _ft.has("t%d" % int(time)):
 		_ft["t%d" % int(time)] = true
 		for j in _ft.jets:

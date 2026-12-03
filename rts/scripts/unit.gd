@@ -433,7 +433,7 @@ func _ground_tick(delta: float) -> bool:
 				_rwy_release()
 		"approach":
 			# أمر جديد أثناء العودة (وفيها ذخيرة): تلغي الهبوط وتنفذه
-			var busy: bool = ammo > 0 and ((state == ATTACK and Entity.valid(target)) or state == MOVE)
+			var busy: bool = ammo > 0 and ((state == ATTACK and Entity.valid(target)) or state == MOVE or guarding)
 			if busy:
 				gphase = ""
 				_rwy_release()
@@ -522,6 +522,9 @@ func _jet_tick(delta: float) -> void:
 				reload_t = 0.0
 				ammo += 1
 		var go: bool = (state == ATTACK and Entity.valid(target) and ammo > 0) or state == MOVE
+		# الحراسة: تعود لنقطتها بعد إعادة التذخير كاملة
+		if guarding and ammo >= max_ammo:
+			go = true
 		if not go:
 			state = IDLE
 			if not Entity.valid(home):
@@ -537,6 +540,16 @@ func _jet_tick(delta: float) -> void:
 	if state == ATTACK and not Entity.valid(target):
 		state = IDLE
 		returning = true
+	if guarding and ammo > 0:
+		returning = false
+		if state == ATTACK and Entity.valid(target) and not forced_target \
+				and Vector2(target.position.x - guard_pos.x, target.position.z - guard_pos.z).length() > GUARD_ORBIT + 22.0:
+			# ابتعد الهدف كثيراً عن نقطة الحراسة: تتركه وتعود للدوران
+			target = null
+			state = IDLE
+		if state != ATTACK:
+			_guard_orbit(delta)
+			return
 	if not returning and state == ATTACK:
 		dest = target.position
 		var to := Vector2(target.position.x - position.x, target.position.z - position.z)
@@ -567,6 +580,33 @@ func _jet_tick(delta: float) -> void:
 	var spd: float = speed
 	position = main.clamp_to_map(position + Vector3(sin(heading), 0, cos(heading)) * spd * delta)
 	moving = true
+
+
+## الحراسة بالطائرات: تدور فوق النقطة وتنقض على أي عدو يقترب منها
+const GUARD_ORBIT := 18.0
+var guard_scan_t := 0.0
+
+
+func _guard_orbit(delta: float) -> void:
+	state = IDLE
+	guard_scan_t -= delta
+	if guard_scan_t <= 0.0:
+		guard_scan_t = 0.4
+		var e = main.find_enemy(guard_pos, team, GUARD_ORBIT + 10.0, weapon)
+		if e:
+			target = e
+			forced_target = false
+			state = ATTACK
+			return
+	var rel := Vector2(position.x - guard_pos.x, position.z - guard_pos.z)
+	var dest: Vector3
+	if rel.length() > GUARD_ORBIT + 12.0:
+		dest = guard_pos
+	else:
+		# نقطة متقدمة على الدائرة (عكس عقارب الساعة) فيبقى يدور حولها
+		var a := atan2(rel.x, rel.y) + 0.55
+		dest = guard_pos + Vector3(sin(a), 0, cos(a)) * GUARD_ORBIT
+	_fly_toward(dest, delta, speed * 0.8, 2.0 if data.get("ammo", 2) > 2 else 1.5)
 
 
 func _jet_fire() -> void:
