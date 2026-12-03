@@ -34,7 +34,7 @@ var drive_t := 0.0
 var last_pos := Vector3.ZERO
 var last_spd := 0.0
 var mark_pos := Vector3.ZERO
-const TRACKED := ["tank", "heavy_tank", "old_tank", "flak_tank", "artillery", "laser_tank", "tank_destroyer", "dozer", "mlrs"]
+const TRACKED := ["tank", "heavy_tank", "old_tank", "flak_tank", "artillery", "laser_tank", "tank_destroyer", "dozer", "mlrs", "lightning_aa"]
 
 
 ## آثار الجنازير أو العجلات على الأرض خلف المركبة

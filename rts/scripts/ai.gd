@@ -334,12 +334,12 @@ var saving := ""
 
 func _pick_vehicle(opts: Array, enemy_air: int) -> String:
 	if enemy_air > 2:
-		for aa in ["flak_tank", "missile_carrier", "jeep", "technical", "quad", "apc"]:
+		for aa in ["flak_tank", "lightning_aa", "missile_carrier", "jeep", "technical", "quad", "apc"]:
 			if aa in opts and randf() < 0.5:
 				return aa
 	var weights := {"tank": 6, "jeep": 2, "heavy_tank": 5, "flak_tank": 1, "artillery": 2, "mlrs": 2,
 		"quad": 2, "technical": 5, "buggy": 3, "old_tank": 6, "apc": 5, "laser_tank": 6, "missile_carrier": 3,
-		"tank_destroyer": 6}
+		"tank_destroyer": 6, "lightning_aa": 1}
 	var total := 0
 	for o in opts:
 		total += weights.get(o, 1)

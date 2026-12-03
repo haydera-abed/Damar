@@ -36,6 +36,7 @@ const UNITS := {
 	"tank_destroyer": {"len": 4.6, "yaw": PI / 2},
 	"fighter": {"len": 4.3, "yaw": PI / 2},
 	"bomber": {"len": 5.2, "yaw": PI / 2},
+	"lightning_aa": {"len": 4.3, "yaw": 0.0},
 }
 const MAP_OBJECTS := ["house", "apartment", "oil", "hospital", "repair_bay", "reinforce_pad", "arty_platform"]
 ## تقسيم النموذج إلى هيكل وبرج دوّار (بإحداثيات النموذج الأصلية، قبل التدوير والتحجيم)
