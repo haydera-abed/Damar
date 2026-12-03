@@ -67,7 +67,10 @@ void fragment() {
 		float hx = clamp((lp.x - xr.x) / max(xr.y - xr.x, 0.001), 0.0, 1.0);
 		float side = 1.0 - smoothstep(0.35, 0.6, abs(wn.y));
 		float m;
-		if (team_mode == 2) {
+		if (team_mode == 3) {
+			// المباني: شريط لون الفريق مدهون حول الجدران قرب الأسفل
+			m = side * smoothstep(0.1, 0.13, hy) * (1.0 - smoothstep(0.19, 0.22, hy));
+		} else if (team_mode == 2) {
 			m = side * smoothstep(0.2, 0.32, hy) * (1.0 - smoothstep(0.78, 0.9, hy));
 		} else {
 			float stripe = smoothstep(0.38, 0.44, hy) * (1.0 - smoothstep(0.62, 0.68, hy));
