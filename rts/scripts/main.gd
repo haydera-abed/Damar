@@ -546,6 +546,8 @@ func apply_quality() -> void:
 		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if quality >= 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	get_tree().call_group("contact_shadow", "set_visible", quality > 0)
 	_apply_vegetation_quality()
+	if terrain and terrain.material:
+		terrain.material.set_shader_parameter("hq", quality > 0)
 
 
 ## ضبط الجودة تلقائياً: إن بقيت سرعة الإطارات منخفضة في المعركة تُخفَّض الجودة درجة (مرتين على الأكثر)
