@@ -271,7 +271,7 @@ const BUILDINGS := {
 		"power": -20, "sight": 10.0, "requires": ["power"], "height": 3.4},
 	"factory": {"name": "مصنع المركبات", "desc": "ينتج المركبات والدبابات، ويبحث تحسينات المركبات", "cost": 1800, "time": 14.0, "hp": 1700.0, "size": Vector2i(4, 4),
 		"power": -40, "sight": 10.0, "requires": ["refinery", "barracks"], "height": 4.8},
-	"airfield": {"name": "مهبط الطائرات", "desc": "ينتج الطائرات ويعيد تسليحها على مواقفها", "cost": 1600, "time": 14.0, "hp": 1600.0, "size": Vector2i(7, 6),
+	"airfield": {"name": "مهبط الطائرات", "desc": "ينتج الطائرات ويعيد تسليحها على مواقفها", "cost": 1600, "time": 14.0, "hp": 1600.0, "size": Vector2i(8, 7),
 		"power": -40, "sight": 12.0, "requires": ["factory"], "height": 3.0},
 	"turret": {"name": "برج مدفعي", "desc": "مدفعان ثقيلان يتصديان للمركبات", "cost": 700, "time": 9.0, "hp": 1800.0, "size": Vector2i(2, 2),
 		"power": -25, "sight": 22.0, "requires": ["barracks"], "height": 2.6, "weapon": "turret", "def": "at"},

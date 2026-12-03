@@ -173,6 +173,7 @@ var shot_fxt := ""          # اختبار المؤثرات: boom=T أو nuke=T 
 var shot_fxt_t := 1.0
 var shot_lay: Array = []
 var shot_run := false
+var shot_wait := 0.0
 var shot_fx := false
 var shot_at := Vector2(-1, -1)
 var shot_frames := 40
@@ -219,6 +220,8 @@ func _ready() -> void:
 			campaign_mission = int(a.split("=")[1])
 		elif a == "--reveal":
 			reveal_map = true
+		elif a.begins_with("--shot-wait="):
+			shot_wait = float(a.split("=")[1])
 		elif a == "--jet-test":
 			jet_test = true
 		elif a == "--tutorial":
@@ -1563,7 +1566,7 @@ func _physics_process(delta: float) -> void:
 		if time >= shot_time and not shot_done:
 			shot_done = true
 			Engine.time_scale = 1.0
-			if shot_showcase:
+			if shot_showcase or shot_jets:
 				running = true
 			_frame_battle()
 			_take_shot.call_deferred()
@@ -1600,6 +1603,9 @@ func _separate() -> void:
 						continue
 					for v in buckets[nk]:
 						if v.get_instance_id() <= uid or not v.alive or v.air != u.air:
+							continue
+						# طائرات المطار على الأرض تصطف بنفسها على الممر والمدرج
+						if (u.jet and u.gphase != "") or (v.jet and v.gphase != ""):
 							continue
 						var dvec := Vector2(v.position.x - u.position.x, v.position.z - u.position.z)
 						var md: float = u.radius + v.radius
@@ -2271,6 +2277,8 @@ func on_unit_produced(b: Building, kind: String) -> void:
 		u.position = u.pad
 		u.landed = true
 		u.heading = u.pad_heading
+		u.gphase = "park" if u.home != null else ""
+		u.alt = u.GROUND_ALT
 	elif kind == "harvester":
 		u.auto_gather()
 	elif kind != "dozer":
@@ -3258,11 +3266,11 @@ func _jet_step() -> void:
 		for j in _ft.jets:
 			j.cmd_attack(enemy)
 		print("JET launched ", _ft.jets.size(), " landed=", _ft.jets[0].landed)
-	if _ft.has("af") and int(time) % 10 == 0 and not _ft.has("t%d" % int(time)):
+	if _ft.has("af") and int(time) % 2 == 0 and not _ft.has("t%d" % int(time)):
 		_ft["t%d" % int(time)] = true
 		for j in _ft.jets:
 			if is_instance_valid(j):
-				print("JET t=%d %s ammo=%d landed=%s alt=%.1f state=%d enemy_hp=%.0f/%.0f" % [time, j.kind, j.ammo, j.landed, j.alt, j.state, _ft.enemy.hp if is_instance_valid(_ft.enemy) else -1, _ft.ehp])
+				print("JET t=%d %s ph=%s pos=(%.0f,%.0f) ammo=%d landed=%s alt=%.1f state=%d enemy_hp=%.0f/%.0f r=%s h=%.2f" % [time, j.kind, j.gphase, j.position.x, j.position.z, j.ammo, j.landed, j.alt, j.state, _ft.enemy.hp if is_instance_valid(_ft.enemy) else -1, _ft.ehp, str(j.groute), j.heading])
 
 
 func _duel_tick() -> void:
@@ -3367,19 +3375,19 @@ func _frame_battle() -> void:
 		var cj: Vector2i = grid.to_cell(hqj.position) + Vector2i(8, -10)
 		var af := place_site(0, "airfield", cj)
 		af.finish_instantly()
-		for k in ["fighter", "bomber", "fighter"]:
+		var pj: Array = []
+		for k in ["fighter", "fighter"]:
 			on_unit_produced(af, k)
-		var fl: Unit = spawn_at(0, "fighter", af.position + Vector3(-6, 0, -8))
-		fl.landed = false
-		fl.alt = Data.AIR_HEIGHT + 5.0
-		fl.state = Unit.MOVE
-		fl.goal = af.position + Vector3(60, 0, -60)
-		var fb: Unit = spawn_at(0, "bomber", af.position + Vector3(8, 0, -14))
+			pj.append(units[-1])
+		# الأولى تتحرك فوراً (درج ثم إقلاع)، وقاذفة عائدة بلا ذخيرة تهبط على المدرج
+		pj[0].cmd_move(af.position + Vector3(-70, 0, -70))
+		var fb: Unit = spawn_at(0, "bomber", af.position + Vector3(-60, 0, 10))
+		fb.home = null
 		fb.landed = false
 		fb.alt = Data.AIR_HEIGHT + 5.0
-		fb.state = Unit.MOVE
-		fb.goal = af.position + Vector3(-60, 0, -60)
-		input_ctrl.center_on(af.position + Vector3(0, 0, -6))
+		fb.ammo = 0
+		fb.state = Unit.IDLE
+		input_ctrl.center_on(af.position)
 		input_ctrl.dist = shot_dist
 		input_ctrl._apply()
 		return
@@ -3509,6 +3517,11 @@ func _take_shot() -> void:
 		Engine.time_scale = 0.03
 	for i in shot_frames:
 		await get_tree().process_frame
+	if shot_wait > 0.0:
+		# يترك المشهد يجري (مثلاً الطائرات تدرج وتقلع) قبل التصوير
+		# المدة تُحسب من لحظة تجهيز المشهد (shot_time)
+		while time - shot_time < shot_wait:
+			await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(shot_path)
 	print("SHOT saved ", shot_path)

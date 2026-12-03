@@ -263,7 +263,7 @@ var bank := 0.0
 var pad_heading := 0.0
 
 
-## مكان الطائرة على مدرج مطار فريقها (أربعة مواقف لكل مطار)
+## مكان الطائرة في أحد مواقف مطار فريقها (ثلاثة مواقف مرقمة I و II و III)
 func assign_pad() -> void:
 	home = null
 	var best := INF
@@ -274,7 +274,7 @@ func assign_pad() -> void:
 				if u != self and u.jet and u.alive and u.home == b:
 					taken[u.pad_index] = true
 			var used := -1
-			for pi in Models.AIRFIELD_PADS.size():
+			for pi in AF_BAY_U.size():
 				if not taken.has(pi):
 					used = pi
 					break
@@ -284,12 +284,227 @@ func assign_pad() -> void:
 			if d < best:
 				best = d
 				home = b
-				# المواقف المرسومة على ساحة المطار نفسها
-				var flip := -1.0 if b.dock_point().z < b.position.z else 1.0
 				pad_index = used
-				var lp: Vector3 = Models.AIRFIELD_PADS[used]
-				pad = b.position + Vector3(lp.x * flip, 0.0, lp.z * flip)
-				pad_heading = 0.0 if flip > 0.0 else PI
+	if home != null:
+		pad = _af(AF_BAY_U[pad_index], AF_BAY_V)
+		var fwd := _af(AF_BAY_U[pad_index], AF_RWY_V) - pad
+		pad_heading = atan2(fwd.x, fwd.z)
+
+
+# ------------------------------------------------------------------ المدرج: الدرج والإقلاع والهبوط
+
+## نقاط المطار بإحداثيات نسبية من مسقط النموذج: u بعرض المطار، v بعمقه (من الخلف للأمام)
+const AF_BAY_U := [0.422, 0.565, 0.709]     # مراكز المواقف I و II و III
+const AF_BAY_V := 0.458
+const AF_TAXI_V := 0.608                    # ممر الدرج بين المواقف والمدرج
+const AF_RWY_V := 0.784                     # خط وسط المدرج
+const AF_RWY_U0 := 0.07                     # بداية المدرج (الإقلاع والهبوط باتجاه u المتزايد)
+const AF_RWY_U1 := 0.93
+const AF_TOUCH_U := 0.14                    # نقطة ملامسة العجلات
+const AF_EXIT_U := 0.74                     # مخرج المدرج بعد الهبوط
+const AF_GROUND_SCALE := 0.62               # الطائرة على الأرض أصغر قليلاً حتى تسع المواقف
+const TAXI_SPEED := 4.0
+const GROUND_ALT := 0.42
+
+var gphase := ""            # "" في الجو، park، taxi_out، roll، approach، final، land_roll، taxi_in
+var groute: Array = []
+var gspeed := 0.0
+var galt := 0.0
+
+
+func _af(u: float, v: float) -> Vector3:
+	if not Entity.valid(home):
+		return position
+	var sz: Vector3 = home.model.get("af_size", Vector3.ZERO)
+	if sz == Vector3.ZERO:
+		sz = Vector3(home.size.x * Data.CELL, 0, home.size.y * Data.CELL) * 0.95
+	var w: Vector3 = (home.model.root as Node3D).global_transform * Vector3((u - 0.5) * sz.x, 0, (v - 0.5) * sz.z)
+	w.y = main.ground_y(w.x, w.z)
+	return w
+
+
+func _rwy_dir() -> Vector3:
+	var d := _af(AF_RWY_U1, AF_RWY_V) - _af(AF_RWY_U0, AF_RWY_V)
+	d.y = 0.0
+	return d.normalized()
+
+
+## المدرج لطائرة واحدة في كل مرة (إقلاع أو هبوط)؛ القفل ينتهي وحده إن تعطلت الطائرة
+func _rwy_free() -> bool:
+	if not Entity.valid(home):
+		return true
+	var by = home.get_meta("rwy_by") if home.has_meta("rwy_by") else null
+	var t: float = home.get_meta("rwy_t", -100.0)
+	return by == null or by == self or not is_instance_valid(by) or not by.alive or main.time - t > 14.0
+
+
+func _rwy_take() -> void:
+	home.set_meta("rwy_by", self)
+	home.set_meta("rwy_t", main.time)
+
+
+func _rwy_release() -> void:
+	if Entity.valid(home) and home.has_meta("rwy_by") and home.get_meta("rwy_by") == self:
+		home.set_meta("rwy_by", null)
+
+
+## يتبع نقاط المسار على الأرض بسرعة الدرج؛ يعيد true عند الوصول لآخر نقطة
+func _follow_route(delta: float, spd: float) -> bool:
+	while not groute.is_empty():
+		var t: Vector3 = groute[0]
+		var to := Vector2(t.x - position.x, t.z - position.z)
+		if to.length() < 0.35:
+			groute.pop_front()
+			continue
+		# ينتظر خلف طائرة أخرى على الممر بدل أن يصطدم بها
+		var fw := Vector2(sin(heading), cos(heading))
+		for u in main.units:
+			if u != self and u.jet and u.alive and u.home == home and u.gphase in ["taxi_out", "taxi_in", "roll", "land_roll"]:
+				var rel := Vector2(u.position.x - position.x, u.position.z - position.z)
+				if rel.length() < 3.2 and rel.normalized().dot(fw) > 0.6:
+					moving = false
+					return false
+		var want := atan2(to.x, to.y)
+		heading = rotate_toward(heading, want, 3.2 * delta)
+		# يبطئ عند الانعطاف الحاد ويتقدم باتجاه مقدمته
+		var face := absf(wrapf(want - heading, -PI, PI))
+		var step := minf(to.length(), spd * delta * clampf(1.2 - face, 0.15, 1.0))
+		position += Vector3(sin(heading), 0, cos(heading)) * step
+		moving = true
+		return false
+	return true
+
+
+func _start_taxi_out() -> void:
+	landed = false
+	gphase = "taxi_out"
+	var bu: float = AF_BAY_U[maxi(pad_index, 0)]
+	groute = [_af(bu, AF_TAXI_V), _af(AF_RWY_U0 + 0.03, AF_TAXI_V), _af(AF_RWY_U0, AF_RWY_V - 0.06)]
+
+
+func _start_taxi_in() -> void:
+	gphase = "taxi_in"
+	var bu: float = AF_BAY_U[maxi(pad_index, 0)]
+	groute = [_af(AF_EXIT_U, AF_TAXI_V), _af(bu, AF_TAXI_V), _af(bu, AF_BAY_V)]
+
+
+## مراحل الطائرة على الأرض وقرب المدرج؛ يعيد true إن تولّت الحركة في هذا الإطار
+func _ground_tick(delta: float) -> bool:
+	if gphase == "" or gphase == "park":
+		return false
+	if not Entity.valid(home):
+		# دُمّر المطار: تقلع فوراً
+		gphase = ""
+		galt = 0.0
+		return false
+	var liftoff: float = speed * 0.6
+	match gphase:
+		"taxi_out":
+			var done := _follow_route(delta, TAXI_SPEED)
+			galt = GROUND_ALT
+			if groute.size() <= 1 and not _rwy_free():
+				# ينتظر عند مدخل المدرج حتى يفرغ
+				groute = [groute[0]] if not groute.is_empty() else []
+				moving = false
+				return true
+			if done:
+				if not _rwy_free():
+					moving = false
+					return true
+				_rwy_take()
+				position = _af(AF_RWY_U0, AF_RWY_V)
+				heading = atan2(_rwy_dir().x, _rwy_dir().z)
+				gspeed = TAXI_SPEED
+				gphase = "roll"
+		"roll":
+			# تسارع على المدرج ثم ترتفع بعد منتصفه
+			_rwy_take()
+			var dir := _rwy_dir()
+			heading = rotate_toward(heading, atan2(dir.x, dir.z), 2.0 * delta)
+			gspeed = minf(speed, gspeed + (liftoff * liftoff / 22.0) * delta)
+			position += Vector3(sin(heading), 0, cos(heading)) * gspeed * delta
+			var a := _af(AF_RWY_U0, AF_RWY_V)
+			var run := (_af(AF_RWY_U1, AF_RWY_V) - a).length()
+			var prog := Vector2(position.x - a.x, position.z - a.z).dot(Vector2(dir.x, dir.z)) / maxf(run, 0.1)
+			galt = GROUND_ALT + pow(clampf((prog - 0.5) / 0.5, 0.0, 1.0), 1.6) * 6.0
+			moving = true
+			if prog >= 1.0 or gspeed >= speed:
+				gphase = ""
+				_rwy_release()
+		"approach":
+			# أمر جديد أثناء العودة (وفيها ذخيرة): تلغي الهبوط وتنفذه
+			var busy: bool = ammo > 0 and ((state == ATTACK and Entity.valid(target)) or state == MOVE)
+			if busy:
+				gphase = ""
+				_rwy_release()
+				return false
+			# يصطف مع المدرج من بعيد: نقطة بعيدة ثم نقطة قريبة على امتداده
+			var dir2 := _rwy_dir()
+			var t := _af(AF_TOUCH_U, AF_RWY_V)
+			var far := t - dir2 * 46.0
+			var near := t - dir2 * 24.0
+			var goal_p: Vector3 = far if groute.is_empty() else near
+			var to := Vector2(goal_p.x - position.x, goal_p.z - position.z)
+			if to.length() < 7.0:
+				if groute.is_empty():
+					groute = [near]
+				else:
+					var al := absf(wrapf(atan2(dir2.x, dir2.z) - heading, -PI, PI))
+					if al < 0.7 and _rwy_free():
+						_rwy_take()
+						groute.clear()
+						gphase = "final"
+					else:
+						groute.clear()    # إعادة المحاولة من النقطة البعيدة
+			_fly_toward(goal_p, delta, speed * 0.5, 2.6)
+			galt = Data.AIR_HEIGHT + 5.0
+		"final":
+			# هبوط تدريجي على امتداد المدرج حتى نقطة الملامسة
+			_rwy_take()
+			var t2 := _af(AF_TOUCH_U, AF_RWY_V)
+			var d2 := Vector2(t2.x - position.x, t2.z - position.z).length()
+			_fly_toward(t2 + _rwy_dir() * 3.0, delta, speed * 0.45, 2.6)
+			galt = GROUND_ALT + clampf(d2 / 24.0, 0.0, 1.0) * (Data.AIR_HEIGHT + 5.0 - GROUND_ALT)
+			if d2 < 1.6:
+				gphase = "land_roll"
+				gspeed = speed * 0.45
+				bank = 0.0
+		"land_roll":
+			# تمشي على المدرج وتبطئ حتى المخرج
+			_rwy_take()
+			var dir3 := _rwy_dir()
+			heading = rotate_toward(heading, atan2(dir3.x, dir3.z), 2.0 * delta)
+			gspeed = maxf(TAXI_SPEED, gspeed - 7.0 * delta)
+			position += Vector3(sin(heading), 0, cos(heading)) * gspeed * delta
+			galt = GROUND_ALT
+			moving = true
+			var ex := _af(AF_EXIT_U, AF_RWY_V)
+			if Vector2(ex.x - position.x, ex.z - position.z).dot(Vector2(dir3.x, dir3.z)) <= 0.0:
+				_rwy_release()
+				_start_taxi_in()
+		"taxi_in":
+			galt = GROUND_ALT
+			if _follow_route(delta, TAXI_SPEED):
+				# تستدير في موقفها ومقدمتها نحو المدرج
+				heading = rotate_toward(heading, pad_heading, 2.0 * delta)
+				moving = absf(wrapf(pad_heading - heading, -PI, PI)) > 0.05
+				if not moving:
+					heading = pad_heading
+					position = Vector3(pad.x, position.y, pad.z)
+					gphase = "park"
+					landed = true
+					state = IDLE
+					target = null
+	return true
+
+
+func _fly_toward(dest: Vector3, delta: float, spd: float, turn: float) -> void:
+	var want := atan2(dest.x - position.x, dest.z - position.z)
+	var diff := wrapf(want - heading, -PI, PI)
+	heading += clampf(diff, -turn * delta, turn * delta)
+	bank = lerpf(bank, clampf(diff, -0.6, 0.6), minf(1.0, delta * 3.0))
+	position = main.clamp_to_map(position + Vector3(sin(heading), 0, cos(heading)) * spd * delta)
+	moving = true
 
 
 func _jet_tick(delta: float) -> void:
@@ -311,8 +526,12 @@ func _jet_tick(delta: float) -> void:
 			state = IDLE
 			if not Entity.valid(home):
 				landed = false
+				gphase = ""
 			return
-		landed = false
+		# الإقلاع: تخرج من موقفها وتمشي على ممر الدرج إلى بداية المدرج
+		_start_taxi_out()
+	if _ground_tick(delta):
+		return
 	var dest := position
 	var returning: bool = ammo <= 0 or state == IDLE or state == GATHER_GO
 	if state == ATTACK and not Entity.valid(target):
@@ -332,14 +551,11 @@ func _jet_tick(delta: float) -> void:
 			state = IDLE
 	if returning:
 		if Entity.valid(home):
-			dest = pad
-			if Vector2(pad.x - position.x, pad.z - position.z).length() < 2.5:
-				landed = true
-				state = IDLE
-				target = null
-				position = Vector3(pad.x, position.y, pad.z)
-				heading = pad_heading
-				return
+			# العودة: الاصطفاف مع المدرج ثم الهبوط عليه
+			gphase = "approach"
+			groute.clear()
+			_ground_tick(delta)
+			return
 		else:
 			# بلا مطار: تحوم في مكانها
 			dest = position + Vector3(sin(heading + 0.8), 0, cos(heading + 0.8)) * 10.0
@@ -348,8 +564,7 @@ func _jet_tick(delta: float) -> void:
 	var turn := 2.0 if data.get("ammo", 2) > 2 else 1.4
 	heading += clampf(diff, -turn * delta, turn * delta)
 	bank = lerpf(bank, clampf(diff, -0.6, 0.6), minf(1.0, delta * 3.0))
-	var near_pad: bool = returning and Entity.valid(home) and Vector2(pad.x - position.x, pad.z - position.z).length() < 18.0
-	var spd: float = speed * (0.45 if near_pad else 1.0)
+	var spd: float = speed
 	position = main.clamp_to_map(position + Vector3(sin(heading), 0, cos(heading)) * spd * delta)
 	moving = true
 
@@ -368,13 +583,25 @@ func _jet_fire() -> void:
 ## الارتفاع: على المدرج قرب الأرض، وفي الجو أعلى من المروحيات؛ ميلان عند الانعطاف
 func _place_jet(delta: float) -> void:
 	var g: float = main.ground_y(position.x, position.z)
-	var want_alt: float = 0.35 if landed else Data.AIR_HEIGHT + 5.0
-	alt = move_toward(alt, want_alt, delta * (4.0 if landed else 7.0))
+	var top := Data.AIR_HEIGHT + 5.0
+	var ground := landed or gphase in ["park", "taxi_out", "taxi_in", "land_roll"]
+	var want_alt: float = GROUND_ALT if ground else (galt if gphase in ["roll", "final"] else top)
+	var climbing := alt < want_alt - 0.3
+	alt = move_toward(alt, want_alt, delta * (12.0 if gphase in ["roll", "final"] else (4.0 if ground else 7.0)))
 	position.y = g + alt
 	var pitch := 0.0
-	if not landed and alt < want_alt - 0.5:
+	if not ground and climbing:
 		pitch = -0.25
-	body.rotation = Vector3(pitch, heading, -bank if not landed else 0.0)
+	elif gphase == "final":
+		pitch = 0.08
+	body.rotation = Vector3(pitch, heading, -bank if not ground else 0.0)
+	_jet_scale()
+
+
+## الطائرة أصغر قليلاً على الأرض (حتى تسع مواقف المطار) وتعود لحجمها كلما ارتفعت
+func _jet_scale() -> void:
+	var k := clampf((alt - GROUND_ALT) / 6.0, 0.0, 1.0)
+	body.scale = Vector3.ONE * lerpf(AF_GROUND_SCALE, 1.0, k)
 
 
 # ------------------------------------------------------------------ الحراسة ونقاط المسار
@@ -1088,6 +1315,8 @@ func net_tick(delta: float) -> void:
 		moving = d > 0.06
 		position.y = lerpf(position.y, to.y, k)
 		body.rotation = Vector3(0, heading, 0)
+		alt = position.y - main.ground_y(position.x, position.z)
+		_jet_scale()
 		_animate(delta)
 		return
 	moving = d > 0.06

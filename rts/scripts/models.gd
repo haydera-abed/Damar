@@ -1515,6 +1515,7 @@ static func _airfield_building(w: float, dd: float, tc: Color) -> Dictionary:
 	var g := ModelLib.instance("airfield", tc, Vector2(w * 0.99, dd * 0.99))
 	if not g.is_empty():
 		root.add_child(g.root)
+		d.af_size = g.size     # لحساب مواقع المواقف والمدرج (unit.gd: _af)
 	else:
 		_airfield_procedural(root, d, w, dd, tc, yellow, white)
 	var band_m := mat(tc, 0.6, 0.0, 0.5)
