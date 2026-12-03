@@ -1325,7 +1325,7 @@ func _fx_test() -> void:
 			cam.look_at(c + Vector3(0, 3, 0))
 			fx.explosion(c + Vector3(-10, 0, 0), 0.4)
 			fx.explosion(c, 1.2)
-			fx.explosion(c + Vector3(11, 0, 0), 2.5)
+			fx.explosion(c + Vector3(14, 0, 8), 2.5)
 		"nuke":
 			cam.position = c + Vector3(0, 30, 110)
 			cam.look_at(c + Vector3(0, 22, 0))

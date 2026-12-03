@@ -76,21 +76,29 @@ def render(kind, t, seed):
     dz = zs[1] - zs[0]
     expl = kind == "explosion"
     if expl:
-        R = 0.28 + 0.52 * (1 - (1 - t) ** 3)
-        cy = -0.12 + 0.18 * t
+        R = 0.24 + 0.5 * (1 - (1 - t) ** 3)
+        cy = -0.14 + 0.3 * t
     else:
         R = 0.35 + 0.45 * (1 - (1 - t) ** 2)
         cy = -0.05 + 0.1 * t
     C = np.array([0, cy, 0], np.float32)
     evo = np.array([seed * 7.3, seed * 3.1 - t * 1.2, seed * 5.7], np.float32)
     FREQ = 4.2
-    fade = ((1 - t ** 3) + 0.05) if expl else (1 - t) ** 1.3
+    fade = ((1 - t ** 2) * 0.95 + 0.05) if expl else (1 - t) ** 1.3
+    # كتل منتفخة حول المركز (شكل غير كروي، مثل الانفجار الحقيقي)
+    lrng = np.random.default_rng(int(seed * 101))
+    lobes = [(lrng.normal(0, 1, 3) * np.array([0.5, 0.35, 0.5])).astype(np.float32) for _ in range(6)] if expl else []
+    lob_r = [0.45 + 0.35 * lrng.random() for _ in lobes]
 
     def density(P):
         q = P - C
         r = np.linalg.norm(q, axis=-1)
         n = fbm(P * FREQ + evo)
-        edge = (R - r) / R + (n - 0.5) * 1.5
+        edge = (R - r) / R
+        for lo, lr in zip(lobes, lob_r):
+            rr = np.linalg.norm(q - lo * R * (0.6 + 0.6 * t), axis=-1)
+            edge = np.maximum(edge, (R * lr - rr) / (R * lr))
+        edge = edge + (n - 0.5) * (1.5 if not expl else 1.9)
         return np.clip(edge * 2.6, 0, 1) * fade, r, n
 
     for z in zs:
@@ -107,11 +115,12 @@ def render(kind, t, seed):
             d2, _, _ = density(Pl + L * (0.07 * k))
             tau += d2
         trans = np.exp(-tau * 1.1)
-        absorb = 24.0 if expl else 20.0
+        absorb = (24.0 - 12.0 * t) if expl else 20.0
         if expl:
-            smoke = np.array([0.2, 0.18, 0.16], np.float32)
-            col = smoke[None] * (0.35 + 0.9 * trans)[:, None]
-            temp = (1 - rl / R) * 1.5 + (n - 0.5) * 1.2 - t * 1.75 + 0.35
+            # دخان رمادي بنّي يفتح لونه كلما برد (وليس أسود كالحبر)
+            smoke = np.array([0.24, 0.21, 0.18], np.float32) * (1.0 + 0.7 * t)
+            col = smoke[None] * (0.8 + 0.8 * trans)[:, None]
+            temp = (1 - rl / R) * 1.6 + (n - 0.5) * 1.3 - t * 1.7 + 0.42
             col = col + blackbody(temp) * 2.2
         else:
             base = np.array([0.88, 0.87, 0.85], np.float32)
