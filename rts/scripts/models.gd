@@ -1508,9 +1508,37 @@ static func _airfield_building(w: float, dd: float, tc: Color) -> Dictionary:
 	var d := {"root": root, "turret": null, "spinner": null, "muzzle": Vector3.ZERO, "glow": null,
 		"doors": [], "missile": null}
 	bx(root, Vector3(w - 0.2, 1.6, dd - 0.2), Vector3(0, -0.78, 0), concrete(CONCRETE.darkened(0.2)))
-	var asphalt := tmat("asphalt_02", Color(0.5, 0.5, 0.5), 0.5, 0.0)
 	var yellow := mat(Color(0.95, 0.78, 0.15), 0.6, 0.0, 0.15)
 	var white := mat(Color(0.92, 0.92, 0.9), 0.6)
+	# النموذج المصمم (برج مراقبة ورادار وحظيرة مقوسة وخزانات وقود وساحة إسفلت) ملوّن بألوان الرؤوس
+	var g := ModelLib.instance("airfield", tc, Vector2(w * 0.99, dd * 0.99))
+	if not g.is_empty():
+		_vcol(g.root)
+		root.add_child(g.root)
+		# علامات المواقف الثلاثة على الساحة الأمامية حيث تهبط الطائرات
+		var top := 0.21
+		for i in AIRFIELD_PADS.size():
+			var p: Vector3 = AIRFIELD_PADS[i]
+			for sx in [-1.0, 1.0]:
+				bx(root, Vector3(0.12, 0.02, 3.4), Vector3(p.x + sx * 2.05, top, p.z), yellow)
+			bx(root, Vector3(4.2, 0.02, 0.12), Vector3(p.x, top, p.z - 1.7), yellow)
+			bx(root, Vector3(0.1, 0.02, 1.8), Vector3(p.x, top, p.z + 0.6), white)
+			for k in i + 1:
+				bx(root, Vector3(0.12, 0.02, 0.5), Vector3(p.x - 1.4 + k * 0.25, top, p.z - 1.2), white)
+	else:
+		_airfield_procedural(root, d, w, dd, tc, yellow, white)
+	var band_m := mat(tc, 0.6, 0.0, 0.5)
+	bx(root, Vector3(w - 0.25, 0.22, 0.06), Vector3(0, -0.08, -dd * 0.5 + 0.17), band_m)
+	var fl := make_flag(tc, cur_faction, 5.0, 1.9, 1.15)
+	(fl.root as Node3D).position = Vector3(-w * 0.44, 0, -dd * 0.42)
+	(fl.root as Node3D).rotation.y = -PI * 0.75
+	root.add_child(fl.root)
+	return d
+
+
+## المهبط القديم المبني بالكود (احتياطي إن غاب النموذج)
+static func _airfield_procedural(root: Node3D, d: Dictionary, w: float, dd: float, tc: Color, yellow: Material, white: Material) -> void:
+	var asphalt := tmat("asphalt_02", Color(0.5, 0.5, 0.5), 0.5, 0.0)
 	# الساحة الأمامية
 	bx(root, Vector3(w - 0.3, 0.06, dd * 0.55), Vector3(0, 0.03, dd * 0.21), asphalt)
 	for i in AIRFIELD_PADS.size():
@@ -1522,13 +1550,8 @@ static func _airfield_building(w: float, dd: float, tc: Color) -> Dictionary:
 		bx(root, Vector3(0.1, 0.02, 2.6), Vector3(p.x, 0.075, p.z + 1.2), white)
 		for k in i + 1:
 			bx(root, Vector3(0.12, 0.02, 0.55), Vector3(p.x - 1.5 + k * 0.25, 0.075, p.z - 1.5), white)
-	# الحظيرة (النموذج المولَّد إن وُجد) وبرج المراقبة
-	var g := ModelLib.instance("airfield", tc, Vector2(w * 0.66, dd * 0.42))
-	if not g.is_empty():
-		(g.root as Node3D).position = Vector3(-w * 0.15, 0.0, -dd * 0.27)
-		root.add_child(g.root)
-	else:
-		bx(root, Vector3(w * 0.6, 3.0, dd * 0.4), Vector3(-w * 0.15, 1.5, -dd * 0.27), tmat("corrugated_iron", Color(0.6, 0.62, 0.55), 1.0, 0.3))
+	# الحظيرة وبرج المراقبة
+	bx(root, Vector3(w * 0.6, 3.0, dd * 0.4), Vector3(-w * 0.15, 1.5, -dd * 0.27), tmat("corrugated_iron", Color(0.6, 0.62, 0.55), 1.0, 0.3))
 	var tx := w * 0.36
 	var tz := -dd * 0.3
 	bx(root, Vector3(1.4, 4.6, 1.4), Vector3(tx, 2.3, tz), concrete(CONCRETE))
@@ -1536,13 +1559,6 @@ static func _airfield_building(w: float, dd: float, tc: Color) -> Dictionary:
 	bx(root, Vector3(2.5, 0.2, 2.5), Vector3(tx, 5.9, tz), concrete(CONCRETE.darkened(0.2)))
 	d.spinner = pivot(root, Vector3(tx, 6.3, tz))
 	bx(d.spinner, Vector3(1.6, 0.5, 0.08), Vector3.ZERO, mat(Color(0.3, 0.3, 0.3), 0.5, 0.6))
-	var band_m := mat(tc, 0.6, 0.0, 0.5)
-	bx(root, Vector3(w - 0.25, 0.22, 0.06), Vector3(0, -0.08, -dd * 0.5 + 0.17), band_m)
-	var fl := make_flag(tc, cur_faction, 5.0, 1.9, 1.15)
-	(fl.root as Node3D).position = Vector3(-w * 0.44, 0, -dd * 0.42)
-	(fl.root as Node3D).rotation.y = -PI * 0.75
-	root.add_child(fl.root)
-	return d
 
 
 ## منصة دفاعية محصّنة: قاعدة خرسانية ثمانية الأضلاع، حلقة مزدوجة من أكياس الرمل، وحزام بلون الفريق.
