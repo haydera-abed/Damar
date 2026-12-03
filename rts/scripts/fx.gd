@@ -837,7 +837,7 @@ func scorch(p: Vector3, size: float) -> void:
 		_scorch_mat.render_priority = -1
 		_scorch_mat.no_depth_test = false
 	var r := size
-	var n := 5
+	var n := 7
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rot := randf() * TAU
@@ -847,11 +847,9 @@ func scorch(p: Vector3, size: float) -> void:
 			var lz := (j / float(n - 1) * 2.0 - 1.0) * r
 			var wx := p.x + lx * cos(rot) - lz * sin(rot)
 			var wz := p.z + lx * sin(rot) + lz * cos(rot)
-			# حفرة: منخفض خفيف في الوسط
-			var dip := (1.0 - minf(1.0, Vector2(lx, lz).length() / r)) * minf(0.25, r * 0.06)
 			st.set_normal(Vector3.UP)
 			st.set_uv(Vector2(i / float(n - 1), j / float(n - 1)))
-			st.add_vertex(Vector3(wx, main.ground_y(wx, wz) + 0.06 - dip, wz))
+			st.add_vertex(Vector3(wx, main.ground_y(wx, wz) + 0.07, wz))
 	for j in n - 1:
 		for i in n - 1:
 			var k := j * n + i

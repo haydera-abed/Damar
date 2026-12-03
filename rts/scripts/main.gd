@@ -672,12 +672,24 @@ func _generate_map() -> void:
 		var c := grid.to_cell(Vector3(x, 0, z))
 		if not big and (not grid.is_free(c) or grid.ore_at(c) > 0.0 or _near_base(c, 18)):
 			continue
+		# الصخور الكبيرة بعيدة عن مواقع القواعد: تسوية الأرض للمباني كانت تتركها معلقة في الهواء
+		if big and _near_base(c, 10):
+			continue
 		if not terrain.lakes.is_empty() and terrain.lake_dist(Vector2(x, z)) < 1.0:
 			continue
 		var s := rng.randf_range(1.2, 3.2) if big else rng.randf_range(0.3, 0.7)
 		var sc := Vector3(s * rng.randf_range(0.8, 1.3), s * rng.randf_range(0.5, 1.0), s * rng.randf_range(0.8, 1.3))
 		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25))
-		rock_xf.append(Transform3D(b.scaled(sc), Vector3(x, terrain.height(x, z) - s * 0.15, z)))
+		# على المنحدر: الصخرة تُغرس عند أخفض نقطة تحت حافتها وإلا بقي طرفها السفلي معلقاً في الهواء
+		var fr := maxf(sc.x, sc.z) * 0.8
+		var hc := terrain.height(x, z)
+		var gy := hc
+		for k in 8:
+			var a := k * TAU / 8.0
+			gy = minf(gy, terrain.height(x + cos(a) * fr, z + sin(a) * fr))
+		# بين المركز وأخفض نقطة: لا تعلق في الهواء ولا تختفي داخل الجبل
+		gy = lerpf(gy, hc, 0.4) - s * 0.08
+		rock_xf.append(Transform3D(b.scaled(sc), Vector3(x, gy, z)))
 		rock_col.append(Color(1, 1, 1).darkened(rng.randf_range(0.0, 0.25)))
 	var rm := ShaderMaterial.new()
 	rm.shader = load("res://shaders/rock.gdshader")
@@ -686,8 +698,8 @@ func _generate_map() -> void:
 	rm.set_shader_parameter("fog_tex", fog.tex)
 	rm.set_shader_parameter("map_size", size)
 	var half := rock_xf.size() / 2
-	_multimesh(Models.rock_mesh(3), rm, rock_xf.slice(0, half), rock_col.slice(0, half))
-	_multimesh(Models.rock_mesh(8), rm, rock_xf.slice(half), rock_col.slice(half))
+	rock_mms = [_multimesh(Models.rock_mesh(3), rm, rock_xf.slice(0, half), rock_col.slice(0, half)),
+		_multimesh(Models.rock_mesh(8), rm, rock_xf.slice(half), rock_col.slice(half))]
 	# الإمداد: منصات صناديق عسكرية حقيقية تتحول إلى صناديق ثم كومة صغيرة مع الجمع
 	if _place_supply_models(rng):
 		_place_props(rng)
@@ -2078,6 +2090,33 @@ func _footprint_y(kind: String, o: Vector2i) -> float:
 	return _ground_level(o, s)
 
 
+var rock_mms: Array = []
+
+
+## الصخور فوق أرض انخفضت (تسوية لمبنى): تُنزل حتى تلامس أخفض نقطة تحت حافتها، وتُخفى إن غاصت كلها
+func _drop_rocks(r: Rect2) -> void:
+	for mm: MultiMesh in rock_mms:
+		for i in mm.instance_count:
+			var xf := mm.get_instance_transform(i)
+			var sc := xf.basis.get_scale()
+			if sc.x < 0.01:
+				continue
+			var p := Vector2(xf.origin.x, xf.origin.z)
+			var rad := maxf(sc.x, sc.z) * 0.8
+			if not r.grow(rad).has_point(p):
+				continue
+			var lo := terrain.height(p.x, p.y)
+			for k in 8:
+				var a := k * TAU / 8.0
+				lo = minf(lo, terrain.height(p.x + cos(a) * rad, p.y + sin(a) * rad))
+			var want := lo - sc.y * 0.12
+			if xf.origin.y > want + 0.05:
+				xf.origin.y = want
+				if xf.origin.y + sc.y * 0.6 < terrain.height(p.x, p.y):
+					xf.basis = Basis().scaled(Vector3.ZERO)
+				mm.set_instance_transform(i, xf)
+
+
 ## الارتفاع الذي تُسوّى إليه الأرض تحت مبنى (متوسط الأركان والوسط)
 func _ground_level(o: Vector2i, s: Vector2i) -> float:
 	var y := 0.0
@@ -2091,6 +2130,7 @@ func _ground_level(o: Vector2i, s: Vector2i) -> float:
 func _settle(e: Node3D, o: Vector2i, s: Vector2i, y: float) -> void:
 	var r := Rect2(Vector2(o) * C, Vector2(s) * C)
 	terrain.flatten(r.grow(0.4), y, 3.5)
+	_drop_rocks(r.grow(4.5))
 	e.add_child(Models.ground_pad(s.x * C, s.y * C))
 
 
