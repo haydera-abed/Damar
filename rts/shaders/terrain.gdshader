@@ -16,7 +16,8 @@ uniform float rock_tint = 0.7;
 uniform bool outside = false;   // أرض خارج حدود المعركة: بلا ضباب حرب
 uniform vec3 ground_tint = vec3(1.0);
 uniform vec3 dry_tint = vec3(1.0);
-uniform bool hq = true;         // الجودة المنخفضة: بلا إخفاء التكرار (عينات أقل)
+uniform bool hq = true;
+uniform float cloud_shadow = 0.28;   // قوة ظلال السحب المتحركة (0 = بلا سحب)         // الجودة المنخفضة: بلا إخفاء التكرار (عينات أقل)
 
 // إخفاء تكرار الخامة: عينتان بإزاحة ودوران مختلفين تمتزجان حسب ضوضاء كبيرة
 vec3 tex_nt(sampler2D t, vec2 uv, float k) {
@@ -108,6 +109,12 @@ void fragment() {
 	col *= 0.9 + 0.2 * n2;
 	col *= mix(vec3(0.9, 0.9, 0.95), vec3(1.07, 1.03, 0.95), big);
 	col *= 0.94 + 0.08 * smoothstep(-0.5, 3.0, wpos.y);
+	// ظلال سحب كبيرة تنجرف ببطء فوق الخريطة
+	if (cloud_shadow > 0.0) {
+		vec2 cuv = uv * 0.0032 + TIME * vec2(0.0019, 0.0008);
+		float cl = texture(noise_tex, cuv).r * 0.7 + texture(noise_tex, cuv * 2.3 + vec2(0.4)).r * 0.3;
+		col *= 1.0 - cloud_shadow * smoothstep(0.5, 0.68, cl);
+	}
 	float vis = outside ? 0.78 : mix(0.05, 1.0, f.r);
 	ALBEDO = col * vis;
 	NORMAL_MAP = nrm;

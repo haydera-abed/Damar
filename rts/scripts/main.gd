@@ -441,11 +441,11 @@ func _build_environment() -> void:
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.4
+	e.ambient_light_energy = 0.48
 	e.ambient_light_sky_contribution = 0.85
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.9
+	e.tonemap_exposure = 0.95
 	e.tonemap_white = 6.0
 	e.glow_enabled = true
 	e.glow_intensity = 0.3
@@ -455,8 +455,8 @@ func _build_environment() -> void:
 	e.fog_density = 0.0009
 	e.fog_sky_affect = 0.3
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.06
-	e.adjustment_saturation = 1.08
+	e.adjustment_contrast = 1.1
+	e.adjustment_saturation = 0.98
 	# تدرّج لوني سينمائي: ظلال تميل للزرقة الخفيفة وإضاءات دافئة
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.02, 0.03, 0.06))
@@ -471,8 +471,8 @@ func _build_environment() -> void:
 	env_res = e
 	add_child(env)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-44, 32, 0)     # ظلال أطول قليلاً تعطي عمقاً وتربط الأجسام بالأرض
-	sun.light_energy = 1.35
+	sun.rotation_degrees = Vector3(-38, 36, 0)     # ظلال أطول قليلاً تعطي عمقاً وتربط الأجسام بالأرض
+	sun.light_energy = 1.45
 	sun.light_color = th.sun
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.03

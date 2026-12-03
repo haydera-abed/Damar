@@ -5,7 +5,7 @@ extends RefCounted
 
 const THEMES := {
 	"desert": {"hdri": "goegap", "sand": "gravelly_sand", "dry": "dry_ground_01", "road": "rocky_trail", "rock": "rock_boulder_dry",
-		"sun": Color(1.0, 0.92, 0.8), "fog": Color(0.78, 0.72, 0.62), "sky_top": Color(0.36, 0.52, 0.74),
+		"sun": Color(1.0, 0.95, 0.88), "fog": Color(0.78, 0.72, 0.62), "sky_top": Color(0.36, 0.52, 0.74),
 		"horizon": Color(0.82, 0.76, 0.66), "rock_tint": 0.62},
 	"oasis": {"hdri": "kloofendal_43d_clear_puresky", "sand": "gravelly_sand", "dry": "aerial_grass_rock", "road": "rocky_trail", "rock": "rock_boulder_dry",
 		"sun": Color(1.0, 0.95, 0.85), "fog": Color(0.75, 0.75, 0.68), "sky_top": Color(0.32, 0.52, 0.8),
@@ -22,13 +22,13 @@ const THEMES := {
 		"horizon": Color(0.78, 0.8, 0.76), "rock_tint": 0.65, "trees": ["oak", "bush", "pine"],
 		"ground_tint": Vector3(0.7, 0.95, 0.48), "dry_tint": Vector3(0.68, 0.9, 0.48)},
 	"dunes": {"hdri": "goegap", "sand": "aerial_sand", "dry": "gravelly_sand", "road": "rocky_trail", "rock": "rock_boulder_dry",
-		"sun": Color(1.0, 0.9, 0.76), "fog": Color(0.82, 0.74, 0.62), "sky_top": Color(0.38, 0.52, 0.72),
+		"sun": Color(1.0, 0.93, 0.83), "fog": Color(0.82, 0.74, 0.62), "sky_top": Color(0.38, 0.52, 0.72),
 		"horizon": Color(0.86, 0.78, 0.66), "rock_tint": 0.62, "trees": ["palm", "dead_tree", "bush"]},
 	"alpine": {"hdri": "winter_sky", "sand": "snow_02", "dry": "snow_field_aerial", "road": "rocky_trail", "rock": "rock_boulder_dry",
 		"sun": Color(0.92, 0.95, 1.0), "fog": Color(0.84, 0.87, 0.92), "sky_top": Color(0.45, 0.56, 0.72),
 		"horizon": Color(0.86, 0.88, 0.92), "rock_tint": 0.48, "trees": ["snow_pine", "dead_tree"]},
 	"city": {"hdri": "qwantani_noon_puresky", "sand": "gravelly_sand", "dry": "dry_ground_01", "road": "asphalt_02", "rock": "rock_boulder_dry",
-		"sun": Color(1.0, 0.9, 0.78), "fog": Color(0.76, 0.7, 0.62), "sky_top": Color(0.4, 0.52, 0.7),
+		"sun": Color(1.0, 0.94, 0.86), "fog": Color(0.76, 0.7, 0.62), "sky_top": Color(0.4, 0.52, 0.7),
 		"horizon": Color(0.8, 0.74, 0.65), "rock_tint": 0.6},
 }
 
