@@ -30,13 +30,24 @@ func _draw() -> void:
 			if cam.is_position_behind(wp):
 				continue
 			var sp := cam.unproject_position(wp)
-			var w := 50.0 if building else (32.0 if e.is_vehicle else 22.0)
-			var r := Rect2(sp - Vector2(w * 0.5, 0), Vector2(w, 5))
-			if e.selected or e.hp < e.max_hp or unfinished:
-				draw_rect(r.grow(1), Color(0, 0, 0, 0.75))
+			var w := 46.0 if building else (28.0 if e.is_vehicle else 18.0)
+			var bh := 4.0 if building or e.is_vehicle else 3.0
+			var r := Rect2(sp - Vector2(w * 0.5, 0), Vector2(w, bh))
+			# مجموعة كبيرة محددة بصحة كاملة: لا أشرطة للمشاة (تزدحم الشاشة)، وتكفي الحلقات
+			var crowd: bool = e.selected and e.hp >= e.max_hp and not building and not e.is_vehicle and main.selection.size() > 6
+			if (e.selected or e.hp < e.max_hp or unfinished) and not crowd:
+				draw_rect(r.grow(1), Color(0.02, 0.03, 0.03, 0.7))
 				var f: float = e.hp / e.max_hp
-				var c := Color(0.3, 0.95, 0.35) if f > 0.6 else (Color(1.0, 0.8, 0.2) if f > 0.3 else Color(1, 0.25, 0.2))
-				draw_rect(Rect2(r.position, Vector2(w * f, 5)), c)
+				var c := Color(0.38, 0.9, 0.42) if f > 0.6 else (Color(1.0, 0.78, 0.22) if f > 0.3 else Color(1, 0.28, 0.22))
+				draw_rect(Rect2(r.position, Vector2(w * f, bh)), c)
+				# لمعة علوية رفيعة تعطي الشريط عمقاً
+				draw_rect(Rect2(r.position, Vector2(w * f, 1)), Color(1, 1, 1, 0.28))
+				# تقسيمات صغيرة للمباني والمركبات (قراءة أسرع لكمية الصحة)
+				if w >= 28.0:
+					var seg := 4 if building else 3
+					for i in range(1, seg):
+						var x := r.position.x + w * i / seg
+						draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), Color(0, 0, 0, 0.45), 1.0)
 			if unfinished:
 				draw_rect(Rect2(r.position + Vector2(0, 7), Vector2(w, 4)), Color(0, 0, 0, 0.7))
 				draw_rect(Rect2(r.position + Vector2(0, 7), Vector2(w * e.progress, 4)), Color(1.0, 0.75, 0.2))

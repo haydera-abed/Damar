@@ -304,7 +304,7 @@ static func _sel_quad(half: Vector2, shape: int, width: float) -> MeshInstance3D
 
 
 static func ring(r: float) -> MeshInstance3D:
-	return _sel_quad(Vector2(r, r), 0, 0.12)
+	return _sel_quad(Vector2(r, r), 0, 0.085)
 
 
 static func rect_ring(w: float, d: float) -> Node3D:

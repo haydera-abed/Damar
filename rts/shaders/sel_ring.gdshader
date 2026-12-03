@@ -25,12 +25,12 @@ float sd(vec2 p) {
 
 void fragment() {
 	float d = sd(lp);
-	float pulse = pulse_on ? 0.5 + 0.5 * sin(TIME * 4.0) : 0.6;
+	float pulse = pulse_on ? 0.5 + 0.5 * sin(TIME * 3.0) : 0.6;
 	float core = 1.0 - smoothstep(width * 0.25, width, abs(d));
-	float halo = exp(-abs(d) / (width * 2.6)) * 0.45;
+	float halo = exp(-abs(d) / (width * 1.8)) * 0.22;
 	// موجة تخرج من الحلقة وتتلاشى
 	float ph = fract(TIME * 0.8);
-	float wave = pulse_on ? (1.0 - smoothstep(0.0, width * 1.2, abs(d - ph * 0.6))) * (1.0 - ph) * 0.5 * step(0.0, d) : 0.0;
+	float wave = pulse_on ? (1.0 - smoothstep(0.0, width * 1.2, abs(d - ph * 0.6))) * (1.0 - ph) * 0.22 * step(0.0, d) : 0.0;
 	float a = (core * (0.75 + 0.25 * pulse) + halo * (0.6 + 0.4 * pulse) + wave) * col.a;
 	ALBEDO = col.rgb * mix(1.0, intensity, core);
 	ALPHA = clamp(a, 0.0, 1.0);
