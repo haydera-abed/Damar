@@ -220,6 +220,14 @@ func _produce() -> void:
 	var nb := _next_building()
 	if nb != "" and main.can_build(team, nb):
 		reserve = minf(Data.BUILDINGS[nb].cost * 0.4, 700.0)
+		# المباني الغالية (السلاح الاستراتيجي): يدّخر ثمنها كاملاً ما دام عنده جيش يكفي للدفاع
+		if Data.BUILDINGS[nb].cost >= 2500 and main.time > 300.0:
+			var army := 0
+			for u in main.units:
+				if u.team == team and u.alive and u.can_attack() and not u.is_harvester():
+					army += 1
+			if army >= wave_size:
+				reserve = Data.BUILDINGS[nb].cost
 	var has_factory := t.count("factory") > 0
 	for b in main.buildings:
 		if b.team != team or not b.complete or b.queue.size() >= 2:
