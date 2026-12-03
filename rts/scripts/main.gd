@@ -3391,6 +3391,11 @@ func _autotest_step(delta: float) -> void:
 		print("SUPER ", Data.FACTIONS[_super_i].super.id)
 		fx.superweapon(Data.FACTIONS[_super_i].super.id, 0, tgt + Vector3(0, 4, -30), tgt)
 		_super_i += 1
+	if "--prod-debug" in OS.get_cmdline_user_args() and int(time) % 30 == 0 and not has_meta("pd%d" % int(time)):
+		set_meta("pd%d" % int(time), true)
+		for b in buildings:
+			if b.team == 0 and b.kind in ["airfield", "factory", "barracks"]:
+				print("PROD t=%d %s complete=%s q=%s prog=%.2f money=%d saving=%s" % [time, b.kind, b.complete, b.queue, b.get("prod_t") if b.get("prod_t") != null else -1, teams[0].money, ais[ais.size() - 1].saving_for])
 	if "--harv-debug" in OS.get_cmdline_user_args() and int(time) % 15 == 0 and not has_meta("hd%d" % int(time)):
 		set_meta("hd%d" % int(time), true)
 		for u in units:

@@ -226,11 +226,11 @@ const FACTIONS := [
 		"produces": {"hq": ["dozer", "harvester"], "refinery": ["harvester"], "barracks": ["militia", "rpg_militia", "wolf"], "factory": ["quad", "technical", "buggy", "bomb_truck", "old_tank"]},
 		"build": ["power", "radar", "refinery", "barracks", "factory", "hidden_cannon", "stinger", "demo_trap", "wall", "tunnel", "hacker", "strategy", "black_market", "silo"],
 		"powers": ["supply", "ambush", "artillery"], "hp_mult": 0.95, "cost_mult": 0.85, "power_mult": 0.5, "camo": Color(1.0, 0.8, 0.5, 0.7), "traits": {"speed_mult": 1.15, "veh_hp": 0.9}, "super": {"id": "scud", "name": "منصة عاصفة الصواريخ", "weapon": "عاصفة الصواريخ"}},
-	{"name": "سرب العقاب", "desc": "قوة جوية: مسيّرات ومروحيات حربية ثقيلة، قنّاصون، وإنزال مظلي خلف خطوط العدو. طائراتها أرخص بـ25%.\n✔ طائرات أمتن 30% وأرخص   ✘ مركبات أرضية أضعف 5%",
+	{"name": "سرب العقاب", "desc": "قوة جوية: مسيّرات ومروحيات حربية ثقيلة، قنّاصون، وإنزال مظلي خلف خطوط العدو. طائراتها أرخص بـ35%.\n✔ طائرات أمتن 30% وأرخص   ✘ مركبات أرضية أضعف 5%",
 		"produces": {"hq": ["dozer", "harvester"], "refinery": ["harvester"], "barracks": ["rifle", "sniper", "rocket", "agent"], "factory": ["apc", "jeep"],
 			"airfield": ["drone", "stealth_drone", "heli", "gunship", "fighter", "bomber"]},
 		"build": ["power", "radar", "refinery", "barracks", "factory", "airfield", "missile_tower", "aa", "sniper_tower", "wall", "minefield", "tunnel", "hacker", "strategy", "air_control", "silo"],
-		"powers": ["supply", "paradrop", "airstrike"], "hp_mult": 1.0, "cost_mult": 1.0, "power_mult": 1.0, "air_cost_mult": 0.75, "camo": Color(0.45, 0.53, 0.66, 0.78), "traits": {"air_hp": 1.3, "ground_veh_hp": 0.95}, "super": {"id": "bomber", "name": "مطار القاذفة الثقيلة", "weapon": "القاذفة الثقيلة"}},
+		"powers": ["supply", "paradrop", "airstrike"], "hp_mult": 1.0, "cost_mult": 1.0, "power_mult": 1.0, "air_cost_mult": 0.65, "camo": Color(0.45, 0.53, 0.66, 0.78), "traits": {"air_hp": 1.3, "ground_veh_hp": 0.95}, "super": {"id": "bomber", "name": "مطار القاذفة الثقيلة", "weapon": "القاذفة الثقيلة"}},
 	{"name": "درع البرق", "desc": "سلاح متطور: دبابات ليزر، جنود الصاعقة الكهربائية، صواريخ موجّهة، ونبضة تشلّ مركبات العدو.\n✔ ضرر أعلى 15%   ✘ مبانيها تستهلك طاقة أكثر 20%",
 		"produces": {"hq": ["dozer", "harvester"], "refinery": ["harvester"], "barracks": ["rifle", "shock_trooper", "rocket"],
 			"factory": ["jeep", "tesla_tank", "laser_tank", "missile_carrier", "storm_tank"]},
@@ -240,7 +240,7 @@ const FACTIONS := [
 		"produces": {"hq": ["dozer", "harvester"], "refinery": ["harvester"], "barracks": ["conscript", "flamer", "mortar", "rocket", "hunter"],
 			"factory": ["jeep", "tank_destroyer", "flak_tank", "mountain_mlrs"]},
 		"build": ["power", "radar", "refinery", "barracks", "factory", "fire_base", "flak_cannon", "flame_tower", "bunker", "wall", "minefield", "tunnel", "hacker", "strategy", "silo"],
-		"powers": ["supply", "artillery", "reinforce"], "hp_mult": 1.05, "cost_mult": 0.95, "power_mult": 1.0, "camo": Color(0.95, 0.97, 1.0, 0.8), "traits": {"def_hp": 1.15, "inf_hp": 1.05, "veh_speed": 0.9}, "super": {"id": "barrage", "name": "مركز القصف الشامل", "weapon": "القصف الشامل"}},
+		"powers": ["supply", "artillery", "reinforce"], "hp_mult": 1.05, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(0.95, 0.97, 1.0, 0.8), "traits": {"def_hp": 1.15, "inf_hp": 1.05, "veh_speed": 0.9}, "super": {"id": "barrage", "name": "مركز القصف الشامل", "weapon": "القصف الشامل"}},
 ]
 
 ## مبانٍ محايدة على الخريطة: يحتلها المشاة للتحصن، وآبار نفط تعطي دخلاً لمن يسيطر عليها

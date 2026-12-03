@@ -35,7 +35,8 @@ func _init(m: Node, team_id: int, diff: int) -> void:
 	var special := Data.faction_defense("gatling", t.faction)
 	if special != "" and not special in build_list:
 		build_list.append(special)
-	# الجيش الجوي يبني المطار مبكراً
+	# الجيش الجوي يبني المطار مبكراً، ومصنعه لا يحجز المال عن الطائرات
+	air_army = t.produces("airfield").size() > 3
 	if t.produces("airfield").size() > 1:
 		build_list.erase("airfield")
 		build_list.insert(build_list.find("factory") + 1, "airfield")
@@ -262,11 +263,20 @@ func _produce() -> void:
 					k = _pick_vehicle(opts, enemy_air) if b.kind == "factory" else opts[randi() % opts.size()]
 		if k == "":
 			continue
+		# مبنى آخر يدّخر لوحدة غالية: لا نصرف إلا إذا بقي ثمنها (وإلا لا يجتمع المال أبداً)
+		var other_save := 0.0
+		for bk in saving_for:
+			if bk != b.kind:
+				other_save = maxf(other_save, main.cost_of(team, saving_for[bk]))
+		if other_save > 0.0 and t.money - reserve < other_save + main.cost_of(team, k):
+			if b.kind != "barracks" and not saving_for.has(b.kind):
+				saving_for[b.kind] = k
+			continue
 		if t.money - reserve >= main.cost_of(team, k):
 			main.queue_unit(team, k, b)
 			if saving_for.get(b.kind, "") == k:
 				saving_for.erase(b.kind)
-		elif b.kind != "barracks":
+		elif b.kind != "barracks" and not (b.kind == "factory" and air_army):
 			saving_for[b.kind] = k
 	saving = ""
 	for kk in saving_for.values():
@@ -283,6 +293,7 @@ func _produce() -> void:
 
 ## اختيار مركبة حسب الجيش: الأقوى غالباً، والمضاد للطائرات إذا كثرت طائرات العدو
 var saving_for := {}
+var air_army := false
 var saving := ""
 
 
