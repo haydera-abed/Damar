@@ -223,15 +223,17 @@ func eject(damage_frac := 0.0) -> void:
 	var g: MapGrid = main.grid
 	var cells := g.free_slots(g.to_cell(dock_point()), occupants.size())
 	for i in occupants.size():
-		var u: Unit = occupants[i]
-		if not is_instance_valid(u):
+		var uv = occupants[i]
+		if not is_instance_valid(uv) or not uv.alive:
 			continue
+		var u: Unit = uv
 		u.garrison = null
 		u.visible = true
 		var c: Vector2i = cells[mini(i, cells.size() - 1)] if not cells.is_empty() else g.to_cell(dock_point())
 		u.position = g.to_world(c)
 		u.position.y = main.ground_y(u.position.x, u.position.z)
-		main.units.append(u)
+		if not u in main.units:
+			main.units.append(u)
 		if damage_frac > 0.0:
 			u.take_damage(u.max_hp * damage_frac, null)
 	occupants.clear()
