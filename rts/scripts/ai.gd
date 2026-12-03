@@ -37,9 +37,18 @@ func _init(m: Node, team_id: int, diff: int) -> void:
 		build_list.append(special)
 	# الجيش الجوي يبني المطار مبكراً، ومصنعه لا يحجز المال عن الطائرات
 	air_army = t.produces("airfield").size() > 3
+	if air_army:
+		# مطار ثانٍ بعد المصفاة الثانية: الطائرات هي جيشه الأساسي
+		build_list.insert(build_list.find("refinery", build_list.find("refinery") + 1) + 1, "airfield")
 	if t.produces("airfield").size() > 1:
 		build_list.erase("airfield")
 		build_list.insert(build_list.find("factory") + 1, "airfield")
+	if air_army:
+		# الطائرات غالية: المصفاة الثانية مباشرة بعد المطار الأول
+		var r2 := build_list.find("refinery", build_list.find("refinery") + 1)
+		if r2 >= 0:
+			build_list.remove_at(r2)
+			build_list.insert(build_list.find("airfield") + 1, "refinery")
 	next_wave_t = FIRST_ATTACK[clampi(diff, 0, 2)]
 	match diff:
 		0:
@@ -155,6 +164,10 @@ func _build() -> void:
 	var k := _next_building()
 	if k == "" or not main.can_build(team, k) or t.money < Data.BUILDINGS[k].cost:
 		return
+	# الجيش الجوي يدّخر لطائرة: الدفاعات تنتظر حتى يبقى ثمنها
+	if air_army and saving_for.has("airfield") and Data.BUILDINGS[k].has("def") \
+			and t.money < Data.BUILDINGS[k].cost + main.cost_of(team, saving_for["airfield"]):
+		return
 	var spot := _find_spot(k)
 	if spot.x >= 0:
 		main.order_build(team, k, spot, [idle[0]])
@@ -236,6 +249,9 @@ func _produce() -> void:
 		# مع وجود مصنع: المشاة أقل حتى يبقى مال للمركبات
 		if has_factory and b.kind == "barracks" and (b.queue.size() >= 1 or t.money < 700.0):
 			continue
+		# الجيش الجوي: المال للطائرات أولاً، والمشاة من الفائض فقط
+		if air_army and b.kind == "barracks" and t.count("airfield") > 0 and t.money < 1200.0:
+			continue
 		# نوفّر المال لمركبة أو طائرة غالية اخترناها
 		if b.kind == "barracks" and saving != "" and t.money < main.cost_of(team, saving) + 250.0:
 			continue
@@ -260,7 +276,7 @@ func _produce() -> void:
 				if held in opts:
 					k = held
 				else:
-					k = _pick_vehicle(opts, enemy_air) if b.kind == "factory" else opts[randi() % opts.size()]
+					k = _pick_vehicle(opts, enemy_air) if b.kind == "factory" else _pick_aircraft(opts)
 		if k == "":
 			continue
 		# مبنى آخر يدّخر لوحدة غالية: لا نصرف إلا إذا بقي ثمنها (وإلا لا يجتمع المال أبداً)
@@ -269,7 +285,7 @@ func _produce() -> void:
 			if bk != b.kind:
 				other_save = maxf(other_save, main.cost_of(team, saving_for[bk]))
 		if other_save > 0.0 and t.money - reserve < other_save + main.cost_of(team, k):
-			if b.kind != "barracks" and not saving_for.has(b.kind):
+			if b.kind != "barracks" and not saving_for.has(b.kind) and not (b.kind == "factory" and air_army):
 				saving_for[b.kind] = k
 			continue
 		if t.money - reserve >= main.cost_of(team, k):
@@ -291,6 +307,28 @@ func _produce() -> void:
 				break
 
 
+## اختيار طائرة: المروحيات الحربية أولاً (تقاتل باستمرار)، والنفاثات بقدر مواقف المطار فقط
+func _pick_aircraft(opts: Array) -> String:
+	var jets := 0
+	for u in main.units:
+		if u.team == team and u.alive and u.jet:
+			jets += 1
+	var bays := t.count("airfield") * 3
+	var weights := {"gunship": 5, "heli": 4, "drone": 3, "stealth_drone": 1, "fighter": 2, "bomber": 1}
+	var pool: Array = opts.filter(func(o) -> bool: return not (Data.UNITS[o].get("jet", false) and jets >= bays))
+	if pool.is_empty():
+		return ""
+	var total := 0
+	for o in pool:
+		total += weights.get(o, 1)
+	var r := randi() % maxi(total, 1)
+	for o in pool:
+		r -= weights.get(o, 1)
+		if r < 0:
+			return o
+	return pool[0]
+
+
 ## اختيار مركبة حسب الجيش: الأقوى غالباً، والمضاد للطائرات إذا كثرت طائرات العدو
 var saving_for := {}
 var air_army := false
@@ -303,7 +341,7 @@ func _pick_vehicle(opts: Array, enemy_air: int) -> String:
 			if aa in opts and randf() < 0.5:
 				return aa
 	var weights := {"tank": 6, "jeep": 2, "heavy_tank": 5, "flak_tank": 1, "artillery": 2, "mlrs": 2,
-		"quad": 2, "technical": 4, "buggy": 3, "old_tank": 3, "apc": 5, "laser_tank": 6, "missile_carrier": 3,
+		"quad": 2, "technical": 5, "buggy": 3, "old_tank": 6, "apc": 5, "laser_tank": 6, "missile_carrier": 3,
 		"tank_destroyer": 6}
 	var total := 0
 	for o in opts:
