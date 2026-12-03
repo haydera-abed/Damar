@@ -43,7 +43,9 @@ func setup(m: Node, t: int, k: String, o: Vector2i, base_y: float) -> void:
 	rally = dock_point() + Vector3(randf_range(-2, 2), 0, 3.0)
 	Models.cur_faction = m.teams[t].faction
 	model = Models.building_model(k, size, Data.TEAM_COLORS[t])
-	Models.apply_camo(model.root, Data.FACTIONS[m.teams[t].faction].camo, ModelStyle.sat(k), Color.WHITE, 0, true)
+	# المهبط بخامة مأخوذة من صورته الأصلية (إسفلت رمادي وبرج أبيض): بلا تمويه ولا غبار ارتفاع يصبغه بالرملي
+	if k != "airfield":
+		Models.apply_camo(model.root, Data.FACTIONS[m.teams[t].faction].camo, ModelStyle.sat(k), Color.WHITE, 0, true)
 	add_child(model.root)
 	if k == "airfield" and dock_point().z < position.z:
 		model.root.rotation.y = PI     # الساحة الأمامية باتجاه وسط الخريطة
