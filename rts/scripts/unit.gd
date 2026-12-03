@@ -1198,7 +1198,8 @@ func _return(delta: float) -> void:
 	if not Entity.valid(dock):
 		_begin_return()
 		return
-	if dock.edge_distance(position) < 2.8:
+	# نقطة التفريغ تبعد حتى 3.4 م عن جدار المقر والمصفاة (طول الشاحنة)
+	if dock.edge_distance(position) < 4.4:
 		main.deposit(team, cargo)
 		cargo = 0.0
 		state = GATHER_GO

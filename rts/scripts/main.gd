@@ -171,6 +171,7 @@ var fog_t := 0.0
 var _victory_t := 2.0
 var autotest := false
 var autotest_limit := 1500.0
+var enemy_faction := -1
 var report_t := 0.0
 var attack_msg_t := -100.0
 var silo_warned := {}
@@ -238,6 +239,8 @@ func _ready() -> void:
 			reveal_map = true
 		elif a.begins_with("--shot-wait="):
 			shot_wait = float(a.split("=")[1])
+		elif a.begins_with("--enemy-faction="):
+			enemy_faction = int(a.split("=")[1])
 		elif a == "--jet-test":
 			jet_test = true
 		elif a == "--tutorial":
@@ -324,6 +327,8 @@ func _ready() -> void:
 	for i in base_cells.size():
 		var t := Team.new(i)
 		t.faction = player_faction if i == 0 else rng.randi() % Data.FACTIONS.size()
+		if i > 0 and enemy_faction >= 0:
+			t.faction = enemy_faction
 		# خرائط الأربعة بالفرق: أنت (0) مع الحليف (2) ضد (1) و(3)
 		t.alliance = (i % 2) if team_mode else i
 		if not mission.is_empty():
@@ -3386,6 +3391,11 @@ func _autotest_step(delta: float) -> void:
 		print("SUPER ", Data.FACTIONS[_super_i].super.id)
 		fx.superweapon(Data.FACTIONS[_super_i].super.id, 0, tgt + Vector3(0, 4, -30), tgt)
 		_super_i += 1
+	if "--harv-debug" in OS.get_cmdline_user_args() and int(time) % 15 == 0 and not has_meta("hd%d" % int(time)):
+		set_meta("hd%d" % int(time), true)
+		for u in units:
+			if u.kind == "harvester":
+				print("HARV t=%d team%d st=%d pos=(%.0f,%.0f) ore=%s cargo=%.0f dock=%s path=%d" % [time, u.team, u.state, u.position.x, u.position.z, u.ore_cell, u.cargo, u.dock.kind if Entity.valid(u.dock) else "-", u.path.size()])
 	report_t -= delta
 	if report_t <= 0.0:
 		report_t = 60.0
