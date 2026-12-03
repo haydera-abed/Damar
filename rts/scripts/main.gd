@@ -24,18 +24,34 @@ static func load_quality() -> void:
 	if quality >= 0:
 		return
 	var cf := ConfigFile.new()
-	# نسخة واحدة: تبدأ دائماً بالجودة المتوسطة عند أول تشغيل، واللاعب يرفعها أو يخفّضها من الإعدادات
-	quality = 1
+	# أول تشغيل: الجودة المتوسطة، أو المنخفضة على الهواتف الضعيفة (ذاكرة قليلة أو أنوية قليلة)،
+	# ثم تُضبط تلقائياً حسب سرعة الإطارات في المعركة حتى يغيّرها اللاعب بنفسه
+	quality = 0 if low_end_device() else 1
+	auto_quality = true
 	if cf.load("user://settings.cfg") == OK and int(cf.get_value("gfx", "ver", 0)) >= 2:
-		quality = int(cf.get_value("gfx", "quality", 1))
+		quality = int(cf.get_value("gfx", "quality", quality))
+		auto_quality = bool(cf.get_value("gfx", "auto", false))
 	quality = mini(quality, max_quality())
 	high_quality = quality > 0
 
 
-static func save_quality() -> void:
+static var auto_quality := false
+
+
+static func low_end_device() -> bool:
+	if not OS.has_feature("mobile"):
+		return false
+	var mem: int = int(OS.get_memory_info().get("physical", 0))
+	return OS.get_processor_count() <= 4 or (mem > 0 and mem < 3500000000)
+
+
+static func save_quality(manual := true) -> void:
+	if manual:
+		auto_quality = false
 	var cf := ConfigFile.new()
 	cf.load("user://settings.cfg")
 	cf.set_value("gfx", "quality", quality)
+	cf.set_value("gfx", "auto", auto_quality)
 	cf.set_value("gfx", "ver", 2)
 	cf.save("user://settings.cfg")
 
@@ -525,6 +541,30 @@ func apply_quality() -> void:
 		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if quality >= 2 else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	get_tree().call_group("contact_shadow", "set_visible", quality > 0)
 	_apply_vegetation_quality()
+
+
+## ضبط الجودة تلقائياً: إن بقيت سرعة الإطارات منخفضة في المعركة تُخفَّض الجودة درجة (مرتين على الأكثر)
+var _aq_t := 0.0
+var _aq_frames := 0
+var _aq_last := 0
+
+
+func _auto_quality_tick(delta: float) -> void:
+	if not Game.auto_quality or Game.quality <= 0 or shot_path != "" or autotest or demo:
+		return
+	_aq_t += delta
+	var f := Engine.get_frames_drawn()
+	if _aq_t < 6.0:
+		_aq_last = f     # تجاهل الثواني الأولى (تحميل الخامات والمؤثرات)
+		return
+	if _aq_t >= 18.0:
+		var fps := (f - _aq_last) / 12.0
+		_aq_t = 0.0
+		if fps < 22.0:
+			Game.quality -= 1
+			Game.save_quality(false)
+			apply_quality()
+			hud.msg("خُفّضت جودة الرسوم تلقائياً إلى «%s» لتكون اللعبة أنعم (يمكن تغييرها من الإعدادات)" % Game.QUALITY_NAMES[Game.quality], Color(1, 0.85, 0.4))
 
 
 func toggle_quality() -> void:
@@ -1521,6 +1561,7 @@ func _physics_process(delta: float) -> void:
 	if not running or game_over:
 		return
 	time += delta
+	_auto_quality_tick(delta)
 	# حفظ تلقائي كل دقيقة (لا يحفظ في الاختبارات واللقطات)
 	autosave_t -= delta
 	if autosave_t <= 0.0:
