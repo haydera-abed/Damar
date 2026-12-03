@@ -55,7 +55,7 @@ func ftrait(k: String, def := 1.0) -> float:
 func weapon_mult_for(e) -> float:
 	if e.weapon.is_empty():
 		return 1.0
-	return _weapon_up(e) * ftrait("dmg_mult") * (ftrait("air_dmg") if e.air else 1.0)
+	return _weapon_up(e) * ftrait("dmg_mult") * (ftrait("air_dmg") if e is Unit and e.air else 1.0)
 
 
 func _weapon_up(e) -> float:
