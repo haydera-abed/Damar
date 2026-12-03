@@ -489,7 +489,15 @@ func _army() -> void:
 			u.cmd_move(gather + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
 	_scout_tick(army, hq)
 	_wave_tick()
-	if idle_home.size() >= wave_size and main.time >= next_wave_t and wave.is_empty():
+	# الجيش الجوي لا يهاجم قبل أن يملك غطاءً جوياً (وإلا تُباد مشاته أمام دفاعات العدو)
+	var air_ready := true
+	if air_army and main.time < 600.0:
+		var air_n := 0
+		for u in army:
+			if u.air:
+				air_n += 1
+		air_ready = air_n >= 4
+	if air_ready and idle_home.size() >= wave_size and main.time >= next_wave_t and wave.is_empty():
 		var target = _pick_target(hq.position)
 		if target:
 			_launch_pincer(idle_home, target, hq.position)
