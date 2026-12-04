@@ -1031,6 +1031,24 @@ static func apply_camo(n: Node, camo: Color, sat := 1.0, team := Color.WHITE, te
 		apply_camo(c, camo, sat, team, team_mode, realism)
 
 
+## شريط لون الفريق للنماذج المصنوعة قطعة واحدة (البرج ليس جزءاً منفصلاً): [بداية، نهاية] من الارتفاع، بلا تقطيع
+const TEAM_BAND := {"mountain_tank": Vector2(0.46, 0.53)}
+
+
+static func set_team_band(n: Node, kind: String) -> void:
+	if not TEAM_BAND.has(kind):
+		return
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		for s in mi.get_surface_override_material_count():
+			var m := mi.get_surface_override_material(s)
+			if m is ShaderMaterial:
+				(m as ShaderMaterial).set_shader_parameter("band_y", TEAM_BAND[kind])
+				(m as ShaderMaterial).set_shader_parameter("band_seg", false)
+	for c in n.get_children():
+		set_team_band(c, kind)
+
+
 ## ارتفاع قاعدة المبنى لكل نسخة (لغبار الارتفاع في building_realism و armor)
 static func set_base_y(n: Node, y: float) -> void:
 	if n is GeometryInstance3D:

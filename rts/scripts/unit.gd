@@ -96,6 +96,7 @@ func setup(m: Node, t: int, k: String) -> void:
 		if model.get("turret"):
 			Models.apply_camo(model.turret, camo, ModelStyle.sat(k), tc, 2)
 		Models.apply_camo(model.root, camo, ModelStyle.sat(k), tc, 1)
+		Models.set_team_band(model.root, k)
 	else:
 		Models.apply_camo(model.root, camo, ModelStyle.sat(k))
 	body = model.root

@@ -15,6 +15,9 @@ uniform vec3 team = vec3(1.0);
 uniform int team_mode = 0;
 uniform vec2 yr = vec2(-1.0, 1.0);
 uniform vec2 xr = vec2(-1.0, 1.0);
+// نطاق شريط الفريق (نسبة من الارتفاع) وهل يُقطّع: يُضبط لكل نموذج قطعة واحدة بلا برج منفصل
+uniform vec2 band_y = vec2(0.38, 0.62);
+uniform bool band_seg = true;
 varying vec3 lp;
 
 void vertex() {
@@ -42,8 +45,8 @@ void fragment() {
 			m = side * smoothstep(0.2, 0.32, hy) * (1.0 - smoothstep(0.78, 0.9, hy));
 		} else {
 			// شريط جانبي على الهيكل يمتد على طوله مع فواصل (قطع صغيرة)
-			float stripe = smoothstep(0.38, 0.44, hy) * (1.0 - smoothstep(0.62, 0.68, hy));
-			float seg = step(0.18, fract(hx * 3.0));
+			float stripe = smoothstep(band_y.x, band_y.x + 0.06, hy) * (1.0 - smoothstep(band_y.y, band_y.y + 0.06, hy));
+			float seg = band_seg ? step(0.18, fract(hx * 3.0)) : 1.0;
 			m = side * stripe * seg * smoothstep(0.08, 0.14, hx) * (1.0 - smoothstep(0.88, 0.94, hx));
 		}
 		m *= smoothstep(0.07, 0.16, l);
