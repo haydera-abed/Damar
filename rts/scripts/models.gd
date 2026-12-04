@@ -321,7 +321,7 @@ const FALLBACK := {"heavy_tank": "tank", "artillery": "tank", "flak_tank": "tank
 	"conscript": "rifle", "militia": "rifle", "rpg_militia": "rocket",
 	"sniper": "rifle", "shock_trooper": "rifle", "flamer": "rifle", "mortar": "rocket",
 	"apc": "jeep", "drone": "heli", "gunship": "heli", "laser_tank": "tank", "missile_carrier": "harvester",
-	"tank_destroyer": "tank", "mountain_tank": "tank", "lightning_aa": "tank"}
+	"tank_destroyer": "tank", "mountain_tank": "tank", "lightning_aa": "tank", "eagle_tank_hunter": "jeep"}
 
 
 static func base_kind(kind: String) -> String:

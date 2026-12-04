@@ -339,7 +339,7 @@ func _pick_vehicle(opts: Array, enemy_air: int) -> String:
 				return aa
 	var weights := {"tank": 6, "jeep": 2, "heavy_tank": 5, "flak_tank": 1, "artillery": 2, "mlrs": 2,
 		"quad": 2, "technical": 5, "buggy": 3, "old_tank": 6, "apc": 5, "laser_tank": 6, "missile_carrier": 3,
-		"tank_destroyer": 6, "lightning_aa": 1, "mountain_tank": 6}
+		"tank_destroyer": 6, "lightning_aa": 1, "mountain_tank": 6, "eagle_tank_hunter": 6}
 	var total := 0
 	for o in opts:
 		total += weights.get(o, 1)
