@@ -691,7 +691,7 @@ var map_preview: TextureRect
 
 func _build_menu() -> void:
 	menu_map = Game.saved_map
-	menu_faction = Game.saved_faction
+	menu_faction = Game.saved_faction if not Store.faction_locked(Game.saved_faction) else 0
 	menu_teams = Game.saved_teams
 	menu_panel = _modal()
 	(menu_panel as ColorRect).color = Color(0, 0, 0, 0.18)
@@ -803,6 +803,14 @@ func _build_menu() -> void:
 		nl.offset_bottom = -3
 		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(nl)
+		if Store.faction_locked(i):
+			var lk := _title("🔒", 30, Color(1.0, 0.85, 0.4))
+			lk.set_anchors_preset(Control.PRESET_TOP_WIDE)
+			lk.offset_top = 46
+			lk.offset_bottom = 90
+			lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			lk.name = "lock"
+			b.add_child(lk)
 		_add_glow(b)
 		frow.add_child(b)
 		fac_btns.append(b)
@@ -913,6 +921,8 @@ func _build_menu() -> void:
 	mp.add_theme_font_size_override("font_size", 15)
 	mp.add_theme_color_override("font_color", Color(0.6, 0.9, 1.0))
 	c.add_child(mp)
+	if "--shot-store" in OS.get_cmdline_user_args():
+		open_store.call_deferred("armies")
 	if "--shot-lobby" in OS.get_cmdline_user_args():
 		(func() -> void:
 			_open_lobby()
@@ -921,6 +931,11 @@ func _build_menu() -> void:
 			Net.lobby.append({"id": 2, "name": "علي", "faction": 4})
 			lobby_ui.view = "room"
 			lobby_ui._refresh()).call_deferred()
+	if Store.enabled():
+		var shop := _btn("المتجر", func() -> void: open_store(""), Vector2(110, 58))
+		shop.add_theme_font_size_override("font_size", 18)
+		shop.add_theme_color_override("font_color", Color(0.5, 1.0, 0.6))
+		c.add_child(shop)
 	var trl := _btn("شاهد العرض", func() -> void: main.replay_trailer(), Vector2(120, 58))
 	trl.add_theme_font_size_override("font_size", 17)
 	c.add_child(trl)
@@ -953,6 +968,9 @@ func _pick_map(i: int) -> void:
 
 
 func _pick_faction(i: int) -> void:
+	if Store.faction_locked(i):
+		open_store("armies")
+		i = menu_faction if not Store.faction_locked(menu_faction) else 0
 	menu_faction = i
 	if Net.mode != Net.OFF and not Net.in_match:
 		Net.set_faction(i)
@@ -981,6 +999,88 @@ func _pick_diff(i: int) -> void:
 	main.difficulty = i
 	for j in diff_btns.size():
 		diff_btns[j].button_pressed = j == i
+
+
+# ------------------------------------------------------------------ المتجر
+
+var store_panel: Control
+var store_box: VBoxContainer
+var store_msg: Label
+
+
+func open_store(focus: String) -> void:
+	if store_panel == null:
+		store_panel = _modal()
+		store_panel.z_index = 50
+		var p := _center_panel(620, 560)
+		store_panel.add_child(p)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 10)
+		p.add_child(vb)
+		vb.add_child(_title("المتجر", 30, Color(1.0, 0.8, 0.35)))
+		store_box = VBoxContainer.new()
+		store_box.add_theme_constant_override("separation", 8)
+		vb.add_child(store_box)
+		store_msg = _title("", 15, Color(1.0, 0.7, 0.5))
+		store_msg.autowrap_mode = TextServer.AUTOWRAP_WORD
+		vb.add_child(store_msg)
+		var close := _btn("إغلاق", func() -> void: store_panel.visible = false, Vector2(200, 50))
+		close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		vb.add_child(close)
+	for c in store_box.get_children():
+		c.queue_free()
+	store_msg.text = ""
+	var order := ["full", "armies", "campaign", "no_ads"]
+	if focus != "" and focus in order:
+		order.erase(focus)
+		order.insert(0, focus)
+		if focus != "full":
+			order.erase("full")
+			order.insert(1, "full")
+	for k in order:
+		var pd: Dictionary = Store.PRODUCTS[k]
+		var row := HBoxContainer.new()
+		row.layout_direction = Control.LAYOUT_DIRECTION_RTL
+		row.add_theme_constant_override("separation", 12)
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nm := _label(19, Color(1.0, 0.85, 0.45) if k == focus or (focus == "" and k == "full") else Color.WHITE)
+		nm.text = pd.name
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		info.add_child(nm)
+		var ds := _label(13, Color(0.78, 0.78, 0.75))
+		ds.text = pd.desc
+		ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		info.add_child(ds)
+		row.add_child(info)
+		var owned: bool = Store.owns(k)
+		var buy := _btn("مملوك ✔" if owned else pd.price, _buy.bind(k), Vector2(120, 52))
+		buy.disabled = owned
+		buy.add_theme_font_size_override("font_size", 18)
+		row.add_child(buy)
+		store_box.add_child(row)
+	store_panel.visible = true
+
+
+func _buy(product: String) -> void:
+	if not Store.billing_available():
+		store_msg.text = "الشراء متاح في نسخة اللعبة من متجر Google Play."
+		return
+	store_msg.text = "جارٍ فتح نافذة الدفع..."
+	Store.purchase(product, func(ok: bool) -> void:
+		store_msg.text = "تم الشراء، شكراً لدعمك!" if ok else "لم يكتمل الشراء."
+		if ok:
+			open_store(product)
+			_refresh_locks())
+
+
+func _refresh_locks() -> void:
+	for j in fac_btns.size():
+		var lk := fac_btns[j].get_node_or_null("lock")
+		if lk and not Store.faction_locked(j):
+			lk.queue_free()
+	if camp_panel and camp_panel.visible:
+		show_campaign(true)
 
 
 # ------------------------------------------------------------------ الحملة
@@ -1069,7 +1169,11 @@ func _build_campaign() -> void:
 	row.add_theme_constant_override("separation", 14)
 	outer.add_child(row)
 	row.add_child(_btn("رجوع", func() -> void: show_campaign(false), Vector2(160, 56)))
-	brief_start = _btn("ابدأ المهمة", func() -> void: main.start_mission(camp_sel), Vector2(260, 56))
+	brief_start = _btn("ابدأ المهمة", func() -> void:
+		if Store.mission_locked(camp_sel):
+			open_store("campaign")
+		else:
+			main.start_mission(camp_sel), Vector2(260, 56))
 	brief_start.add_theme_font_size_override("font_size", 22)
 	brief_start.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	row.add_child(brief_start)
@@ -1085,8 +1189,11 @@ func show_campaign(v: bool) -> void:
 		for i in camp_btns.size():
 			var md: Dictionary = Campaign.MISSIONS[i]
 			var b := camp_btns[i]
-			b.disabled = i > un
-			b.text = ("%d. %s" % [i + 1, md.title]) + ("  🔒" if i > un else ("  ✔" if i < un else ""))
+			b.disabled = i > un and not Store.mission_locked(i)
+			var tag := ("  ✔" if i < un else "") if i <= un else "  🔒"
+			if Store.mission_locked(i):
+				tag = "  🔒 مدفوعة"
+			b.text = ("%d. %s" % [i + 1, md.title]) + tag
 		_pick_mission(mini(un, Campaign.MISSIONS.size() - 1))
 
 
@@ -1106,7 +1213,12 @@ func _pick_mission(i: int) -> void:
 	if md.has("time_limit"):
 		ob += "\n⏱ الوقت المتاح: %d دقيقة" % int(float(md.time_limit) / 60.0)
 	brief_objs.text = ob
-	brief_start.disabled = i > Campaign.unlocked()
+	if Store.mission_locked(i):
+		brief_start.disabled = false
+		brief_start.text = "افتح الحملة كاملة"
+	else:
+		brief_start.disabled = i > Campaign.unlocked()
+		brief_start.text = "ابدأ المهمة"
 
 
 func _build_pause() -> void:
