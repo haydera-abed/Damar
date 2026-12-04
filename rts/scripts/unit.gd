@@ -34,7 +34,7 @@ var drive_t := 0.0
 var last_pos := Vector3.ZERO
 var last_spd := 0.0
 var mark_pos := Vector3.ZERO
-const TRACKED := ["tank", "heavy_tank", "old_tank", "flak_tank", "artillery", "laser_tank", "tank_destroyer", "dozer", "mlrs", "lightning_aa"]
+const TRACKED := ["tank", "heavy_tank", "old_tank", "flak_tank", "artillery", "laser_tank", "tank_destroyer", "dozer", "mlrs", "lightning_aa", "mountain_tank"]
 
 
 ## آثار الجنازير أو العجلات على الأرض خلف المركبة
@@ -968,7 +968,7 @@ func _fire() -> void:
 		if weapon.get("shots", 1) > 1:
 			var side: Vector3 = (target.position - position).cross(Vector3.UP).normalized() * 0.35
 			main.fx.shot(muzzle + side, target.aim_point(), weapon.fx, target, dmg, self)
-	if kind in ["tank", "heavy_tank", "old_tank", "tank_destroyer"]:
+	if kind in ["tank", "heavy_tank", "old_tank", "tank_destroyer", "mountain_tank"]:
 		recoil = 0.25
 	if air:
 		# المروحية تطلق من الجناحين بالتناوب

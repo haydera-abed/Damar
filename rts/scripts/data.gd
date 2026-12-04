@@ -26,6 +26,7 @@ const WEAPONS := {
 	"rifle": {"damage": 9.0, "range": 9.0, "cooldown": 0.7, "mult": [1.0, 0.25, 0.3, 0.35], "fx": "bullet"},
 	"rocket": {"damage": 55.0, "range": 11.0, "cooldown": 2.2, "mult": [0.3, 1.0, 0.75, 1.0], "fx": "rocket"},
 	"mg": {"damage": 7.0, "range": 10.0, "cooldown": 0.3, "mult": [1.0, 0.2, 0.15, 0.8], "fx": "bullet"},
+	"cannon105": {"damage": 64.0, "range": 13.0, "cooldown": 1.8, "mult": [0.45, 1.0, 1.35, 0.0], "fx": "shell"},
 	"cannon": {"damage": 58.0, "range": 12.0, "cooldown": 1.7, "mult": [0.45, 1.0, 1.35, 0.0], "fx": "shell"},
 	"turret": {"damage": 80.0, "range": 20.0, "cooldown": 1.5, "mult": [0.6, 1.0, 0.75, 0.0], "fx": "shell"},
 	"flak": {"damage": 34.0, "range": 18.0, "cooldown": 0.45, "mult": [0.0, 0.0, 0.0, 1.0], "fx": "flak"},
@@ -118,6 +119,8 @@ const UNITS := {
 	"mountain_mlrs": {"name": "راجمة جبلية", "cost": 1000, "time": 12.0, "hp": 360.0, "armor": 1, "speed": 5.5,
 		"sight": 16.0, "radius": 1.6, "weapon": "salvo", "producer": "factory", "requires": ["refinery"],
 		"model": "mlrs", "scale": 0.95},
+	"mountain_tank": {"name": "دبابة الذئب الأبيض", "cost": 900, "time": 11.0, "hp": 740.0, "armor": 1, "speed": 5.4,
+		"sight": 15.0, "radius": 1.5, "weapon": "cannon105", "producer": "factory", "requires": []},
 	# الأبطال: بطل واحد لكل جيش، قوي ومكلف، يتطلب مركز الاستراتيجية
 	"commando": {"name": "قائد الصاعقة (بطل)", "cost": 1800, "time": 16.0, "hp": 420.0, "armor": 0, "speed": 5.6,
 		"sight": 18.0, "radius": 0.5, "weapon": "commando", "producer": "barracks", "requires": ["strategy"],
@@ -241,7 +244,7 @@ const FACTIONS := [
 		"powers": ["supply", "emp", "airstrike"], "hp_mult": 1.1, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(0.28, 0.4, 0.85, 0.78), "traits": {"dmg_mult": 1.3, "veh_hp": 1.1, "power_hungry": 1.1}, "super": {"id": "storm", "name": "مولّد عاصفة البرق", "weapon": "عاصفة البرق"}},
 	{"name": "الحرس الجبلي", "desc": "مشاة أشداء ومدفعية خفيفة: فرق هاون، قاذفو لهب، مدمّرات دبابات، وتعزيزات سريعة. تمويه ثلجي أبيض.\n✔ دفاعات أمتن 5% ومشاة رخيصة كثيرة   ✘ مركبات أبطأ وبلا طيران",
 		"produces": {"hq": ["dozer", "harvester"], "refinery": ["harvester"], "barracks": ["conscript", "flamer", "mortar", "rocket", "hunter"],
-			"factory": ["jeep", "tank_destroyer", "flak_tank", "mountain_mlrs"]},
+			"factory": ["jeep", "mountain_tank", "tank_destroyer", "flak_tank", "mountain_mlrs"]},
 		"build": ["power", "radar", "refinery", "barracks", "factory", "fire_base", "flak_cannon", "flame_tower", "bunker", "wall", "minefield", "tunnel", "hacker", "strategy", "silo"],
 		"powers": ["supply", "artillery", "reinforce"], "hp_mult": 1.05, "cost_mult": 1.0, "power_mult": 1.0, "camo": Color(0.95, 0.97, 1.0, 0.8), "traits": {"def_hp": 1.05, "veh_speed": 0.9}, "super": {"id": "barrage", "name": "مركز القصف الشامل", "weapon": "القصف الشامل"}},
 ]
