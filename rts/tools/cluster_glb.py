@@ -62,6 +62,7 @@ def main():
     prim = j["meshes"][0]["primitives"][0]
     P = acc(j, b, prim["attributes"]["POSITION"]).astype(np.float64)
     UV = acc(j, b, prim["attributes"]["TEXCOORD_0"]).astype(np.float64)
+    ON = acc(j, b, prim["attributes"]["NORMAL"]).astype(np.float64) if "NORMAL" in prim["attributes"] else None
     I = acc(j, b, prim["indices"]).astype(np.int64).reshape(-1, 3)
     lo, hi = P.min(0), P.max(0)
     cell = (hi - lo).max() / a.grid
@@ -90,11 +91,14 @@ def main():
     NP = NP[used].astype(np.float32)
     NU = NU[used].astype(np.float32)
     T = remap[T].astype(np.uint32)
-    # أعمدة عادية ناعمة
-    fn = np.cross(NP[T[:, 1]] - NP[T[:, 0]], NP[T[:, 2]] - NP[T[:, 0]])
-    NN = np.zeros_like(NP)
-    for k in range(3):
-        np.add.at(NN, T[:, k], fn)
+    if ON is not None:
+        # الأعمدة العادية الأصلية (متوسطها داخل كل مجموعة): تظليل أنعم بكثير من إعادة حسابها من الشكل المبسّط
+        NN = (np.stack([np.bincount(inv, ON[:, k]) for k in range(3)], 1) / cnt[:, None])[used].astype(np.float32)
+    else:
+        fn = np.cross(NP[T[:, 1]] - NP[T[:, 0]], NP[T[:, 2]] - NP[T[:, 0]])
+        NN = np.zeros_like(NP)
+        for k in range(3):
+            np.add.at(NN, T[:, k], fn)
     NN /= np.maximum(np.linalg.norm(NN, axis=1, keepdims=True), 1e-9)
     print("tris %d -> %d, verts %d -> %d" % (len(I), len(T), len(P), len(NP)))
     # الخامة: الأساسية أو المضيئة (للنماذج المظلّلة مسبقاً)
@@ -110,8 +114,18 @@ def main():
     tb = io.BytesIO()
     im.save(tb, "JPEG", quality=88)
     tex = tb.getvalue()
+    ntex = None
+    if "normalTexture" in m:
+        nimg = j["images"][j["textures"][m["normalTexture"]["index"]]["source"]]
+        nv = j["bufferViews"][nimg["bufferView"]]
+        nim = Image.open(io.BytesIO(b[nv.get("byteOffset", 0):nv.get("byteOffset", 0) + nv["byteLength"]])).convert("RGB")
+        if nim.width > a.tex:
+            nim = nim.resize((a.tex, a.tex), Image.LANCZOS)
+        nb = io.BytesIO()
+        nim.save(nb, "JPEG", quality=92)
+        ntex = nb.getvalue()
     # كتابة GLB
-    chunks = [NP.tobytes(), NN.astype(np.float32).tobytes(), NU.tobytes(), T.tobytes(), tex]
+    chunks = [NP.tobytes(), NN.astype(np.float32).tobytes(), NU.tobytes(), T.tobytes(), tex] + ([ntex] if ntex else [])
     views, off, binb = [], 0, b""
     for c in chunks:
         pad = (4 - len(c) % 4) % 4
@@ -125,7 +139,8 @@ def main():
         "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": "model"}],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]}],
         "materials": [{"name": "model", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.1, "roughnessFactor": 0.8}}],
-        "textures": [{"source": 0}], "images": [{"bufferView": 4, "mimeType": "image/jpeg"}],
+        "textures": [{"source": 0}] + ([{"source": 1}] if ntex else []),
+        "images": [{"bufferView": 4, "mimeType": "image/jpeg"}] + ([{"bufferView": 5, "mimeType": "image/jpeg"}] if ntex else []),
         "accessors": [
             {"bufferView": 0, "componentType": 5126, "count": len(NP), "type": "VEC3", "min": NP.min(0).tolist(), "max": NP.max(0).tolist()},
             {"bufferView": 1, "componentType": 5126, "count": len(NP), "type": "VEC3"},
@@ -134,6 +149,8 @@ def main():
         ],
         "bufferViews": views, "buffers": [{"byteLength": len(binb)}],
     }
+    if ntex:
+        out["materials"][0]["normalTexture"] = {"index": 1}
     js = json.dumps(out).encode()
     js += b" " * ((4 - len(js) % 4) % 4)
     total = 12 + 8 + len(js) + 8 + len(binb)

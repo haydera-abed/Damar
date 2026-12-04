@@ -38,8 +38,12 @@ func _initialize() -> void:
 						best = li2
 			# ضغط الرؤوس: إبقاء المستعمل منها فقط
 			var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var nor: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var nor := PackedVector3Array()
+			if arrays[Mesh.ARRAY_NORMAL] != null:
+				nor = arrays[Mesh.ARRAY_NORMAL]
+			var uv := PackedVector2Array()
+			if arrays[Mesh.ARRAY_TEX_UV] != null:
+				uv = arrays[Mesh.ARRAY_TEX_UV]
 			var remap := {}
 			var np := PackedVector3Array()
 			var nn := PackedVector3Array()

@@ -17,6 +17,7 @@ def main() -> None:
     ap.add_argument("path")
     ap.add_argument("--max", type=int, default=1024)
     ap.add_argument("--quality", type=int, default=85)
+    ap.add_argument("--jpeg-all", action="store_true", help="حوّل كل الخامات إلى JPEG حتى ذات قناة الشفافية")
     a = ap.parse_args()
     data = open(a.path, "rb").read()
     jlen = struct.unpack_from("<I", data, 12)[0]
@@ -34,7 +35,7 @@ def main() -> None:
             if max(im.size) > a.max:
                 im.thumbnail((a.max, a.max), Image.LANCZOS)
             out = io.BytesIO()
-            if im.mode in ("RGBA", "LA") and image_views[i].get("mimeType") == "image/png":
+            if not a.jpeg_all and im.mode in ("RGBA", "LA") and image_views[i].get("mimeType") == "image/png":
                 im.save(out, "PNG", optimize=True)
             else:
                 im.convert("RGB").save(out, "JPEG", quality=a.quality)

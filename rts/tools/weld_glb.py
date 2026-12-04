@@ -108,6 +108,13 @@ def load_src(path):
     return j, b, prim, P, N, UV, I
 
 
+def _dedup(T):
+    ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])
+    T = T[ok]
+    _, keep = np.unique(np.sort(T, 1), axis=0, return_index=True)
+    return T[np.sort(keep)]
+
+
 def weld_ids(P):
     q = np.round(P.astype(np.float64) * 1e5).astype(np.int64)
     _, wid = np.unique(q, axis=0, return_inverse=True)
@@ -135,10 +142,26 @@ def cmd_weld(a):
     WP = np.zeros((nw, 3), np.float32)
     WP[wid] = P
     T = wid[I]
-    ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])
-    T = T[ok]
-    write_glb(a.dst, WP, T)
-    print("weld: verts %d -> %d, tris %d -> %d" % (len(P), nw, len(I), len(T)))
+    if a.pregrid > 0:
+        # تجميع ناعم جداً: كل خلية صغيرة تُختصر إلى أحد رؤوسها الأصلية (لا متوسط) حتى تبقى المطابقة بالموضع ممكنة
+        lo = WP.min(0)
+        cell = (WP.max(0) - lo).max() / a.pregrid
+        pc = np.floor((WP - lo) / cell).astype(np.int64)
+        key = (pc[:, 0] * 8192 + pc[:, 1]) * 8192 + pc[:, 2]
+        _, firsti, cinv = np.unique(key, return_index=True, return_inverse=True)
+        T = firsti[cinv.reshape(-1)][T]
+    T = _dedup(T)
+    used = np.unique(T)
+    remap = -np.ones(nw, np.int64)
+    remap[used] = np.arange(len(used))
+    OP, OT = WP[used], remap[T]
+    fn = np.cross(OP[OT[:, 1]] - OP[OT[:, 0]], OP[OT[:, 2]] - OP[OT[:, 0]])
+    ON = np.zeros_like(OP)
+    for k in range(3):
+        np.add.at(ON, OT[:, k], fn)
+    ON /= np.maximum(np.linalg.norm(ON, axis=1, keepdims=True), 1e-9)
+    write_glb(a.dst, OP, OT, ON)
+    print("weld: verts %d -> %d, tris %d -> %d" % (len(P), len(used), len(I), len(T)))
 
 
 def cmd_restore(a):
@@ -224,6 +247,7 @@ def main():
     w = sp.add_parser("weld")
     w.add_argument("src")
     w.add_argument("dst")
+    w.add_argument("--pregrid", type=int, default=0)
     r = sp.add_parser("restore")
     r.add_argument("src")
     r.add_argument("dec")

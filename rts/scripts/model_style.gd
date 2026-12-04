@@ -32,6 +32,7 @@ const K := {
 	"sniper": [1.11, 0.88],
 	"tank": [0.88, 0.85],
 	"tank_destroyer": [1.15, 1.35],
+	"mountain_tank": [0.8, 1.2],
 	"technical": [1.12, 1.25],
 	"aa": [1.15, 1.05],
 	"airfield": [1.07, 1.35],
