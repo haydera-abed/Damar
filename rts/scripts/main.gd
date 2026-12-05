@@ -1610,6 +1610,7 @@ func _physics_process(delta: float) -> void:
 		ai.tick(delta)
 	_silo_warnings()
 	_announcer_checks()
+	_factory_repair(delta)
 	fog_t -= delta
 	if fog_t <= 0.0:
 		fog_t = 0.25
@@ -2496,6 +2497,39 @@ var _was_low := false
 var _rank_seen := 1
 var _power_seen := {}
 var _silo_announced := false
+
+
+var _frep_t := 0.0
+
+
+## المركبات المتوقفة قرب مصنع فريقها تُصلَح ببطء (2.5% من صحتها كل ثانية)
+func _factory_repair(delta: float) -> void:
+	_frep_t -= delta
+	if _frep_t > 0.0:
+		return
+	_frep_t = 1.0
+	var facs: Array = []
+	for b in buildings:
+		if b.alive and b.kind == "factory" and b.complete:
+			facs.append(b)
+	if facs.is_empty():
+		return
+	for u in units:
+		if not u.alive or not u.is_vehicle or u.air or u.hp >= u.max_hp or u.state != Unit.IDLE:
+			continue
+		if main_hostile_near(u):
+			continue
+		for f in facs:
+			if f.team == u.team and u.position.distance_to(f.position) < 13.0:
+				u.hp = minf(u.max_hp, u.hp + u.max_hp * 0.025)
+				if u.visible and randf() < 0.3:
+					fx.heal_fx(u.position + Vector3(0, 1.2, 0), false)
+				break
+
+
+## لا إصلاح تحت النار: الوحدة تضررت خلال آخر 5 ثوانٍ
+func main_hostile_near(u) -> bool:
+	return time - u.last_damaged < 5.0
 
 
 ## تنبيهات صوتية للاعب: هجوم على القاعدة، طاقة منخفضة، قدرة جاهزة، صاروخ جاهز، ترقية الرتبة

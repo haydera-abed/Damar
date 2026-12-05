@@ -475,6 +475,11 @@ func _army() -> void:
 	for g in wave.get("groups", []):
 		for u in g.units:
 			busy[u] = true
+	for u in raid.get("units", []):
+		busy[u] = true
+	_retreat_tick(army, hq)
+	for u in retreating:
+		busy[u] = true
 	for u in army:
 		if u.state != Unit.IDLE or busy.has(u):
 			continue
@@ -489,6 +494,7 @@ func _army() -> void:
 			u.cmd_move(gather + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
 	_scout_tick(army, hq)
 	_wave_tick()
+	_raid_tick(army, hq, busy)
 	# الجيش الجوي لا يهاجم قبل أن يملك غطاءً جوياً (وإلا تُباد مشاته أمام دفاعات العدو)
 	var air_ready := true
 	if air_army and main.time < 780.0:
@@ -648,6 +654,139 @@ func _nearest_enemy_building(p: Vector3):
 	return best
 
 
+# ------------------------------------------------------------------ الانسحاب للإصلاح
+
+## المركبات المتضررة بشدة: {وحدة: true} تنسحب إلى المصنع (تُصلَح قربه) أو ورشة إصلاح مملوكة
+var retreating := {}
+
+
+func _repair_point(hq: Building) -> Vector3:
+	for st in main.structures:
+		if st.alive and st.team == team and st.kind == "repair_bay":
+			return st.position + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+	for b in main.buildings:
+		if b.team == team and b.alive and b.kind == "factory" and b.complete:
+			var dir: Vector3 = (hq.position - b.position).normalized()
+			return b.position + dir * 7.0 + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+	return hq.position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+
+
+func _retreat_tick(army: Array, hq: Building) -> void:
+	# السهل لا ينسحب (خصم أبسط)
+	if difficulty == 0:
+		return
+	for u in retreating.keys():
+		if not Entity.valid(u) or u.hp >= u.max_hp * 0.85:
+			retreating.erase(u)
+	for u in army:
+		if not u.is_vehicle or u.air or retreating.has(u) or u.is_harvester():
+			continue
+		if u.hp > u.max_hp * 0.3 or u.position.distance_to(hq.position) < 30.0:
+			continue
+		retreating[u] = true
+		for g in wave.get("groups", []):
+			(g.units as Array).erase(u)
+		(raid.get("units", []) as Array).erase(u)
+		u.cmd_move(_repair_point(hq))
+		if main.autotest:
+			print("AIRETREAT team=%d t=%.0f unit=%s hp=%.0f" % [team, main.time, u.kind, u.hp])
+
+
+# ------------------------------------------------------------------ الغارات الجانبية
+
+## غارة: مجموعة سريعة صغيرة تلتف من الجانب على حصّادات العدو ومصافيه أثناء انشغاله بالهجوم الرئيسي
+var raid := {}
+var next_raid_t := 0.0
+const RAIDERS := ["jeep", "quad", "buggy", "technical", "eagle_tank_hunter", "heli", "gunship", "drone", "stealth_drone", "wolf"]
+
+
+func _raid_target(from: Vector3):
+	var best = null
+	var bd := INF
+	for u in main.units:
+		if main.hostile(u.team, team) and u.alive and u.is_harvester():
+			var d: float = u.position.distance_to(from)
+			if d < bd:
+				bd = d
+				best = u
+	if best:
+		return best
+	for b in main.buildings:
+		if main.hostile(b.team, team) and b.alive and b.kind == "refinery":
+			var d2: float = b.position.distance_to(from)
+			if d2 < bd:
+				bd = d2
+				best = b
+	return best
+
+
+func _raid_tick(army: Array, hq: Building, busy: Dictionary) -> void:
+	if difficulty == 0:
+		return
+	if not raid.is_empty():
+		raid.units = (raid.units as Array).filter(func(u): return Entity.valid(u))
+		if raid.units.is_empty() or main.time - float(raid.t0) > 110.0:
+			for u in raid.units:
+				u.cmd_move(hq.position + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)))
+			raid = {}
+			return
+		var tgt = raid.target
+		if not Entity.valid(tgt):
+			tgt = _raid_target(raid.units[0].position)
+			raid.target = tgt
+			if tgt == null:
+				return
+			for u in raid.units:
+				if u.can_hit(tgt):
+					u.cmd_attack(tgt)
+			return
+		# بعد الالتفاف: الهجوم المباشر على الهدف
+		if raid.phase == "flank":
+			var near := 0
+			for u in raid.units:
+				if u.position.distance_to(raid.flank) < 10.0 or u.state == Unit.IDLE:
+					near += 1
+			if near * 2 >= raid.units.size() or main.time - float(raid.t0) > 40.0:
+				raid.phase = "hit"
+				for u in raid.units:
+					if u.can_hit(tgt):
+						u.cmd_attack(tgt)
+					else:
+						u.cmd_move(tgt.position, true)
+		return
+	# أول غارة بعد أول موجة، ثم كل 2-3 دقائق
+	if waves_sent < 1 or main.time < next_raid_t:
+		return
+	next_raid_t = main.time + randf_range(130.0, 190.0)
+	var pick: Array = []
+	for u in army:
+		if busy.has(u) or u.state != Unit.IDLE or not u.kind in RAIDERS:
+			continue
+		if u.position.distance_to(hq.position) < 45.0:
+			pick.append(u)
+		if pick.size() >= 5:
+			break
+	if pick.size() < 2:
+		return
+	var tgt = _raid_target(_enemy_base())
+	if tgt == null:
+		return
+	# نقطة الالتفاف: على الجانب المعاكس للموجة الرئيسية إن وُجدت
+	var to: Vector3 = tgt.position
+	var dir := (to - hq.position).normalized()
+	var side := dir.cross(Vector3.UP).normalized()
+	var sgn := -1.0 if randf() < 0.5 else 1.0
+	if not wave.is_empty() and Entity.valid(wave.target):
+		sgn = -signf(side.dot((wave.target.position as Vector3) - to)) if absf(side.dot((wave.target.position as Vector3) - to)) > 1.0 else sgn
+	var flank: Vector3 = to - dir * 18.0 + side * sgn * 26.0
+	flank = main.grid.to_world(main.grid.nearest_free(main.grid.to_cell(flank)))
+	for u in pick:
+		u.cmd_move(flank + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
+	raid = {"units": pick, "target": tgt, "t0": main.time, "phase": "flank", "flank": flank}
+	if main.autotest:
+		print("AIRAID team=%d t=%.0f units=%d target=%s" % [team, main.time, pick.size(), tgt.kind])
+
+
 # ------------------------------------------------------------------ القدرات
 
 ## أفضل هدف: أكبر تجمع للعدو (قيمة الوحدات والمباني خلال 10م)
@@ -670,20 +809,67 @@ func _best_cluster():
 	return best
 
 
+var silo_ready_since := -1.0
+
+
+## أثمن تجمع للعدو داخل نصف قطر حول نقطة
+func _best_cluster_near(p: Vector3, r: float):
+	var best = null
+	var best_v := 0.0
+	var cand: Array = []
+	for list: Array in [main.units, main.buildings]:
+		for e in list:
+			if main.hostile(e.team, team) and e.alive and e.position.distance_to(p) < r:
+				cand.append(e)
+	for e in cand:
+		var v := 0.0
+		for o in cand:
+			if o.position.distance_to(e.position) < 10.0:
+				v += o.cost() + (300.0 if o.is_building() else 0.0)
+		if v > best_v:
+			best_v = v
+			best = e
+	return best if best_v >= 900.0 else null
+
+
 func _powers() -> void:
 	t.auto_choose()
 	if t.power_available("supply", main.time) and t.money < 2000.0:
 		main.use_power(team, "supply", Vector3.ZERO)
+	# القدرات الهجومية: تُستعمل لدعم الموجة عند لحظة الضرب، أو للدفاع إن هوجمت القاعدة
+	var focus = null
+	if not wave.is_empty() and wave.phase == "attack" and Entity.valid(wave.target):
+		focus = _best_cluster_near(wave.target.position, 28.0)
+	if focus == null and _hq():
+		focus = _best_cluster_near(_hq().position, 40.0)
 	for k in t.powers():
 		if k == "supply":
 			continue
-		if t.power_available(k, main.time) and randf() < 0.15:
-			var tgt = _best_cluster()
-			if tgt:
-				main.use_power(team, k, tgt.position)
-				break
+		if not t.power_available(k, main.time):
+			continue
+		var tgt = focus
+		# بلا معركة جارية: نادراً ما تُستعمل على أكبر تجمع للعدو
+		if tgt == null and randf() < (0.04 if difficulty > 0 else 0.15):
+			tgt = _best_cluster()
+		if tgt:
+			main.use_power(team, k, tgt.position)
+			if main.autotest:
+				print("AIPOWER team=%d t=%.0f power=%s" % [team, main.time, k])
+			break
 	for b in main.buildings:
 		if b.team == team and b.kind == "silo" and b.silo_ready():
+			# السلاح الخارق: يُطلق مع ضربة الموجة على أثمن تجمع قرب هدفها، أو بعد انتظار 90 ثانية
+			if silo_ready_since < 0.0:
+				silo_ready_since = main.time
+			if difficulty > 0 and not wave.is_empty() and wave.phase == "attack" and Entity.valid(wave.target):
+				var wt = _best_cluster_near(wave.target.position, 30.0)
+				if wt:
+					main.launch_silo(team, b, wt.position)
+					silo_ready_since = -1.0
+					continue
+			if difficulty > 0 and main.time - silo_ready_since < 90.0:
+				continue
+			silo_ready_since = -1.0
 			var tgt = null
 			for e in main.buildings:
 				if main.hostile(e.team, team) and e.alive and (e.kind == "hq" or e.kind == "factory"):
