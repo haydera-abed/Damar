@@ -17,8 +17,12 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEY_PASS"
 BAK=$(mktemp)
 cp export_presets.cfg "$BAK"
 trap 'cp "$BAK" export_presets.cfg; rm -f "$BAK"' EXIT
-sed -i 's/gradle_build\/use_gradle_build=false/gradle_build\/use_gradle_build=true/; s/gradle_build\/export_format=0/gradle_build\/export_format=1/; s/^custom_features=""/custom_features="monetize"/' export_presets.cfg
-grep -q 'custom_features="monetize"' export_presets.cfg || { echo "custom_features not set"; exit 1; }
+sed -i 's/gradle_build\/use_gradle_build=false/gradle_build\/use_gradle_build=true/; s/gradle_build\/export_format=0/gradle_build\/export_format=1/' export_presets.cfg
+# الأقفال المدفوعة تُفعَّل فقط بـ MONETIZE=1، وبعد تركيب إضافة الدفع (وإلا يُقفل محتوى لا يمكن شراؤه)
+if [ "${MONETIZE:-0}" = "1" ]; then
+	sed -i 's/^custom_features=""/custom_features="monetize"/' export_presets.cfg
+	grep -q 'custom_features="monetize"' export_presets.cfg || { echo "custom_features not set"; exit 1; }
+fi
 # Maven Central قد يرفض مؤقتاً بكثرة الطلبات (429): نعيد المحاولة
 for i in 1 2 3; do
 	rm -f "$OUT"
