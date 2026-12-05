@@ -2922,6 +2922,71 @@ func _command(p: Vector3, hit) -> void:
 	audio.unit_voice(sel[0], "move")
 
 
+## التشكيل: 0 حر، 1 خط مواجهة، 2 صفوف (المدرعات أمام والمشاة خلفها والمدفعية في الخلف)
+var formation := 0
+const FORMATIONS := ["حر", "خط", "صفوف"]
+
+
+func cycle_formation() -> void:
+	formation = (formation + 1) % FORMATIONS.size()
+	hud.msg("التشكيل: %s%s" % [FORMATIONS[formation], "" if formation == 0 else " — تسير المجموعة معاً بسرعة أبطأ وحداتها"], Color(0.6, 0.9, 1.0))
+	hud.refresh_commands()
+
+
+func _rank_of(u) -> int:
+	if float(u.weapon.get("range", 0.0)) >= 22.0:
+		return 2
+	if u.is_infantry():
+		return 1
+	return 0
+
+
+func _formation_move(ground: Array, p: Vector3) -> void:
+	var c := Vector3.ZERO
+	for u in ground:
+		c += u.position
+	c /= ground.size()
+	var dir := Vector3(p.x - c.x, 0, p.z - c.z)
+	dir = dir.normalized() if dir.length() > 0.5 else Vector3(0, 0, 1)
+	var side := dir.cross(Vector3.UP).normalized()
+	var rows: Array = []
+	if formation == 1:
+		var per := 10
+		var i := 0
+		while i < ground.size():
+			rows.append(ground.slice(i, i + per))
+			i += per
+	else:
+		for r in 3:
+			var rank: Array = ground.filter(func(u) -> bool: return _rank_of(u) == r)
+			var per := maxi(4, ceili(sqrt(ground.size() * 2.0)))
+			var j := 0
+			while j < rank.size():
+				rows.append(rank.slice(j, j + per))
+				j += per
+	var slowest := INF
+	for u in ground:
+		slowest = minf(slowest, u.speed)
+	var used := {}
+	for ri in rows.size():
+		var row: Array = rows[ri]
+		# الأقرب يميناً يأخذ الموضع الأيمن (تقليل تقاطع المسارات)
+		row.sort_custom(func(a, b) -> bool: return side.dot(a.position - c) < side.dot(b.position - c))
+		for ci in row.size():
+			var u = row[ci]
+			var sp: float = 2.4 if u.is_infantry() else 3.2
+			var tp: Vector3 = p - dir * (ri * 3.4) + side * ((ci - (row.size() - 1) * 0.5) * sp)
+			var cell := grid.nearest_free(grid.to_cell(tp))
+			while used.has(cell):
+				cell = grid.nearest_free(cell + Vector2i(randi_range(-1, 1), randi_range(-1, 1)))
+				if used.size() > 400:
+					break
+			used[cell] = true
+			u.cmd_move(grid.to_world(cell))
+			if ground.size() > 1 and not net_client:
+				u.speed_cap = slowest
+
+
 func _group_move(list: Array, p: Vector3) -> void:
 	var ground: Array = list.filter(func(u) -> bool: return not u.air)
 	var air: Array = list.filter(func(u) -> bool: return u.air)
@@ -2929,6 +2994,9 @@ func _group_move(list: Array, p: Vector3) -> void:
 		var a := TAU * i / maxf(air.size(), 1)
 		air[i].cmd_move(p + Vector3(cos(a), 0, sin(a)) * (0.0 if i == 0 else 3.5))
 	if ground.is_empty():
+		return
+	if formation > 0 and ground.size() > 1:
+		_formation_move(ground, p)
 		return
 	var slots := grid.free_slots(grid.to_cell(p), ground.size())
 	if slots.is_empty():
@@ -3070,6 +3138,26 @@ func select_army() -> void:
 	select(units.filter(func(u) -> bool: return u.team == 0 and u.can_attack()))
 
 
+## الوحدات المتضررة (أقل من 60%): لإرسالها للإصلاح
+func select_damaged() -> void:
+	var l: Array = units.filter(func(u) -> bool: return u.team == 0 and u.alive and u.can_attack() and u.hp < u.max_hp * 0.6)
+	if l.is_empty():
+		hud.msg("لا توجد وحدات متضررة", Color(0.7, 1.0, 0.7))
+		return
+	select(l)
+	hud.msg("%d وحدة متضررة — أرسلها قرب المصنع أو ورشة الإصلاح لتُصلَح" % l.size(), Color(1.0, 0.8, 0.5))
+
+
+## الوحدات القتالية الواقفة بلا عمل
+func select_idle() -> void:
+	var l: Array = units.filter(func(u) -> bool: return u.team == 0 and u.alive and u.can_attack() and u.state == Unit.IDLE and not u.guarding)
+	if l.is_empty():
+		hud.msg("كل الوحدات مشغولة", Color(0.7, 1.0, 0.7))
+		return
+	select(l)
+	input_ctrl.center_on(l[0].position)
+
+
 func select_kind(kind: String) -> void:
 	var list: Array = []
 	for b in buildings:
@@ -3184,6 +3272,41 @@ var _vt_dozer: Unit
 
 
 ## اختبار النصر: يبقى للخصم جرافة مختبئة وجدار وحقل ألغام فقط
+var _form_units: Array = []
+var _form_dst := Vector3.ZERO
+var _form_t := -1.0
+
+
+## اختبار التشكيل: دبابات ومشاة ومدفعية تتحرك بتشكيل «صفوف» وتُفحص مواقعها
+func _form_step() -> void:
+	if _form_t < 0.0 and time > 3.0:
+		var hq0 = null
+		for b in buildings:
+			if b.team == 0 and b.kind == "hq":
+				hq0 = b
+		var kinds := ["tank", "tank", "tank", "rifle", "rifle", "rifle", "rifle", "artillery", "artillery", "jeep"]
+		for i in kinds.size():
+			var u := spawn_unit(0, kinds[i], hq0)
+			u.position = hq0.position + Vector3(randf_range(-8, 8), 0, randf_range(6, 14))
+			_form_units.append(u)
+		var dst: Vector3 = hq0.position + Vector3(0, 0, 40)
+		dst = grid.to_world(grid.nearest_free(grid.to_cell(dst)))
+		_form_dst = dst
+		formation = 2
+		select(_form_units)
+		_group_move(_form_units, dst)
+		_form_t = time
+		print("FORMTEST start caps=", _form_units.map(func(u): return snappedf(u.speed_cap, 0.1)))
+	elif _form_t > 0.0 and time - _form_t > 25.0:
+		var c := Vector3.ZERO
+		for u in _form_units:
+			c += u.position
+		for u in _form_units:
+			print("FORMTEST %s rank=%d st=%d dz=%.1f" % [u.kind, _rank_of(u), u.state, u.position.z - _form_dst.z])
+		_form_t = 1e9
+		get_tree().quit(0)
+
+
 func _victory_step() -> void:
 	if _vt_step == 0 and time > 4.0:
 		_vt_step = 1
@@ -3463,6 +3586,8 @@ func _autotest_step(delta: float) -> void:
 		_stealth_step()
 	if "--victory-test" in OS.get_cmdline_user_args():
 		_victory_step()
+	if "--form-test" in OS.get_cmdline_user_args():
+		_form_step()
 	# اختبار الأسلحة الاستراتيجية: يطلق كل سلاح على قاعدة الخصم بالتتابع
 	if super_test and time > 20.0 + _super_i * 12.0 and _super_i < Data.FACTIONS.size():
 		var tgt := Vector3(Data.MAP_W, 0, Data.MAP_H) * Data.CELL * 0.5

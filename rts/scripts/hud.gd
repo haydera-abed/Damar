@@ -1435,6 +1435,8 @@ func refresh_commands() -> void:
 		if _has_unit("harvester"):
 			entries.append(["s:harvester", "harvester", "الشاحنات", ""])
 		entries.append(["c:army", "", "كل الجيش", ""])
+		entries.append(["c:idle", "", "الوحدات العاطلة", ""])
+		entries.append(["c:damaged", "", "المتضررة", ""])
 	elif sel[0] is Structure:
 		if not sel[0].is_oil() and sel[0].occ_count() > 0:
 			entries.append(["c:eject", "", "إخلاء المبنى", ""])
@@ -1484,6 +1486,8 @@ func refresh_commands() -> void:
 			entries.append(["c:amove", "", "هجوم وتقدّم", ""])
 			entries.append(["c:guard", "", "حراسة", ""])
 		entries.append(["c:wp", "", "نقاط مسار", ""])
+		if sel.size() > 1:
+			entries.append(["c:form", "", "التشكيل", main.FORMATIONS[main.formation]])
 		for e in sel:
 			if e is Unit and not e.passengers.is_empty():
 				entries.append(["c:unload", "", "إنزال الركاب", ""])
@@ -1491,6 +1495,7 @@ func refresh_commands() -> void:
 		entries.append(["c:stop", "", "توقف", ""])
 		if not has_dozer:
 			entries.append(["c:army", "", "كل الجيش", ""])
+			entries.append(["c:damaged", "", "المتضررة", ""])
 	for i in slots.size():
 		var b := slots[i]
 		if i < entries.size():
@@ -1533,6 +1538,12 @@ func _on_cmd(id: String) -> void:
 			match k:
 				"army":
 					main.select_army()
+				"idle":
+					main.select_idle()
+				"damaged":
+					main.select_damaged()
+				"form":
+					main.cycle_formation()
 				"stop":
 					main.stop_selected()
 				"sell":

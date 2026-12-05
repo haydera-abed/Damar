@@ -7,6 +7,8 @@ enum { IDLE, MOVE, ATTACK, GATHER_GO, GATHER, RETURN, BUILD, ENTER }
 var state := IDLE
 var speed := 4.0
 var weapon: Dictionary = {}
+## حد السرعة عند التحرك في تشكيل (تسير المجموعة بسرعة أبطأ وحداتها)
+var speed_cap := 0.0
 var path := PackedVector3Array()
 var path_i := 0
 var goal := Vector3.ZERO
@@ -162,6 +164,7 @@ func cmd_move(p: Vector3, amove := false) -> void:
 		main.net_cmd_unit(self, "cmd_move", [p, amove])
 		return
 	goal = p
+	speed_cap = 0.0
 	attack_move = amove
 	target = null
 	forced_target = false
@@ -1006,7 +1009,8 @@ func _follow(delta: float) -> bool:
 	var to := tgt - position
 	to.y = 0.0
 	var d := to.length()
-	var step := speed * delta * (1.2 if main.teams[team].stance_on("scout") else 1.0)
+	var spd := minf(speed, speed_cap) if speed_cap > 0.0 and state == MOVE else speed
+	var step := spd * delta * (1.2 if main.teams[team].stance_on("scout") else 1.0)
 	var last := path_i == path.size() - 1
 	if d <= maxf(step, 0.25) or (not last and d < 1.2):
 		path_i += 1
