@@ -2500,6 +2500,9 @@ var _silo_announced := false
 
 ## تنبيهات صوتية للاعب: هجوم على القاعدة، طاقة منخفضة، قدرة جاهزة، صاروخ جاهز، ترقية الرتبة
 func _announcer_checks() -> void:
+	# معركة العرض خلف القائمة: لا تنبيهات ولا نوافذ ترقية فوق القائمة
+	if demo:
+		return
 	if time - _ann_t < 1.0:
 		return
 	_ann_t = time

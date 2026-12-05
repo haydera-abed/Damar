@@ -494,6 +494,8 @@ var unlock_t := 0.0
 
 ## إعلان على الشاشة: ترقية الرتبة أو قدرة جديدة، مع صورة القدرة
 func show_unlock(title: String, sub: String, keys: Array, with_pick := false) -> void:
+	if main.demo:
+		return
 	if unlock_panel:
 		unlock_panel.queue_free()
 	unlock_panel = PanelContainer.new()
