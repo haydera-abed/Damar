@@ -15,9 +15,8 @@ data class AimConfig(
     // إزاحة نقطة التصويب داخل المربع: 0.18 = عند الرأس / الصدر العلوي
     val aimYOffsetRatio: Float = 0.18f,
     val aimSpeed: Float = 0.25f,
-    // deadzone ضيقة لاستجابة أسرع دون وميض
     val deadzonePx: Float = 2.0f,
-    val maxStepPx: Float = 40.0f,
+    val maxStepPx: Float = 30.0f,
     val crosshairOffsetXPx: Float = 0f,
     val crosshairOffsetYPx: Float = 60f,
     val excludeSelf: Boolean = true,
@@ -28,17 +27,17 @@ data class AimConfig(
     val maxTargetWidthNorm: Float = 0.55f,
     val maxLostFrames: Int = 3,
     val lockRadiusPx: Float = 70f,
-    val targetSmoothAlpha: Float = 0.65f,
+    val targetSmoothAlpha: Float = 0.45f,
     val fovRadiusPx: Float = 150f,
     val velocityScale: Float = 0.3f,
     val velocityAlpha: Float = 0.35f,
-    // منحنى السرعة: 0.5 أسرع من بعيد | 1.0 خطي | 2.0 أدق من قريب
-    val aimCurve: Float = 0.7f,
+    // منحنى السرعة: 0.5 أسرع من بعيد | 1.0 خطي | 2.0 أدق من قريب (أعلى = أقل اهتزازاً)
+    val aimCurve: Float = 1.5f,
     val triggerRadiusPx: Float = 20f,
     val recoilCompYPx: Float = 0f,
     val minTargetHeightPx: Float = 0f,
     // PD controller: معامل التخميد المشتق — يمنع الإفراط في التصويب والاهتزاز
-    val pdKD: Float = 0.35f,
+    val pdKD: Float = 0.50f,
     // الحد الأدنى للفاصل الزمني بين الضغطات بالميلي ثانية (يمنع فيضان النقرات)
     val triggerCooldownMs: Long = 120L,
 )
