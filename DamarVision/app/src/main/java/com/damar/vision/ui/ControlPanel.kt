@@ -4,16 +4,14 @@ import android.hardware.usb.UsbDevice
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -56,9 +56,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.damar.hidcontroller.TransportMode
 import com.damar.vision.detector.Accelerator
 import com.damar.vision.detector.ModelSpec
 import com.damar.vision.image.RoiConfig
+import com.damar.vision.pipeline.AimConfig
 import com.damar.vision.pipeline.ModelState
 import com.damar.vision.settings.AppSettings
 import com.damar.vision.source.SourceState
@@ -80,6 +82,9 @@ data class PanelState(
     val streamShortSide: Int?,
     val classFilter: ClassFilterState? = null,
     val upload: UploadUiState = UploadUiState(),
+    val aimConfig: AimConfig = AimConfig(),
+    val hidStatus: String = "Disconnected",
+    val hidMode: TransportMode? = null,
 )
 
 /** What the panel can ask for. */
@@ -110,6 +115,8 @@ fun ControlPanel(
     modifier: Modifier = Modifier,
     /** Tallest the expanded body may get before it scrolls; keep it well under the screen height. */
     maxBodyHeight: Dp = 220.dp,
+    onAimConfig: (AimConfig) -> Unit = {},
+    onHidMode: (TransportMode) -> Unit = {},
 ) {
     val s = state.settings
     Surface(
@@ -118,61 +125,103 @@ fun ControlPanel(
         color = PanelBackground,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { actions.onSettings { it.copy(panelExpanded = !it.panelExpanded) } }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
-            Text("Controls", fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                "${sourceText(state.activeSource, state.sourceState)}  |  ${modelText(state.model)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                if (s.panelExpanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                contentDescription = if (s.panelExpanded) "Collapse controls" else "Expand controls",
-            )
-        }
-
-        AnimatedVisibility(visible = s.panelExpanded, enter = expandVertically(), exit = shrinkVertically()) {
-            BoxWithConstraints(
+        Column {
+            Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = maxBodyHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                    .clickable { actions.onSettings { it.copy(panelExpanded = !it.panelExpanded) } }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val wide = maxWidth >= 720.dp
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (wide) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                            Section("Input", Modifier.weight(1f)) { InputSection(state, actions) }
-                            Section("Model", Modifier.weight(1.1f)) { ModelSection(state, actions) }
-                            Section("Detection", Modifier.weight(1.2f)) { DetectionSection(state, actions) }
-                            Section("Display", Modifier.weight(0.8f)) { DisplaySection(s, actions) }
+                Icon(Icons.Filled.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text("Controls", fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "${sourceText(state.activeSource, state.sourceState)}  \vert{}${modelText(state.model)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    if (s.panelExpanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                    contentDescription = if (s.panelExpanded) "Collapse controls" else "Expand controls",
+                )
+            }
+
+            AnimatedVisibility(visible = s.panelExpanded, enter = expandVertically(), exit = shrinkVertically()) {
+                BoxWithConstraints(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxBodyHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                ) {
+                    val wide = maxWidth >= 720.dp
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (wide) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                Section("Input", Modifier.weight(1f)) { InputSection(state, actions) }
+                                Section("Model", Modifier.weight(1.1f)) { ModelSection(state, actions) }
+                                Section("Detection", Modifier.weight(1.2f)) { DetectionSection(state, actions) }
+                                Section("Display", Modifier.weight(0.8f)) { DisplaySection(s, actions) }
+                            }
+                        } else {
+                            Section("Input") { InputSection(state, actions) }
+                            Section("Model") { ModelSection(state, actions) }
+                            Section("Detection") { DetectionSection(state, actions) }
+                            Section("Display") { DisplaySection(s, actions) }
                         }
-                    } else {
-                        Section("Input") { InputSection(state, actions) }
-                        Section("Model") { ModelSection(state, actions) }
-                        Section("Detection") { DetectionSection(state, actions) }
-                        Section("Display") { DisplaySection(s, actions) }
+                        Section("Aim & HID") { AimHidSection(state, onAimConfig, onHidMode) }
+                        state.classFilter?.let { ClassesSection(it, actions) }
                     }
-                    state.classFilter?.let { ClassesSection(it, actions) }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AimHidSection(
+    state: PanelState,
+    onAimConfig: (AimConfig) -> Unit,
+    onHidMode: (TransportMode) -> Unit,
+) {
+    val cfg = state.aimConfig
+    LabeledSwitch("Aim assist", cfg.enabled) { on ->
+        onAimConfig(cfg.copy(enabled = on))
     }
+    LabeledSwitch("Triggerbot", cfg.triggerbotEnabled) { on ->
+        onAimConfig(cfg.copy(triggerbotEnabled = on))
+    }
+    LabeledSlider(
+        label = "Aim Y offset",
+        value = cfg.aimYOffsetRatio,
+        valueText = "%.2f".format(cfg.aimYOffsetRatio),
+        range = 0.0f..0.8f,
+        steps = 15,
+    ) { v ->
+        onAimConfig(cfg.copy(aimYOffsetRatio = v))
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(
+            selected = state.hidMode == TransportMode.BLUETOOTH_HID,
+            onClick = { onHidMode(TransportMode.BLUETOOTH_HID) },
+            label = { Text("Bluetooth HID") },
+        )
+        FilterChip(
+            selected = state.hidMode == TransportMode.USB_SERIAL,
+            onClick = { onHidMode(TransportMode.USB_SERIAL) },
+            label = { Text("USB Serial") },
+        )
+    }
+    Text(
+        "HID: ${state.hidStatus}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -276,212 +325,4 @@ private fun ModelSection(state: PanelState, actions: PanelActions) {
     }
     val m = state.model
     val detail = when (m) {
-        is ModelState.Ready -> "${m.inputWidth}x${m.inputHeight}, ${m.numClasses} classes on ${m.accelerator.label}" +
-            if (m.labels.isNotEmpty()) ": " + m.labels.take(4).joinToString() + if (m.labels.size > 4) "..." else "" else ""
-        else -> modelText(m)
-    }
-    Text(
-        detail,
-        style = MaterialTheme.typography.bodySmall,
-        color = if (m is ModelState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
-    UploadControls(state.upload, actions)
-}
-
-@Composable
-private fun UploadControls(upload: UploadUiState, actions: PanelActions) {
-    LabeledSwitch("Wi-Fi upload", upload.running, actions.onUploadServer)
-    when {
-        upload.error != null -> Text(
-            upload.error,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-        upload.running && upload.urls.isEmpty() -> Text(
-            "Running, but no Wi-Fi address found. Join a Wi-Fi network or turn on the hotspot.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-        upload.running -> {
-            Text(
-                "Open on a computer on the same network:",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SelectionContainer {
-                Column {
-                    upload.urls.forEach { url ->
-                        Text(
-                            url,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ClassesSection(filter: ClassFilterState, actions: PanelActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "CLASSES",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "${filter.enabledCount} of ${filter.labels.size} shown",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { actions.onAllClasses(true) }, contentPadding = CompactButtonPadding) { Text("All") }
-            TextButton(onClick = { actions.onAllClasses(false) }, contentPadding = CompactButtonPadding) { Text("None") }
-        }
-        if (filter.labels.isEmpty()) {
-            Text(
-                "This model does not say how many classes it has; add a .txt label file to filter.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            filter.labels.forEachIndexed { id, label ->
-                val on = id !in filter.disabled
-                FilterChip(
-                    selected = on,
-                    onClick = { actions.onToggleClass(id) },
-                    label = { Text(label) },
-                    leadingIcon = {
-                        Box(
-                            Modifier
-                                .size(10.dp)
-                                .background(
-                                    if (on) colorForClass(id) else colorForClass(id).copy(alpha = 0.3f),
-                                    CircleShape,
-                                ),
-                        )
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetectionSection(state: PanelState, actions: PanelActions) {
-    val s = state.settings
-    LabeledSwitch("Run detection", s.detectionEnabled) { on -> actions.onSettings { it.copy(detectionEnabled = on) } }
-    LabeledSlider(
-        label = "Confidence",
-        value = s.confidence,
-        valueText = "%.2f".format(s.confidence),
-        range = 0.05f..0.95f,
-        steps = 17,
-    ) { v -> actions.onSettings { it.copy(confidence = v) } }
-    LabeledSlider(
-        label = "NMS IoU",
-        value = s.iou,
-        valueText = "%.2f".format(s.iou),
-        range = 0.1f..0.9f,
-        steps = 15,
-    ) { v -> actions.onSettings { it.copy(iou = v) } }
-
-    val crop = state.streamShortSide?.let { state.roi.effectiveCropSize(it, it) } ?: state.roi.cropSize
-    LabeledSlider(
-        label = "ROI view",
-        value = s.cropScale,
-        valueText = "$crop px %.2gx".format(s.cropScale),
-        range = AppSettings.CROP_SCALE_MIN..AppSettings.CROP_SCALE_MAX,
-        steps = 11,
-    ) { v -> actions.onSettings { it.copy(cropScale = (v * 4).roundToInt() / 4f) } }
-}
-
-@Composable
-private fun DisplaySection(s: AppSettings, actions: PanelActions) {
-    LabeledSwitch("Labels", s.showLabels) { on -> actions.onSettings { it.copy(showLabels = on) } }
-    LabeledSwitch("ROI frame", s.showRoi) { on -> actions.onSettings { it.copy(showRoi = on) } }
-    LabeledSwitch("Crosshair", s.showCrosshair) { on -> actions.onSettings { it.copy(showCrosshair = on) } }
-    LabeledSwitch("HUD", s.showHud) { on -> actions.onSettings { it.copy(showHud = on) } }
-    LabeledSwitch("Class-agnostic NMS", s.classAgnosticNms) { on -> actions.onSettings { it.copy(classAgnosticNms = on) } }
-}
-
-@Composable
-private fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onChange(!checked) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun LabeledSlider(
-    label: String,
-    value: Float,
-    valueText: String,
-    range: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    onChange: (Float) -> Unit,
-) {
-    // Label, value and slider share one row to keep the panel short.
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(96.dp)) {
-            Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(valueText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-        }
-        Slider(
-            value = value.coerceIn(range),
-            onValueChange = onChange,
-            valueRange = range,
-            steps = steps,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun <T> Dropdown(
-    items: List<T>,
-    selectedLabel: String,
-    itemLabel: (T) -> String,
-    onSelect: (T) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { expanded = true }) {
-            Text(selectedLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Open list")
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            items.forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(itemLabel(item)) },
-                    onClick = {
-                        expanded = false
-                        onSelect(item)
-                    },
-                )
-            }
-        }
-    }
-}
-
-private val CompactButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-
-private fun formatSize(bytes: Long): String = when {
-    bytes < 0 -> "?"
-    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    else -> "%.1f MB".format(bytes / (1024f * 1024f))
-}
+        is ModelState.Ready -> "${m.inputWidth}x${m.inputHeight}, ${m.numClasses} classes on${m.accelerator.label}" +
