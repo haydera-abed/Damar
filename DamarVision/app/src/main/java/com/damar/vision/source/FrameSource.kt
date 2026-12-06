@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 enum class SourceType(val label: String) {
     CAMERA("Internal camera"),
     UVC("USB capture card"),
+    PC_STREAM("PC stream"),
 }
 
 /** Lifecycle of a [FrameSource]. */
@@ -49,7 +50,7 @@ data class StreamInfo(
  * the frame last closes it.
  */
 class Frame internal constructor(
-    private val pooled: PooledBitmap,
+    private val pooled: PooledBitmap?,
     /** Capture time in [System.nanoTime] units. */
     val timestampNanos: Long,
     /** Full frame size in display orientation. */
@@ -58,6 +59,7 @@ class Frame internal constructor(
     /** The area of the full frame that [bitmap] shows, in display-orientation pixels. */
     val roiInSource: Rect,
     val sourceType: SourceType,
+    private val ownedBitmap: Bitmap? = null,
 ) : AutoCloseable {
 
     private var closed = false
@@ -66,13 +68,14 @@ class Frame internal constructor(
     val bitmap: Bitmap
         get() {
             check(!closed) { "Frame already closed" }
-            return pooled.bitmap
+            return pooled?.bitmap ?: checkNotNull(ownedBitmap)
         }
 
     override fun close() {
         if (closed) return
         closed = true
-        pooled.release()
+        pooled?.release()
+        ownedBitmap?.recycle()
     }
 }
 
@@ -86,7 +89,7 @@ sealed interface PreviewTarget {
     /** A CameraX `PreviewView` provider; only [CameraXSource] can use it. */
     data class CameraXSurfaceProvider(val provider: Preview.SurfaceProvider) : PreviewTarget
 
-    /** A plain surface (SurfaceView or TextureView); only [UvcCaptureSource] can use it. */
+    /** A plain surface (SurfaceView or TextureView); used by [UvcCaptureSource] and [PcStreamSource]. */
     data class PlainSurface(val surface: Surface, val width: Int, val height: Int) : PreviewTarget
 }
 
