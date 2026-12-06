@@ -61,11 +61,6 @@ data class PipelineStats(
 
 /**
  * Connects a frame source to the detector.
- *
- * Capture threads call [onFrame]; the newest frame goes into a one-slot mailbox and any frame still
- * waiting there is dropped, so latency never grows when inference is slower than capture. One
- * dedicated thread owns the [YoloDetector] (as the GPU delegate requires) and runs everything model-
- * related: loading, switching and inference.
  */
 class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
 
@@ -83,7 +78,7 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
     private val latencyEma = Ema()
     private val dropped = AtomicLong()
 
-    @Volatile var confidenceThreshold = 0.35f
+    @Volatile var confidenceThreshold = 0.45f
         set(value) {
             field = value.coerceIn(0.01f, 0.99f)
         }
@@ -101,6 +96,14 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
 
     /** Suppress overlapping boxes across classes rather than within each class. */
     @Volatile var classAgnosticNms = false
+
+    // --- إعدادات استبعاد شخصيتك (نسب من 0.0 إلى 1.0 داخل الـ ROI) ---
+    @Volatile var excludeSelf = true
+    @Volatile var excludeLeftNorm = 0.0f
+    @Volatile var excludeRightNorm = 0.60f
+    @Volatile var excludeTopNorm = 0.62f
+    @Volatile var excludeBottomNorm = 1.0f
+    @Volatile var maxTargetWidthNorm = 0.55f
 
     /** Optional bridge that forwards the primary detection to the HID mouse controller. */
     @Volatile var aimBridge: AimBridge? = null
@@ -150,7 +153,6 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
             } catch (t: Throwable) {
                 Log.e(TAG, "Loading ${spec.name} failed", t)
                 val reason = t.message ?: t.javaClass.simpleName
-                // The previous detector, if any, keeps running.
                 _model.value = ModelState.Failed(
                     spec,
                     if (previous != null) "$reason (still running ${previous.spec.name})" else reason,
@@ -187,7 +189,6 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
             val frame = mailbox.getAndSet(null)
             if (frame == null) {
                 drainScheduled.set(false)
-                // A frame may have landed between the empty read and clearing the flag.
                 if (mailbox.get() == null || !drainScheduled.compareAndSet(false, true)) return
                 continue
             }
@@ -198,7 +199,7 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
     private fun process(frame: Frame) {
         val bitmap = frame.bitmap
         val det = detector
-        val output = if (det != null && detectionEnabled) {
+        val rawOutput = if (det != null && detectionEnabled) {
             det.confidenceThreshold = confidenceThreshold
             det.iouThreshold = iouThreshold
             det.classAgnosticNms = classAgnosticNms
@@ -212,6 +213,8 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
         } else {
             DetectionOutput.empty(bitmap.width, bitmap.height)
         }
+
+        val output = filterSelfDetections(rawOutput)
 
         aimBridge?.onDetection(output)
 
@@ -239,6 +242,32 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
             latencyMs = latencyEma.value,
             droppedFrames = dropped.get(),
         )
+    }
+
+    /** يستبعد المربعات الواقعة في منطقة شخصيتك أو الكبيرة جداً (قريبة من الكاميرا). */
+    private fun filterSelfDetections(output: DetectionOutput): DetectionOutput {
+        if (!excludeSelf || output.detections.isEmpty()) return output
+
+        val imgW = output.imageWidth.toFloat().coerceAtLeast(1f)
+        val imgH = output.imageHeight.toFloat().coerceAtLeast(1f)
+
+        val filtered = output.detections.filter { d ->
+            val cxNorm = d.centerX / imgW
+            val cyNorm = d.centerY / imgH
+            val widthNorm = d.width / imgW
+
+            val inSelfZone = cxNorm in excludeLeftNorm..excludeRightNorm &&
+                             cyNorm in excludeTopNorm..excludeBottomNorm
+            val isTooLarge = widthNorm > maxTargetWidthNorm
+
+            !inSelfZone && !isTooLarge
+        }
+
+        return if (filtered.size == output.detections.size) {
+            output
+        } else {
+            output.copy(detections = filtered)
+        }
     }
 
     private companion object {
