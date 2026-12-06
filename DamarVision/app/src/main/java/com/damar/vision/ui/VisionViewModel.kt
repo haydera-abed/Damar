@@ -4,8 +4,6 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.damar.hidcontroller.HidMouseControllerFactory
-import com.damar.hidcontroller.TransportMode
 import com.damar.vision.detector.Accelerator
 import com.damar.vision.detector.DetectorOptions
 import com.damar.vision.detector.ModelRepository
@@ -13,8 +11,6 @@ import com.damar.vision.detector.ModelSpec
 import com.damar.vision.image.RoiConfig
 import com.damar.vision.net.LocalAddresses
 import com.damar.vision.net.ModelUploadServer
-import com.damar.vision.pipeline.AimBridge
-import com.damar.vision.pipeline.AimConfig
 import com.damar.vision.pipeline.ModelState
 import com.damar.vision.pipeline.VisionPipeline
 import com.damar.vision.settings.AppSettings
@@ -61,8 +57,6 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
 
     val repository = ModelRepository(app)
     val pipeline = VisionPipeline(repository)
-    val hidController = HidMouseControllerFactory.create(app)
-    val aimBridge = AimBridge(hidController)
     private val store = SettingsStore(app)
 
     val settings: StateFlow<AppSettings> = store.settings
@@ -105,7 +99,6 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, UploadUiState())
 
     init {
-        pipeline.aimBridge = aimBridge
         viewModelScope.launch {
             classFilter.collect { f ->
                 pipeline.enabledClasses = f?.takeIf { it.disabled.isNotEmpty() }
@@ -124,14 +117,6 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun update(transform: (AppSettings) -> AppSettings) = store.update(transform)
-
-    fun setAimConfig(config: AimConfig) {
-        aimBridge.config = config
-    }
-
-    fun setHidMode(mode: TransportMode) {
-        hidController.setMode(mode)
-    }
 
     /** Rescans every model folder. With [loadSelected], also loads the saved model (or the first one). */
     fun refreshModels(loadSelected: Boolean = false) {
@@ -196,4 +181,34 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
     /** Server thread: a file arrived. */
     private fun onFileUploaded(file: File) {
         viewModelScope.launch {
-            _models.value = withContext(Dispatch
+            _models.value = withContext(Dispatchers.IO) { repository.scan() }
+            _messages.tryEmit("Received ${file.name} over Wi-Fi")
+            // New class names for the model in use, or a new copy of it: reload so they take effect.
+            val current = (pipeline.model.value as? ModelState.Ready)?.spec ?: return@launch
+            val sameModel = file.absolutePath == current.path
+            val itsLabels = file.name.endsWith(".txt", ignoreCase = true) &&
+                file.absolutePath.substringBeforeLast('.') == current.path.substringBeforeLast('.')
+            if (sameModel || itsLabels) load(current)
+        }
+    }
+
+    private fun currentSpec(): ModelSpec? = when (val m = pipeline.model.value) {
+        is ModelState.Ready -> m.spec
+        is ModelState.Loading -> m.spec
+        is ModelState.Failed -> m.spec
+        ModelState.None -> _models.value.firstOrNull { it.id == settings.value.modelId }
+    }
+
+    private fun load(spec: ModelSpec) {
+        pipeline.loadModel(spec, DetectorOptions(accelerator = settings.value.accelerator))
+    }
+
+    override fun onCleared() {
+        uploadServer.stop()
+        pipeline.release()
+    }
+
+    private companion object {
+        const val DEFAULT_INPUT = 320
+    }
+}
