@@ -33,6 +33,10 @@ data class AimConfig(
     // تنبؤ بمسار الهدف عبر تتبع السرعة
     val velocityScale: Float = 0.3f,
     val velocityAlpha: Float = 0.35f,
+    // تريجر بوت: نصف قطر نقطة التصويب للضغط (أدق من المربع)
+    val triggerRadiusPx: Float = 20f,
+    // تعويض ارتداد Y بعد الضغط: موجب = للأسفل، سالب = للأعلى
+    val recoilCompYPx: Float = 0f,
 )
 
 class AimBridge(
@@ -46,6 +50,7 @@ class AimBridge(
     private var lostFrames: Int = 0
     private var velX: Float = 0f
     private var velY: Float = 0f
+    private var recoilFramesLeft: Int = 0
 
     fun onDetection(output: DetectionOutput) {
         val cfg = config
@@ -100,10 +105,10 @@ class AimBridge(
             lockedY = aimY
             lostFrames = 0
         } else if (lockedX != null && lockedY != null && lostFrames < cfg.maxLostFrames) {
-            // الاحتفاظ بآخر موقع للهدف لمنع انقطاع التتبع عند وميض المربع
+            // تنبؤ بموقع الهدف من سرعته عند فقدانه مؤقتاً
             lostFrames++
-            aimX = lockedX!!
-            aimY = lockedY!!
+            aimX = lockedX!! + velX * lostFrames
+            aimY = lockedY!! + velY * lostFrames
         } else {
             resetLock()
             return
@@ -116,18 +121,21 @@ class AimBridge(
         val dy = predY - roiCenterY
         val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
 
+        // تعويض الارتداد: أضف offset Y بعد الضغط
+        val recoilY = if (recoilFramesLeft > 0) { recoilFramesLeft--; cfg.recoilCompYPx } else 0f
+
         if (distance > cfg.deadzonePx) {
             val moveX = (dx * cfg.aimSpeed).coerceIn(-cfg.maxStepPx, cfg.maxStepPx)
-            val moveY = (dy * cfg.aimSpeed).coerceIn(-cfg.maxStepPx, cfg.maxStepPx)
+            val moveY = ((dy + recoilY) * cfg.aimSpeed).coerceIn(-cfg.maxStepPx, cfg.maxStepPx)
             hidController.move(moveX, moveY)
         }
 
-        // 4. التريجر بوت (فقط عند وجود كشف فعلي في الإطار الحالي)
+        // 4. التريجر بوت — يضغط عند وقوع نقطة الكروس هير ضمن نصف قطر نقطة التصويب
         if (cfg.triggerbotEnabled && chosen != null) {
-            val isInsideBox = roiCenterX in chosen.left..chosen.right &&
-                              roiCenterY in chosen.top..chosen.bottom
-            if (isInsideBox) {
+            val distToAimPt = hypot((aimX - roiCenterX).toDouble(), (aimY - roiCenterY).toDouble()).toFloat()
+            if (distToAimPt < cfg.triggerRadiusPx) {
                 hidController.click(MouseButton.LEFT)
+                if (cfg.recoilCompYPx != 0f) recoilFramesLeft = 3
             }
         }
     }
@@ -176,5 +184,6 @@ class AimBridge(
         lostFrames = 0
         velX = 0f
         velY = 0f
+        recoilFramesLeft = 0
     }
 }

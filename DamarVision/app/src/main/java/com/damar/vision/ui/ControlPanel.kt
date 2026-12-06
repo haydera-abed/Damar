@@ -196,6 +196,22 @@ private fun AimHidSection(
     LabeledSwitch("Triggerbot", cfg.triggerbotEnabled) { on ->
         onAimConfig(cfg.copy(triggerbotEnabled = on))
     }
+    if (cfg.triggerbotEnabled) {
+        LabeledSlider(
+            label = "Trigger radius",
+            value = cfg.triggerRadiusPx,
+            valueText = "${cfg.triggerRadiusPx.roundToInt()} px",
+            range = 5f..80f,
+            steps = 14,
+        ) { v -> onAimConfig(cfg.copy(triggerRadiusPx = v)) }
+        LabeledSlider(
+            label = "Recoil comp Y",
+            value = cfg.recoilCompYPx,
+            valueText = if (cfg.recoilCompYPx == 0f) "off" else "${cfg.recoilCompYPx.roundToInt()} px",
+            range = -50f..50f,
+            steps = 19,
+        ) { v -> onAimConfig(cfg.copy(recoilCompYPx = v)) }
+    }
     LabeledSwitch("Exclude self", cfg.excludeSelf) { on ->
         onAimConfig(cfg.copy(excludeSelf = on))
     }
