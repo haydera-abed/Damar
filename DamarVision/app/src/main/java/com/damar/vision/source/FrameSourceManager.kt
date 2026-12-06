@@ -8,24 +8,16 @@ import androidx.lifecycle.LifecycleOwner
 import com.damar.vision.image.RoiConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 
 /**
- * Owns both inputs and keeps exactly one of them running, feeding [consumer].
- *
- * - [switchTo] hot-swaps the input: the old source is stopped (releasing the camera or USB device)
- *   before the new one starts, and the ROI and preview settings carry over.
- * - With [autoSwitchToUsb] on, plugging in a capture card switches to it and unplugging the active card
- *   switches back to the internal camera.
- *
- * Create and drive it from the main thread; [scope] should be tied to the UI lifecycle
- * (e.g. `lifecycleScope`).
+ * Owns all inputs and keeps exactly one of them running, feeding [consumer].
  */
 class FrameSourceManager(
     context: Context,
@@ -37,6 +29,7 @@ class FrameSourceManager(
     val usbMonitor = UvcDeviceMonitor(context)
     val camera = CameraXSource(context, lifecycleOwner, initialRoi)
     val uvc = UvcCaptureSource(context, initialRoi)
+    val pcStream = PcStreamSource(initialRoi)
 
     private val _active = MutableStateFlow<SourceType?>(null)
     /** The input that is running, or null when stopped. */
@@ -52,6 +45,7 @@ class FrameSourceManager(
     private var roi = initialRoi
     private var cameraPreview: PreviewTarget.CameraXSurfaceProvider? = null
     private var uvcPreview: PreviewTarget.PlainSurface? = null
+    private var pcStreamPreview: PreviewTarget.PlainSurface? = null
     private var started = false
     /** Which input to return to when it is not the user's explicit choice. */
     private var preferred = SourceType.CAMERA
@@ -145,6 +139,7 @@ class FrameSourceManager(
         roi = config
         camera.updateRoi(config)
         uvc.updateRoi(config)
+        pcStream.updateRoi(config)
     }
 
     val currentRoi: RoiConfig get() = roi
@@ -161,17 +156,25 @@ class FrameSourceManager(
         uvc.setPreviewTarget(target)
     }
 
-    /** Stops everything and frees both inputs. The manager cannot be used afterwards. */
+    @MainThread
+    fun setPcStreamPreview(target: PreviewTarget.PlainSurface?) {
+        pcStreamPreview = target
+        pcStream.setPreviewTarget(target)
+    }
+
+    /** Stops everything and frees all inputs. The manager cannot be used afterwards. */
     @MainThread
     fun release() {
         stop()
         camera.release()
         uvc.release()
+        pcStream.release()
     }
 
     private fun sourceFor(type: SourceType): FrameSource = when (type) {
         SourceType.CAMERA -> camera
         SourceType.UVC -> uvc
+        SourceType.PC_STREAM -> pcStream
     }
 
     @MainThread
@@ -184,6 +187,7 @@ class FrameSourceManager(
         when (type) {
             SourceType.CAMERA -> camera.setPreviewTarget(cameraPreview)
             SourceType.UVC -> uvc.setPreviewTarget(uvcPreview)
+            SourceType.PC_STREAM -> pcStream.setPreviewTarget(pcStreamPreview)
         }
         _active.value = type
         next.start(consumer)
