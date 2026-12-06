@@ -43,6 +43,9 @@ class ModelRepository(context: Context) {
     /** Private folder for imported models. */
     val importDir: File = File(appContext.filesDir, MODELS_DIR)
 
+    /** Writes imports and Wi-Fi uploads into [importDir]. */
+    val uploadStore = ModelFileStore(importDir)
+
     /** Shared, user-visible folder, or null when external storage is unavailable. */
     val externalDir: File? = appContext.getExternalFilesDir(MODELS_DIR)
 
@@ -98,20 +101,11 @@ class ModelRepository(context: Context) {
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             ?: uri.lastPathSegment?.substringAfterLast('/')
             ?: throw IOException("Cannot determine the file name of $uri")
-        val name = File(displayName).name // strips any path components
-        if (!isModelFile(name)) throw IOException("$name is not a .tflite model")
-
-        importDir.mkdirs()
-        val target = File(importDir, name)
-        val tmp = File(importDir, "$name.part")
-        resolver.openInputStream(uri)?.use { input ->
-            tmp.outputStream().use { output -> input.copyTo(output, 1 shl 16) }
-        } ?: throw IOException("Cannot open $uri")
-        if (!tmp.renameTo(target)) {
-            tmp.delete()
-            throw IOException("Cannot move the imported model into place")
-        }
-        return ModelSpec(name, ModelSpec.Location.FILE, target.absolutePath, target.length())
+        val name = File(displayName).name // the picker's display name may carry path-like text
+        if (!ModelFileStore.isModel(name)) throw IOException("$name is not a .tflite model")
+        val saved = resolver.openInputStream(uri)?.use { input -> uploadStore.save(name, input) }
+            ?: throw IOException("Cannot open $uri")
+        return ModelSpec(saved.name, ModelSpec.Location.FILE, saved.absolutePath, saved.length())
     }
 
     /** Deletes an imported or external model. Models bundled as assets cannot be deleted. */
@@ -121,10 +115,9 @@ class ModelRepository(context: Context) {
         return File(spec.path).delete()
     }
 
-    private fun isModelFile(name: String) = MODEL_EXTENSIONS.any { name.endsWith(it, ignoreCase = true) }
+    private fun isModelFile(name: String) = ModelFileStore.isModel(name)
 
     companion object {
         const val MODELS_DIR = "models"
-        private val MODEL_EXTENSIONS = listOf(".tflite", ".lite")
     }
 }

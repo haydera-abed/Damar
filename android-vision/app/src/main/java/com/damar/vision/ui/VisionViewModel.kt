@@ -9,6 +9,8 @@ import com.damar.vision.detector.DetectorOptions
 import com.damar.vision.detector.ModelRepository
 import com.damar.vision.detector.ModelSpec
 import com.damar.vision.image.RoiConfig
+import com.damar.vision.net.LocalAddresses
+import com.damar.vision.net.ModelUploadServer
 import com.damar.vision.pipeline.ModelState
 import com.damar.vision.pipeline.VisionPipeline
 import com.damar.vision.settings.AppSettings
@@ -26,7 +28,26 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.roundToInt
+
+/** Classes of the loaded model and which are switched off. */
+data class ClassFilterState(
+    val modelId: String,
+    /** One entry per class id. */
+    val labels: List<String>,
+    val disabled: Set<Int>,
+) {
+    val enabledCount: Int get() = labels.size - disabled.count { it in labels.indices }
+}
+
+/** Wi-Fi upload server, as the panel shows it. */
+data class UploadUiState(
+    val running: Boolean = false,
+    /** Full addresses to open on a PC, token included; empty when no LAN address was found. */
+    val urls: List<String> = emptyList(),
+    val error: String? = null,
+)
 
 /**
  * Holds what outlives the screen: the inference pipeline, the user's settings and the model list.
@@ -58,7 +79,32 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
         RoiConfig(outputSize = lastInputSize, cropSize = (lastInputSize * s.cropScale).roundToInt())
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, RoiConfig(DEFAULT_INPUT))
 
+    /** Classes of the loaded model with the user's per-model selection; null while no model is ready. */
+    val classFilter: StateFlow<ClassFilterState?> = combine(pipeline.model, settings) { model, s ->
+        if (model !is ModelState.Ready) return@combine null
+        val labels = List(model.numClasses) { model.labels.getOrNull(it) ?: "class $it" }
+        ClassFilterState(model.spec.id, labels, s.disabledFor(model.spec.id))
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val uploadServer = ModelUploadServer(repository.uploadStore, onUploaded = ::onFileUploaded)
+    private val lanAddresses = MutableStateFlow<List<String>>(emptyList())
+
+    val upload: StateFlow<UploadUiState> = combine(uploadServer.state, lanAddresses) { state, ips ->
+        when (state) {
+            ModelUploadServer.State.Stopped -> UploadUiState()
+            is ModelUploadServer.State.Failed -> UploadUiState(error = state.message)
+            is ModelUploadServer.State.Running ->
+                UploadUiState(running = true, urls = ips.map { "http://$it:${state.port}/?t=${state.token}" })
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, UploadUiState())
+
     init {
+        viewModelScope.launch {
+            classFilter.collect { f ->
+                pipeline.enabledClasses = f?.takeIf { it.disabled.isNotEmpty() }
+                    ?.let { BooleanArray(it.labels.size) { id -> id !in f.disabled } }
+            }
+        }
         viewModelScope.launch {
             settings.collect { s ->
                 pipeline.confidenceThreshold = s.confidence
@@ -107,6 +153,45 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Switch one class of the loaded model on or off. */
+    fun toggleClass(classId: Int) {
+        val f = classFilter.value ?: return
+        val disabled = if (classId in f.disabled) f.disabled - classId else f.disabled + classId
+        update { it.withDisabled(f.modelId, disabled) }
+    }
+
+    /** Switch every class of the loaded model on ([enabled]) or off. */
+    fun setAllClasses(enabled: Boolean) {
+        val f = classFilter.value ?: return
+        update { it.withDisabled(f.modelId, if (enabled) emptySet() else f.labels.indices.toSet()) }
+    }
+
+    /** Start or stop the Wi-Fi upload server. */
+    fun setUploadServer(on: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (on) {
+                lanAddresses.value = LocalAddresses.lanIpv4()
+                uploadServer.start()
+            } else {
+                uploadServer.stop()
+            }
+        }
+    }
+
+    /** Server thread: a file arrived. */
+    private fun onFileUploaded(file: File) {
+        viewModelScope.launch {
+            _models.value = withContext(Dispatchers.IO) { repository.scan() }
+            _messages.tryEmit("Received ${file.name} over Wi-Fi")
+            // New class names for the model in use, or a new copy of it: reload so they take effect.
+            val current = (pipeline.model.value as? ModelState.Ready)?.spec ?: return@launch
+            val sameModel = file.absolutePath == current.path
+            val itsLabels = file.name.endsWith(".txt", ignoreCase = true) &&
+                file.absolutePath.substringBeforeLast('.') == current.path.substringBeforeLast('.')
+            if (sameModel || itsLabels) load(current)
+        }
+    }
+
     private fun currentSpec(): ModelSpec? = when (val m = pipeline.model.value) {
         is ModelState.Ready -> m.spec
         is ModelState.Loading -> m.spec
@@ -119,6 +204,7 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        uploadServer.stop()
         pipeline.release()
     }
 

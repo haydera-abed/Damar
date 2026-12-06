@@ -40,6 +40,24 @@ class Candidates(initialCapacity: Int = 256) {
         }
     }
 
+    /**
+     * Drops every candidate whose class is switched off in [enabled] (index = class id; ids beyond its
+     * end stay enabled), compacting in place and keeping order.
+     */
+    fun retainClasses(enabled: BooleanArray) {
+        var w = 0
+        for (r in 0 until size) {
+            val cls = classId[r]
+            if (cls < enabled.size && !enabled[cls]) continue
+            if (w != r) {
+                x1[w] = x1[r]; y1[w] = y1[r]; x2[w] = x2[r]; y2[w] = y2[r]
+                score[w] = score[r]; classId[w] = cls
+            }
+            w++
+        }
+        size = w
+    }
+
     /** Largest absolute coordinate, used to tell normalized (<= ~1) from pixel boxes. */
     fun maxCoordinate(): Float {
         var m = 0f

@@ -40,6 +40,12 @@ class SettingsStore(context: Context) {
             showCrosshair = prefs.getBoolean(K_CROSSHAIR, d.showCrosshair),
             showHud = prefs.getBoolean(K_HUD, d.showHud),
             panelExpanded = prefs.getBoolean(K_PANEL, d.panelExpanded),
+            disabledClasses = prefs.all.entries
+                .filter { it.key.startsWith(K_DISABLED_PREFIX) }
+                .associate { (key, value) ->
+                    key.removePrefix(K_DISABLED_PREFIX) to decodeIds(value as? String)
+                }
+                .filterValues { it.isNotEmpty() },
         )
     }
 
@@ -59,7 +65,15 @@ class SettingsStore(context: Context) {
         putBoolean(K_CROSSHAIR, s.showCrosshair)
         putBoolean(K_HUD, s.showHud)
         putBoolean(K_PANEL, s.panelExpanded)
+        // One key per model; drop keys of models whose classes are all enabled again.
+        prefs.all.keys.filter { it.startsWith(K_DISABLED_PREFIX) }
+            .filter { it.removePrefix(K_DISABLED_PREFIX) !in s.disabledClasses }
+            .forEach { remove(it) }
+        s.disabledClasses.forEach { (model, ids) -> putString(K_DISABLED_PREFIX + model, ids.sorted().joinToString(",")) }
     }
+
+    private fun decodeIds(text: String?): Set<Int> =
+        text.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it >= 0 }.toSet()
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
         name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
@@ -80,5 +94,6 @@ class SettingsStore(context: Context) {
         const val K_CROSSHAIR = "show_crosshair"
         const val K_HUD = "show_hud"
         const val K_PANEL = "panel_expanded"
+        const val K_DISABLED_PREFIX = "disabled_classes:"
     }
 }

@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -74,20 +78,25 @@ data class PanelState(
     val roi: RoiConfig,
     /** Shorter side of the current stream, which bounds the ROI crop; null when not streaming. */
     val streamShortSide: Int?,
+    val classFilter: ClassFilterState? = null,
+    val upload: UploadUiState = UploadUiState(),
 )
 
 /** What the panel can ask for. */
 class PanelActions(
-    val onSource: (SourceType) -> Unit,
-    val onFrontCamera: (Boolean) -> Unit,
-    val onAutoSwitchUsb: (Boolean) -> Unit,
-    val onUsbDevice: (UsbDevice) -> Unit,
-    val onRequestCameraPermission: () -> Unit,
-    val onModel: (ModelSpec) -> Unit,
-    val onImportModel: () -> Unit,
-    val onRescanModels: () -> Unit,
-    val onAccelerator: (Accelerator) -> Unit,
-    val onSettings: ((AppSettings) -> AppSettings) -> Unit,
+    val onSource: (SourceType) -> Unit = {},
+    val onFrontCamera: (Boolean) -> Unit = {},
+    val onAutoSwitchUsb: (Boolean) -> Unit = {},
+    val onUsbDevice: (UsbDevice) -> Unit = {},
+    val onRequestCameraPermission: () -> Unit = {},
+    val onModel: (ModelSpec) -> Unit = {},
+    val onImportModel: () -> Unit = {},
+    val onRescanModels: () -> Unit = {},
+    val onAccelerator: (Accelerator) -> Unit = {},
+    val onSettings: ((AppSettings) -> AppSettings) -> Unit = {},
+    val onToggleClass: (Int) -> Unit = {},
+    val onAllClasses: (Boolean) -> Unit = {},
+    val onUploadServer: (Boolean) -> Unit = {},
 )
 
 /**
@@ -144,20 +153,21 @@ fun ControlPanel(
                     .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
             ) {
                 val wide = maxWidth >= 720.dp
-                if (wide) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        Section("Input", Modifier.weight(1f)) { InputSection(state, actions) }
-                        Section("Model", Modifier.weight(1.1f)) { ModelSection(state, actions) }
-                        Section("Detection", Modifier.weight(1.2f)) { DetectionSection(state, actions) }
-                        Section("Display", Modifier.weight(0.8f)) { DisplaySection(s, actions) }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (wide) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Section("Input", Modifier.weight(1f)) { InputSection(state, actions) }
+                            Section("Model", Modifier.weight(1.1f)) { ModelSection(state, actions) }
+                            Section("Detection", Modifier.weight(1.2f)) { DetectionSection(state, actions) }
+                            Section("Display", Modifier.weight(0.8f)) { DisplaySection(s, actions) }
+                        }
+                    } else {
                         Section("Input") { InputSection(state, actions) }
                         Section("Model") { ModelSection(state, actions) }
                         Section("Detection") { DetectionSection(state, actions) }
                         Section("Display") { DisplaySection(s, actions) }
                     }
+                    state.classFilter?.let { ClassesSection(it, actions) }
                 }
             }
         }
@@ -277,6 +287,92 @@ private fun ModelSection(state: PanelState, actions: PanelActions) {
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
+    UploadControls(state.upload, actions)
+}
+
+@Composable
+private fun UploadControls(upload: UploadUiState, actions: PanelActions) {
+    LabeledSwitch("Wi-Fi upload", upload.running, actions.onUploadServer)
+    when {
+        upload.error != null -> Text(
+            upload.error,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        upload.running && upload.urls.isEmpty() -> Text(
+            "Running, but no Wi-Fi address found. Join a Wi-Fi network or turn on the hotspot.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        upload.running -> {
+            Text(
+                "Open on a computer on the same network:",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SelectionContainer {
+                Column {
+                    upload.urls.forEach { url ->
+                        Text(
+                            url,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassesSection(filter: ClassFilterState, actions: PanelActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "CLASSES",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "${filter.enabledCount} of ${filter.labels.size} shown",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { actions.onAllClasses(true) }, contentPadding = CompactButtonPadding) { Text("All") }
+            TextButton(onClick = { actions.onAllClasses(false) }, contentPadding = CompactButtonPadding) { Text("None") }
+        }
+        if (filter.labels.isEmpty()) {
+            Text(
+                "This model does not say how many classes it has; add a .txt label file to filter.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            filter.labels.forEachIndexed { id, label ->
+                val on = id !in filter.disabled
+                FilterChip(
+                    selected = on,
+                    onClick = { actions.onToggleClass(id) },
+                    label = { Text(label) },
+                    leadingIcon = {
+                        Box(
+                            Modifier
+                                .size(10.dp)
+                                .background(
+                                    if (on) colorForClass(id) else colorForClass(id).copy(alpha = 0.3f),
+                                    CircleShape,
+                                ),
+                        )
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable

@@ -19,8 +19,23 @@ Android jars from Maven Central on first run; pass `-ProbolectricRepo=<maven url
 
 ## Models
 
-Drop `.tflite` YOLO exports into `app/src/main/assets/models/`, or copy them at runtime to
-`Android/data/com.damar.vision/files/models/`. See `app/src/main/assets/models/README.md`.
+Drop `.tflite` YOLO exports into `app/src/main/assets/models/`, or add them at runtime without
+rebuilding:
+
+- **Import** in the control panel (system file picker);
+- **Wi-Fi upload**: switch it on in the Model section and open the address it shows
+  (`http://<phone-ip>:8080/?t=<token>`) on a computer on the same network, then drag `.tflite` files
+  (and optional `.txt` label files of the same name) onto the page. The server is off by default,
+  needs the per-session token in the URL, and stops when the app goes to the background;
+- copy to `Android/data/com.damar.vision/files/models/` over USB.
+
+See `app/src/main/assets/models/README.md` for exporting and label files.
+
+## Class filtering
+
+The Classes section of the control panel lists the loaded model's classes; tap a chip to hide or show
+that class, or use All / None. The selection is saved per model. Disabled classes are removed inside
+the detector before NMS, so they are never drawn or counted and never suppress an enabled class.
 
 ## Layout
 
@@ -51,8 +66,13 @@ app/src/main/java/com/damar/vision/
 │   ├── YoloOutputDecoder.kt     YOLOv8/11, YOLOv5 and end-to-end output layouts
 │   ├── Nms.kt, Candidates.kt    Allocation-free NMS
 │   ├── ModelRepository.kt       Model discovery (assets, private, external) and import
+│   ├── ModelFileStore.kt        Validated, atomic writes of model and label files
 │   ├── ModelMetadata.kt         Class names embedded by Ultralytics exports
 │   └── Detection.kt             Result types
+├── net/
+│   ├── ModelUploadServer.kt     Token-protected local HTTP server for Wi-Fi model upload
+│   ├── UploadPage.kt            The drag-and-drop page it serves
+│   └── LocalAddresses.kt        The phone's LAN IPv4 addresses
 ├── pipeline/VisionPipeline.kt   Latest-frame mailbox and inference thread
 └── util/                        FPS meter, EMA, thread helpers
 ```

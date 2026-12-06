@@ -47,6 +47,8 @@ fun VisionScreen(
     val models by vm.models.collectAsStateWithLifecycle()
     val model by vm.pipeline.model.collectAsStateWithLifecycle()
     val roi by vm.roiConfig.collectAsStateWithLifecycle()
+    val classFilter by vm.classFilter.collectAsStateWithLifecycle()
+    val upload by vm.upload.collectAsStateWithLifecycle()
     // Statistics change every frame; four updates a second is readable and cheap.
     val stats by remember(vm) { vm.pipeline.stats.sample(250) }.collectAsStateWithLifecycle(PipelineStats())
     val detectionCount by remember(vm) { vm.pipeline.results.sample(250) }
@@ -112,6 +114,8 @@ fun VisionScreen(
                     model = model,
                     roi = roi,
                     streamShortSide = stream?.let { minOf(it.width, it.height) },
+                    classFilter = classFilter,
+                    upload = upload,
                 ),
                 actions = actions,
                 modifier = Modifier.align(Alignment.BottomCenter),

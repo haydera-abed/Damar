@@ -66,6 +66,12 @@ class YoloDetector private constructor(
     @Volatile var iouThreshold: Float = 0.45f
     @Volatile var classAgnosticNms: Boolean = false
 
+    /**
+     * Classes to report. Index = class id; null (the default) enables every class. Applied before NMS,
+     * so a disabled class can never suppress an enabled one.
+     */
+    @Volatile var enabledClasses: BooleanArray? = null
+
     val inputWidth: Int
     val inputHeight: Int
     private val inputIsNchw: Boolean
@@ -163,6 +169,7 @@ class YoloDetector private constructor(
 
         readOutput()
         decoder.decode(outputFloats, inputWidth, inputHeight, confidenceThreshold, candidates)
+        enabledClasses?.let(candidates::retainClasses)
         nms.iouThreshold = iouThreshold
         nms.classAgnostic = classAgnosticNms
         val keep = nms.run(candidates)

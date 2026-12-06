@@ -27,7 +27,15 @@ data class AppSettings(
     val showCrosshair: Boolean = true,
     val showHud: Boolean = true,
     val panelExpanded: Boolean = true,
+    /** Per model ([com.damar.vision.detector.ModelSpec.id]): class ids switched off. Absent = all on. */
+    val disabledClasses: Map<String, Set<Int>> = emptyMap(),
 ) {
+    fun disabledFor(modelId: String?): Set<Int> = modelId?.let { disabledClasses[it] }.orEmpty()
+
+    /** Copy with [modelId]'s disabled set replaced; an empty set removes the entry. */
+    fun withDisabled(modelId: String, disabled: Set<Int>): AppSettings =
+        copy(disabledClasses = if (disabled.isEmpty()) disabledClasses - modelId else disabledClasses + (modelId to disabled))
+
     companion object {
         const val CROP_SCALE_MIN = 1f
         const val CROP_SCALE_MAX = 4f

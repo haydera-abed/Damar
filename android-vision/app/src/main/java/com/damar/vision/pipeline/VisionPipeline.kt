@@ -96,6 +96,9 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
     /** Skip inference and only pass frames through (keeps FPS figures meaningful with no model). */
     @Volatile var detectionEnabled = true
 
+    /** Classes to report (index = class id), or null for all. See [YoloDetector.enabledClasses]. */
+    @Volatile var enabledClasses: BooleanArray? = null
+
     /** Suppress overlapping boxes across classes rather than within each class. */
     @Volatile var classAgnosticNms = false
 
@@ -196,6 +199,7 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
             det.confidenceThreshold = confidenceThreshold
             det.iouThreshold = iouThreshold
             det.classAgnosticNms = classAgnosticNms
+            det.enabledClasses = enabledClasses
             try {
                 det.detect(bitmap)
             } catch (t: Throwable) {

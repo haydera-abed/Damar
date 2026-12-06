@@ -87,7 +87,7 @@ class UiSnapshotTest {
     }
 
     @Composable
-    private fun Scene(settings: AppSettings, cropSide: Int) {
+    private fun Scene(settings: AppSettings, cropSide: Int, panelHeightFraction: Float = 0.4f) {
         val results = MutableStateFlow<PipelineResult?>(result(cropSide))
         DamarTheme {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -124,10 +124,12 @@ class UiSnapshotTest {
                             model = ready,
                             roi = RoiConfig(320, cropSide),
                             streamShortSide = 1080,
+                            classFilter = ClassFilterState(models[0].id, ready.labels, disabled = setOf(1, 4)),
+                            upload = UploadUiState(running = true, urls = listOf("http://192.168.1.42:8080/?t=k7m2q9xp")),
                         ),
-                        PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        PanelActions(),
                         Modifier.align(Alignment.BottomCenter),
-                        maxBodyHeight = (LocalConfiguration.current.screenHeightDp * 0.4f).dp,
+                        maxBodyHeight = (LocalConfiguration.current.screenHeightDp * panelHeightFraction).dp,
                     )
                 }
             }
@@ -168,6 +170,14 @@ class UiSnapshotTest {
     fun landscapeCollapsedWideRoi() {
         compose.setContent { Scene(AppSettings(panelExpanded = false, cropScale = 2f), cropSide = 640) }
         save("landscape_collapsed_wide_roi")
+    }
+
+    /** Panel opened tall enough to show the Wi-Fi upload block and the classes section. */
+    @Test
+    @Config(qualifiers = "w892dp-h620dp-land-xhdpi")
+    fun panelClassesAndUpload() {
+        compose.setContent { Scene(AppSettings(panelExpanded = true), cropSide = 320, panelHeightFraction = 0.85f) }
+        save("panel_classes_upload")
     }
 
     @Test

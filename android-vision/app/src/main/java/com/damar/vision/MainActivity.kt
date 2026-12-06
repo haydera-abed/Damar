@@ -86,6 +86,9 @@ class MainActivity : ComponentActivity() {
             onRescanModels = { vm.refreshModels() },
             onAccelerator = vm::setAccelerator,
             onSettings = vm::update,
+            onToggleClass = vm::toggleClass,
+            onAllClasses = vm::setAllClasses,
+            onUploadServer = vm::setUploadServer,
         )
 
         setContent {
@@ -107,6 +110,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         sources.stop()
+        // Never leave a port open while the app is out of sight.
+        vm.setUploadServer(false)
         super.onStop()
     }
 
