@@ -7,6 +7,8 @@ import com.damar.vision.detector.DetectionOutput
 import kotlin.math.hypot
 import kotlin.math.pow
 
+enum class AimLockStatus { IDLE, SEARCHING, LOCKED, PREDICTING }
+
 data class AimConfig(
     val enabled: Boolean = false,
     val triggerbotEnabled: Boolean = false,
@@ -45,8 +47,9 @@ data class AimConfig(
 class AimBridge(
     private val hidController: HidMouseController
 ) {
-    @Volatile
-    var config: AimConfig = AimConfig()
+    @Volatile var config: AimConfig = AimConfig()
+    @Volatile var lockStatus: AimLockStatus = AimLockStatus.IDLE
+        private set
 
     private var lockedX: Float? = null
     private var lockedY: Float? = null
@@ -58,6 +61,7 @@ class AimBridge(
     fun onDetection(output: DetectionOutput) {
         val cfg = config
         if (!cfg.enabled) {
+            lockStatus = AimLockStatus.IDLE
             resetLock()
             return
         }
@@ -96,12 +100,15 @@ class AimBridge(
             lockedX = aimX
             lockedY = aimY
             lostFrames = 0
+            lockStatus = AimLockStatus.LOCKED
         } else if (lockedX != null && lockedY != null && lostFrames < cfg.maxLostFrames) {
             // تنبؤ بموقع الهدف من سرعته عند فقدانه مؤقتاً
             lostFrames++
             aimX = lockedX!! + velX * lostFrames
             aimY = lockedY!! + velY * lostFrames
+            lockStatus = AimLockStatus.PREDICTING
         } else {
+            lockStatus = AimLockStatus.SEARCHING
             resetLock()
             return
         }

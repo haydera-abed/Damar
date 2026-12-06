@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.damar.hidcontroller.HidPermissions
 import com.damar.hidcontroller.TransportMode
+import com.damar.vision.pipeline.AimLockStatus
 import com.damar.vision.pipeline.PipelineStats
 import com.damar.vision.source.FrameSourceManager
 import com.damar.vision.source.SourceState
@@ -80,6 +81,12 @@ fun VisionScreen(
         while (true) {
             value = sources.activeMeasuredFps
             delay(500)
+        }
+    }
+    val aimLockStatus by produceState<AimLockStatus?>(null, vm) {
+        while (true) {
+            value = if (vm.aimBridge.config.enabled) vm.aimBridge.lockStatus else null
+            delay(100)
         }
     }
 
@@ -137,6 +144,7 @@ fun VisionScreen(
                         detectionCount = detectionCount?.output?.detections?.size ?: 0,
                         roiCrop = stream?.let { roi.effectiveCropSize(it.width, it.height) } ?: roi.cropSize,
                         roiOutput = roi.outputSize,
+                        aimLockStatus = aimLockStatus,
                     ),
                     Modifier.align(Alignment.TopStart).padding(10.dp),
                 )
