@@ -40,6 +40,8 @@ data class AimConfig(
     val pdKD: Float = 0.50f,
     // الحد الأدنى للفاصل الزمني بين الضغطات بالميلي ثانية (يمنع فيضان النقرات)
     val triggerCooldownMs: Long = 120L,
+    // ESP: إظهار الخطوط والألوان والمسافة على الـ overlay بشكل مستقل عن الـ aim
+    val espEnabled: Boolean = false,
 )
 
 class AimBridge(private val hidController: HidMouseController) {

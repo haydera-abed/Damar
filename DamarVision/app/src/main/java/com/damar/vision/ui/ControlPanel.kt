@@ -193,6 +193,9 @@ private fun AimHidSection(
     LabeledSwitch("Aim assist", cfg.enabled) { on ->
         onAimConfig(cfg.copy(enabled = on))
     }
+    LabeledSwitch("ESP overlay", cfg.espEnabled) { on ->
+        onAimConfig(cfg.copy(espEnabled = on))
+    }
     LabeledSwitch("Triggerbot", cfg.triggerbotEnabled) { on ->
         onAimConfig(cfg.copy(triggerbotEnabled = on))
     }

@@ -74,6 +74,7 @@ class SettingsStore(context: Context) {
                 minTargetHeightPx = prefs.getFloat(K_AIM_MIN_HEIGHT, d.aimConfig.minTargetHeightPx),
                 pdKD = prefs.getFloat(K_AIM_PD_KD, d.aimConfig.pdKD),
                 triggerCooldownMs = prefs.getLong(K_AIM_TRIGGER_COOLDOWN, d.aimConfig.triggerCooldownMs),
+                espEnabled = prefs.getBoolean(K_AIM_ESP, d.aimConfig.espEnabled),
             ),
         )
     }
@@ -120,6 +121,7 @@ class SettingsStore(context: Context) {
         putFloat(K_AIM_MIN_HEIGHT, s.aimConfig.minTargetHeightPx)
         putFloat(K_AIM_PD_KD, s.aimConfig.pdKD)
         putLong(K_AIM_TRIGGER_COOLDOWN, s.aimConfig.triggerCooldownMs)
+        putBoolean(K_AIM_ESP, s.aimConfig.espEnabled)
         // One key per model; drop keys of models whose classes are all enabled again.
         prefs.all.keys.filter { it.startsWith(K_DISABLED_PREFIX) }
             .filter { it.removePrefix(K_DISABLED_PREFIX) !in s.disabledClasses }
@@ -176,5 +178,6 @@ class SettingsStore(context: Context) {
         const val K_AIM_MIN_HEIGHT = "aim_min_height"
         const val K_AIM_PD_KD = "aim_pd_kd"
         const val K_AIM_TRIGGER_COOLDOWN = "aim_trigger_cooldown"
+        const val K_AIM_ESP = "aim_esp"
     }
 }

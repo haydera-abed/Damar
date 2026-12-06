@@ -130,7 +130,7 @@ fun VisionScreen(
                     showFovCircle = settings.aimConfig.enabled,
                     fovRadiusPx = settings.aimConfig.fovRadiusPx,
                     aimEnabled = settings.aimConfig.enabled,
-                    showEsp = settings.aimConfig.enabled,
+                    showEsp = settings.aimConfig.espEnabled,
                 ),
                 modifier = Modifier.fillMaxSize(),
             )
