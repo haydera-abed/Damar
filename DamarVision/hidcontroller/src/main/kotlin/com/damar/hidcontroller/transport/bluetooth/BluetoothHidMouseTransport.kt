@@ -18,11 +18,18 @@ import com.damar.hidcontroller.transport.MouseReport
 import com.damar.hidcontroller.transport.MouseTransport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.Executor
@@ -31,14 +38,6 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * Makes the phone a Bluetooth HID mouse with `BluetoothHidDevice` (Android 9+).
- *
- * First use: make the phone discoverable ([discoverableIntent]) and pair it from the PC's Bluetooth
- * settings; the PC then sees a mouse. Later connects reconnect to that host automatically, or the
- * host reconnects by itself.
- *
- * Only one app on the phone can be registered as a HID device at a time, and the registration ends
- * with the process, so keep the controller in a foreground service for long sessions.
- * Some vendor ROMs ship without the HID Device profile; [connect] then ends in [ConnectionState.Error].
  */
 @SuppressLint("MissingPermission") // Checked in connect() via HidPermissions.canConnectBluetooth.
 public class BluetoothHidMouseTransport(
@@ -51,10 +50,8 @@ public class BluetoothHidMouseTransport(
 
     private val appContext = context.applicationContext
     private val adapter: BluetoothAdapter? = appContext.getSystemService(BluetoothManager::class.java)?.adapter
-
-    // Callbacks are light (state updates, small replies), so the main thread is fine and avoids
-    // owning a thread whose lifetime would have to be managed.
     private val callbackExecutor: Executor = appContext.mainExecutor
+    private val transportScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
     override val state: StateFlow<ConnectionState> = _state.asStateFlow()
@@ -65,7 +62,9 @@ public class BluetoothHidMouseTransport(
     @Volatile private var bootProtocol = false
     @Volatile private var closing = false
     @Volatile private var lastButtons = 0
+    @Volatile private var reregisterAttempts = 0
     @Volatile private var registration: CompletableDeferred<BluetoothDevice?>? = null
+    private var reregisterJob: Job? = null
 
     private val sdpSettings by lazy {
         BluetoothHidDeviceAppSdpSettings(
@@ -77,7 +76,6 @@ public class BluetoothHidMouseTransport(
         )
     }
 
-    // Values commonly used for HID mice: best effort, ~11 ms latency.
     private val qosOut by lazy {
         BluetoothHidDeviceAppQosSettings(
             BluetoothHidDeviceAppQosSettings.SERVICE_BEST_EFFORT,
@@ -100,33 +98,13 @@ public class BluetoothHidMouseTransport(
         if (!adapter.isEnabled) return fail("Bluetooth is turned off")
 
         closing = false
+        reregisterAttempts = 0
+        reregisterJob?.cancel()
         _state.value = ConnectionState.Connecting("Opening the Bluetooth HID Device profile")
         try {
             val proxy = withTimeout(PROFILE_TIMEOUT_MS) { obtainProxy(adapter) }
             hidDevice = proxy
-
-            _state.value = ConnectionState.Connecting("Registering as a HID mouse")
-            val pending = CompletableDeferred<BluetoothDevice?>()
-            registration = pending
-            if (!proxy.registerApp(sdpSettings, null, qosOut, callbackExecutor, callback)) {
-                throw IllegalStateException("registerApp was rejected; another app may already be a HID device")
-            }
-            val pluggedHost = withTimeout(REGISTER_TIMEOUT_MS) { pending.await() }
-
-            val target = options.hostAddress
-                ?.takeIf { BluetoothAdapter.checkBluetoothAddress(it) }
-                ?.let { adapter.getRemoteDevice(it) }
-                ?: pluggedHost
-            if (target != null && host == null) {
-                _state.update {
-                    if (it is ConnectionState.Connected) it else ConnectionState.Connecting("Connecting to ${target.displayName()}")
-                }
-                if (!proxy.connect(target)) Log.w(TAG, "connect(${target.address}) was rejected; waiting for the host")
-            } else {
-                _state.update {
-                    if (it is ConnectionState.Connected) it else ConnectionState.Connecting(WAITING_FOR_HOST)
-                }
-            }
+            registerWithProxy(adapter, proxy)
         } catch (e: TimeoutCancellationException) {
             release()
             fail("The Bluetooth HID Device profile did not respond; this device may not support it", e)
@@ -143,6 +121,77 @@ public class BluetoothHidMouseTransport(
         }
     }
 
+    private suspend fun registerWithProxy(adapter: BluetoothAdapter, proxy: BluetoothHidDevice) {
+        _state.update {
+            if (it is ConnectionState.Connected) it else ConnectionState.Connecting("Registering as a HID mouse")
+        }
+        val pending = CompletableDeferred<BluetoothDevice?>()
+        registration = pending
+        if (!proxy.registerApp(sdpSettings, null, qosOut, callbackExecutor, callback)) {
+            throw IllegalStateException("registerApp was rejected; another app may already be a HID device")
+        }
+        val pluggedHost = withTimeout(REGISTER_TIMEOUT_MS) { pending.await() }
+        reregisterAttempts = 0
+
+        val target = options.hostAddress
+            ?.takeIf { BluetoothAdapter.checkBluetoothAddress(it) }
+            ?.let { adapter.getRemoteDevice(it) }
+            ?: pluggedHost
+        if (target != null && host == null && registered) {
+            _state.update {
+                if (it is ConnectionState.Connected) it else ConnectionState.Connecting("Connecting to ${target.displayName()}")
+            }
+            if (!proxy.connect(target)) {
+                Log.w(TAG, "connect(${target.address}) was rejected; waiting for the host")
+                _state.update {
+                    if (it is ConnectionState.Connected) it else ConnectionState.Connecting(WAITING_FOR_HOST)
+                }
+            }
+        } else {
+            _state.update {
+                if (it is ConnectionState.Connected) it else ConnectionState.Connecting(WAITING_FOR_HOST)
+            }
+        }
+    }
+
+    private fun scheduleReregister() {
+        if (closing) return
+        val btAdapter = adapter
+        val proxy = hidDevice
+        if (btAdapter == null || !btAdapter.isEnabled) {
+            fail("Bluetooth is turned off")
+            return
+        }
+        if (reregisterAttempts >= MAX_REREGISTER_ATTEMPTS) {
+            fail("The system unregistered the HID mouse (another app may have taken over)")
+            return
+        }
+        reregisterAttempts += 1
+        reregisterJob?.cancel()
+        _state.update {
+            if (it is ConnectionState.Connected) it else ConnectionState.Connecting("Re-registering HID mouse ($reregisterAttempts/$MAX_REREGISTER_ATTEMPTS)")
+        }
+        reregisterJob = transportScope.launch {
+            delay(REREGISTER_DELAY_MS)
+            if (closing || registered) return@launch
+            try {
+                val activeProxy = proxy ?: withTimeout(PROFILE_TIMEOUT_MS) { obtainProxy(btAdapter) }.also { hidDevice = it }
+                registerWithProxy(btAdapter, activeProxy)
+            } catch (_: CancellationException) {
+                // Ignored when cancelled by disconnect/release.
+            } catch (e: Exception) {
+                Log.w(TAG, "Auto re-register failed", e)
+                if (!closing && !registered) {
+                    if (reregisterAttempts >= MAX_REREGISTER_ATTEMPTS) {
+                        fail("The system unregistered the HID mouse (another app may have taken over)", e)
+                    } else {
+                        scheduleReregister()
+                    }
+                }
+            }
+        }
+    }
+
     override suspend fun send(report: MouseReport): Boolean {
         val hid = hidDevice ?: return false
         val device = host ?: return false
@@ -152,7 +201,6 @@ public class BluetoothHidMouseTransport(
         lastButtons = report.buttons and 0x1F
         return try {
             if (bootProtocol) {
-                // Boot protocol reports have no report ID, no wheel, and only 3 buttons.
                 hid.sendReport(device, 0, byteArrayOf((buttons.toInt() and 0x07).toByte(), dx, dy))
             } else {
                 val wheel = report.wheel.coerceIn(-127, 127).toByte()
@@ -178,7 +226,7 @@ public class BluetoothHidMouseTransport(
                     if (cont.isActive) {
                         cont.resume(proxy as BluetoothHidDevice)
                     } else {
-                        adapter.closeProfileProxy(profile, proxy) // arrived after timeout/cancel
+                        adapter.closeProfileProxy(profile, proxy)
                     }
                 }
 
@@ -187,7 +235,7 @@ public class BluetoothHidMouseTransport(
                     hidDevice = null
                     host = null
                     registered = false
-                    if (!closing) fail("The Bluetooth HID service stopped")
+                    if (!closing) scheduleReregister()
                 }
             }
             if (!adapter.getProfileProxy(appContext, listener, BluetoothProfile.HID_DEVICE)) {
@@ -199,17 +247,22 @@ public class BluetoothHidMouseTransport(
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
             this@BluetoothHidMouseTransport.registered = registered
             if (registered) {
+                reregisterJob?.cancel()
+                reregisterAttempts = 0
                 registration?.complete(pluggedDevice)
             } else {
                 host = null
                 registration?.completeExceptionally(IllegalStateException("HID registration was refused"))
-                if (!closing) fail("The system unregistered the HID mouse (another app may have taken over)")
+                registration = null
+                if (!closing) scheduleReregister()
             }
         }
 
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    reregisterJob?.cancel()
+                    reregisterAttempts = 0
                     host = device
                     bootProtocol = false
                     _state.value = ConnectionState.Connected(device.displayName())
@@ -221,7 +274,13 @@ public class BluetoothHidMouseTransport(
                     val current = host
                     if (current == null || current.address == device.address) {
                         host = null
-                        if (!closing && registered) _state.value = ConnectionState.Connecting(WAITING_FOR_HOST)
+                        if (!closing) {
+                            if (registered) {
+                                _state.value = ConnectionState.Connecting(WAITING_FOR_HOST)
+                            } else {
+                                scheduleReregister()
+                            }
+                        }
                     }
                 }
             }
@@ -242,7 +301,6 @@ public class BluetoothHidMouseTransport(
         }
 
         override fun onSetReport(device: BluetoothDevice, type: Byte, id: Byte, data: ByteArray) {
-            // A mouse has no output/feature reports; acknowledge so hosts don't stall.
             hidDevice?.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS)
         }
 
@@ -252,12 +310,21 @@ public class BluetoothHidMouseTransport(
 
         override fun onVirtualCableUnplug(device: BluetoothDevice) {
             if (host?.address == device.address) host = null
-            if (!closing && registered) _state.value = ConnectionState.Connecting(WAITING_FOR_HOST)
+            if (!closing) {
+                if (registered) {
+                    _state.value = ConnectionState.Connecting(WAITING_FOR_HOST)
+                } else {
+                    scheduleReregister()
+                }
+            }
         }
     }
 
     private fun release() {
         closing = true
+        reregisterJob?.cancel()
+        reregisterJob = null
+        transportScope.coroutineContext.cancelChildren()
         registration?.cancel()
         registration = null
         val hid = hidDevice
@@ -296,17 +363,14 @@ public class BluetoothHidMouseTransport(
         private const val TAG = "BtHidMouse"
         private const val PROFILE_TIMEOUT_MS = 5_000L
         private const val REGISTER_TIMEOUT_MS = 5_000L
+        private const val REREGISTER_DELAY_MS = 1_200L
+        private const val MAX_REREGISTER_ATTEMPTS = 4
         private const val WAITING_FOR_HOST = "Waiting for a host. Pair this phone from the PC's Bluetooth settings."
 
-        /**
-         * Intent asking the user to make the phone discoverable so a PC can find and pair with it.
-         * Start it with `startActivity` (needs BLUETOOTH_ADVERTISE on Android 12+).
-         */
         public fun discoverableIntent(durationSeconds: Int = 120): Intent =
             Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
                 .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, durationSeconds.coerceIn(1, 300))
 
-        /** Paired devices, to let the user pick a host for [BluetoothHidOptions.hostAddress]. */
         @SuppressLint("MissingPermission")
         public fun bondedDevices(context: Context): List<BluetoothDevice> {
             if (!HidPermissions.canConnectBluetooth(context)) return emptyList()
