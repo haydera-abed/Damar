@@ -65,4 +65,183 @@ data class PipelineStats(
  * Capture threads call [onFrame]; the newest frame goes into a one-slot mailbox and any frame still
  * waiting there is dropped, so latency never grows when inference is slower than capture. One
  * dedicated thread owns the [YoloDetector] (as the GPU delegate requires) and runs everything model-
- * related:
+ * related: loading, switching and inference.
+ */
+class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
+
+    private val inference = namedThreadExecutor("inference", android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY)
+    private val mailbox = AtomicReference<Frame?>(null)
+    private val drainScheduled = AtomicBoolean(false)
+    private val released = AtomicBoolean(false)
+
+    // Inference-thread state.
+    private var detector: YoloDetector? = null
+
+    private val fpsMeter = FpsMeter()
+    private val inferenceEma = Ema()
+    private val totalEma = Ema()
+    private val latencyEma = Ema()
+    private val dropped = AtomicLong()
+
+    @Volatile var confidenceThreshold = 0.35f
+        set(value) {
+            field = value.coerceIn(0.01f, 0.99f)
+        }
+
+    @Volatile var iouThreshold = 0.45f
+        set(value) {
+            field = value.coerceIn(0.05f, 0.95f)
+        }
+
+    /** Skip inference and only pass frames through (keeps FPS figures meaningful with no model). */
+    @Volatile var detectionEnabled = true
+
+    /** Classes to report (index = class id), or null for all. See [YoloDetector.enabledClasses]. */
+    @Volatile var enabledClasses: BooleanArray? = null
+
+    /** Suppress overlapping boxes across classes rather than within each class. */
+    @Volatile var classAgnosticNms = false
+
+    /** Optional bridge that forwards the primary detection to the HID mouse controller. */
+    @Volatile var aimBridge: AimBridge? = null
+
+    private val _model = MutableStateFlow<ModelState>(ModelState.None)
+    val model: StateFlow<ModelState> = _model.asStateFlow()
+
+    private val _results = MutableStateFlow<PipelineResult?>(null)
+    val results: StateFlow<PipelineResult?> = _results.asStateFlow()
+
+    private val _stats = MutableStateFlow(PipelineStats())
+    val stats: StateFlow<PipelineStats> = _stats.asStateFlow()
+
+    /** Capture thread: hand over a frame. Never blocks. */
+    override fun onFrame(frame: Frame) {
+        if (released.get()) {
+            frame.close()
+            return
+        }
+        mailbox.getAndSet(frame)?.let {
+            it.close()
+            dropped.incrementAndGet()
+        }
+        if (drainScheduled.compareAndSet(false, true)) {
+            try {
+                inference.execute(::drain)
+            } catch (e: java.util.concurrent.RejectedExecutionException) {
+                mailbox.getAndSet(null)?.close()
+            }
+        }
+    }
+
+    /** Load (or switch to) a model. The previous model keeps running until the new one is ready. */
+    fun loadModel(spec: ModelSpec, options: DetectorOptions = DetectorOptions()) {
+        _model.value = ModelState.Loading(spec)
+        inference.execute {
+            val previous = detector
+            try {
+                val next = YoloDetector.create(repository, spec, options)
+                detector = next
+                previous?.close()
+                inferenceEma.reset()
+                totalEma.reset()
+                _model.value = ModelState.Ready(
+                    spec, next.accelerator, next.inputWidth, next.inputHeight, next.numClasses, next.labels,
+                )
+            } catch (t: Throwable) {
+                Log.e(TAG, "Loading ${spec.name} failed", t)
+                val reason = t.message ?: t.javaClass.simpleName
+                // The previous detector, if any, keeps running.
+                _model.value = ModelState.Failed(
+                    spec,
+                    if (previous != null) "$reason (still running ${previous.spec.name})" else reason,
+                )
+            }
+        }
+    }
+
+    /** Stop detecting and free the model. */
+    fun unloadModel() {
+        inference.execute {
+            detector?.close()
+            detector = null
+            _model.value = ModelState.None
+            _results.value = null
+        }
+    }
+
+    /** Frees the model and the inference thread. Frames arriving later are closed and ignored. */
+    fun release() {
+        if (!released.compareAndSet(false, true)) return
+        inference.execute {
+            mailbox.getAndSet(null)?.close()
+            detector?.close()
+            detector = null
+        }
+        inference.shutdown()
+        inference.awaitTermination(2, TimeUnit.SECONDS)
+    }
+
+    /** Inference thread. */
+    private fun drain() {
+        while (true) {
+            val frame = mailbox.getAndSet(null)
+            if (frame == null) {
+                drainScheduled.set(false)
+                // A frame may have landed between the empty read and clearing the flag.
+                if (mailbox.get() == null || !drainScheduled.compareAndSet(false, true)) return
+                continue
+            }
+            frame.use { process(it) }
+        }
+    }
+
+    private fun process(frame: Frame) {
+        val bitmap = frame.bitmap
+        val det = detector
+        val output = if (det != null && detectionEnabled) {
+            det.confidenceThreshold = confidenceThreshold
+            det.iouThreshold = iouThreshold
+            det.classAgnosticNms = classAgnosticNms
+            det.enabledClasses = enabledClasses
+            try {
+                det.detect(bitmap)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Inference failed", t)
+                DetectionOutput.empty(bitmap.width, bitmap.height)
+            }
+        } else {
+            DetectionOutput.empty(bitmap.width, bitmap.height)
+        }
+
+        aimBridge?.onDetection(output)
+
+        val latencyMs = (System.nanoTime() - frame.timestampNanos) / 1e6f
+        fpsMeter.tick()
+        if (output.inferenceMs > 0f) {
+            inferenceEma.add(output.inferenceMs)
+            totalEma.add(output.totalMs)
+        }
+        latencyEma.add(latencyMs)
+
+        _results.value = PipelineResult(
+            output = output,
+            sourceType = frame.sourceType,
+            sourceWidth = frame.sourceWidth,
+            sourceHeight = frame.sourceHeight,
+            roiInSource = Rect(frame.roiInSource),
+            frameTimestampNanos = frame.timestampNanos,
+            latencyMs = latencyMs,
+        )
+        _stats.value = PipelineStats(
+            processedFps = fpsMeter.fps,
+            inferenceMs = inferenceEma.value.takeUnless { it.isNaN() } ?: 0f,
+            totalMs = totalEma.value.takeUnless { it.isNaN() } ?: 0f,
+            latencyMs = latencyEma.value,
+            droppedFrames = dropped.get(),
+        )
+    }
+
+    private companion object {
+        const val TAG = "VisionPipeline"
+    }
+}
