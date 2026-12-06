@@ -15,9 +15,10 @@ data class AppSettings(
     val modelId: String? = null,
     val accelerator: Accelerator = Accelerator.AUTO,
     val detectionEnabled: Boolean = true,
-    val confidence: Float = 0.35f,
+    val confidence: Float = 0.50f,
     val iou: Float = 0.45f,
     val classAgnosticNms: Boolean = false,
+    val stabilizeDetections: Boolean = true,
     /**
      * Field of view of the ROI as a multiple of the model input size: 1.0 crops input-size pixels 1:1,
      * 2.0 crops twice as wide and downscales. Clamped to the frame's shorter side.

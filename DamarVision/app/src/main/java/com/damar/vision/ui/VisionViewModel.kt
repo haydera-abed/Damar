@@ -120,6 +120,7 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
                 pipeline.iouThreshold = s.iou
                 pipeline.classAgnosticNms = s.classAgnosticNms
                 pipeline.detectionEnabled = s.detectionEnabled
+                pipeline.stabilizeDetections = s.stabilizeDetections
                 aimBridge.config = s.aimConfig
                 pipeline.excludeSelf = s.aimConfig.excludeSelf
                 pipeline.excludeLeftNorm = s.aimConfig.excludeLeftNorm

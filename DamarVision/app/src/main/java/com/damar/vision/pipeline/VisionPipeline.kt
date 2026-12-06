@@ -105,6 +105,12 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
     @Volatile var excludeBottomNorm = 1.0f
     @Volatile var maxTargetWidthNorm = 0.55f
 
+    /** تثبيت الكشوفات بين الإطارات — يمنع الوميض والكشوفات الوهمية قصيرة الأمد. */
+    @Volatile var stabilizeDetections: Boolean = true
+
+    /** Inference-thread only — not volatile, accessed only inside drain(). */
+    private val stabilizer = DetectionStabilizer()
+
     /** Optional bridge that forwards the primary detection to the HID mouse controller. */
     @Volatile var aimBridge: AimBridge? = null
 
@@ -145,6 +151,7 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
                 val next = YoloDetector.create(repository, spec, options)
                 detector = next
                 previous?.close()
+                stabilizer.reset()
                 inferenceEma.reset()
                 totalEma.reset()
                 _model.value = ModelState.Ready(
@@ -214,7 +221,14 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
             DetectionOutput.empty(bitmap.width, bitmap.height)
         }
 
-        val output = filterSelfDetections(rawOutput)
+        val filtered = filterSelfDetections(rawOutput)
+        val output = if (stabilizeDetections && filtered.detections.isNotEmpty()) {
+            val stable = stabilizer.update(filtered.detections)
+            if (stable.size != filtered.detections.size) filtered.copy(detections = stable) else filtered
+        } else {
+            if (!stabilizeDetections) stabilizer.reset()
+            filtered
+        }
 
         aimBridge?.onDetection(output)
 

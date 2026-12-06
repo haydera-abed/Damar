@@ -535,6 +535,7 @@ private fun ClassesSection(filter: ClassFilterState, actions: PanelActions) {
 private fun DetectionSection(state: PanelState, actions: PanelActions) {
     val s = state.settings
     LabeledSwitch("Run detection", s.detectionEnabled) { on -> actions.onSettings { it.copy(detectionEnabled = on) } }
+    LabeledSwitch("Stabilize (anti-flicker)", s.stabilizeDetections) { on -> actions.onSettings { it.copy(stabilizeDetections = on) } }
     LabeledSlider(
         label = "Confidence",
         value = s.confidence,

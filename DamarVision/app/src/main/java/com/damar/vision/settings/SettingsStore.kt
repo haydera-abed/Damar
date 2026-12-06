@@ -34,6 +34,7 @@ class SettingsStore(context: Context) {
             confidence = prefs.getFloat(K_CONF, d.confidence),
             iou = prefs.getFloat(K_IOU, d.iou),
             classAgnosticNms = prefs.getBoolean(K_AGNOSTIC, d.classAgnosticNms),
+            stabilizeDetections = prefs.getBoolean(K_STABILIZE, d.stabilizeDetections),
             cropScale = prefs.getFloat(K_CROP, d.cropScale)
                 .coerceIn(AppSettings.CROP_SCALE_MIN, AppSettings.CROP_SCALE_MAX),
             showLabels = prefs.getBoolean(K_LABELS, d.showLabels),
@@ -89,6 +90,7 @@ class SettingsStore(context: Context) {
         putFloat(K_CONF, s.confidence)
         putFloat(K_IOU, s.iou)
         putBoolean(K_AGNOSTIC, s.classAgnosticNms)
+        putBoolean(K_STABILIZE, s.stabilizeDetections)
         putFloat(K_CROP, s.cropScale)
         putBoolean(K_LABELS, s.showLabels)
         putBoolean(K_ROI, s.showRoi)
@@ -142,6 +144,7 @@ class SettingsStore(context: Context) {
         const val K_MODEL = "model_id"
         const val K_ACCEL = "accelerator"
         const val K_DETECT = "detection_enabled"
+        const val K_STABILIZE = "stabilize_detections"
         const val K_CONF = "confidence"
         const val K_IOU = "iou"
         const val K_AGNOSTIC = "class_agnostic_nms"
