@@ -54,6 +54,11 @@ data class OverlayOptions(
     val excludeRightNorm: Float = 0.6f,
     val excludeTopNorm: Float = 0.62f,
     val excludeBottomNorm: Float = 1f,
+    // دائرة FOV — تُرسم عندما يكون الـ aim مفعّلاً
+    val showFovCircle: Boolean = false,
+    val fovRadiusPx: Float = 150f,
+    // تلوين الهدف المثبَّت بالأخضر عند تفعيل الـ aim
+    val aimEnabled: Boolean = false,
 )
 
 /**
@@ -104,17 +109,35 @@ fun DetectionOverlay(
                     y = roi.center.y + options.crosshairOffsetYPx * ky,
                 )
 
+                // دائرة FOV تُظهر نطاق الاختيار الأولي للهدف
+                if (options.showFovCircle && options.fovRadiusPx > 0f) {
+                    drawFovCircle(crosshairCenter, options.fovRadiusPx * kx)
+                }
+
                 // Draw farthest first so the nearest detection and its label end up on top.
                 for (index in out.detections.indices.reversed()) {
                     val d = out.detections[index]
                     val box = Rect(roi.left + d.left * kx, roi.top + d.top * ky, roi.left + d.right * kx, roi.top + d.bottom * ky)
-                    drawDetection(box, d, nearest = index == 0, options.showLabels, textMeasurer, labelStyle)
+                    drawDetection(box, d, nearest = index == 0, options.showLabels, options.aimEnabled, textMeasurer, labelStyle)
                 }
             }
         }
 
         if (options.showCrosshair) drawCrosshair(crosshairCenter)
     }
+}
+
+private fun DrawScope.drawFovCircle(center: Offset, screenRadius: Float) {
+    if (screenRadius <= 0f) return
+    drawCircle(
+        color = Color(0xFF22C55E).copy(alpha = 0.45f),
+        radius = screenRadius,
+        center = center,
+        style = Stroke(
+            width = 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
+        ),
+    )
 }
 
 private fun DrawScope.drawExclusionZone(roi: Rect, options: OverlayOptions) {
@@ -166,14 +189,15 @@ private fun DrawScope.drawDetection(
     d: Detection,
     nearest: Boolean,
     showLabel: Boolean,
+    aimActive: Boolean,
     textMeasurer: TextMeasurer,
     labelStyle: TextStyle,
 ) {
-    val color = colorForClass(d.classId)
+    // الهدف المثبَّت (الأقرب) يظهر بالأخضر عند تفعيل الـ aim
+    val color = if (nearest && aimActive) Color(0xFF22C55E) else colorForClass(d.classId)
     val stroke = (if (nearest) 3.dp else 1.5.dp).toPx()
     drawRect(color, box.topLeft, box.size, style = Stroke(stroke))
     if (nearest) {
-        // Mark the detection nearest the ROI center.
         drawCircle(color, radius = 3.dp.toPx(), center = box.center)
     }
     if (!showLabel) return

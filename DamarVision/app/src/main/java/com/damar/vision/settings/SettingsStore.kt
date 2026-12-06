@@ -65,6 +65,9 @@ class SettingsStore(context: Context) {
                 maxLostFrames = prefs.getInt(K_AIM_LOST_FRAMES, d.aimConfig.maxLostFrames),
                 lockRadiusPx = prefs.getFloat(K_AIM_LOCK_RADIUS, d.aimConfig.lockRadiusPx),
                 targetSmoothAlpha = prefs.getFloat(K_AIM_SMOOTH, d.aimConfig.targetSmoothAlpha),
+                fovRadiusPx = prefs.getFloat(K_AIM_FOV, d.aimConfig.fovRadiusPx),
+                velocityScale = prefs.getFloat(K_AIM_VEL_SCALE, d.aimConfig.velocityScale),
+                velocityAlpha = prefs.getFloat(K_AIM_VEL_ALPHA, d.aimConfig.velocityAlpha),
             ),
         )
     }
@@ -102,6 +105,9 @@ class SettingsStore(context: Context) {
         putInt(K_AIM_LOST_FRAMES, s.aimConfig.maxLostFrames)
         putFloat(K_AIM_LOCK_RADIUS, s.aimConfig.lockRadiusPx)
         putFloat(K_AIM_SMOOTH, s.aimConfig.targetSmoothAlpha)
+        putFloat(K_AIM_FOV, s.aimConfig.fovRadiusPx)
+        putFloat(K_AIM_VEL_SCALE, s.aimConfig.velocityScale)
+        putFloat(K_AIM_VEL_ALPHA, s.aimConfig.velocityAlpha)
         // One key per model; drop keys of models whose classes are all enabled again.
         prefs.all.keys.filter { it.startsWith(K_DISABLED_PREFIX) }
             .filter { it.removePrefix(K_DISABLED_PREFIX) !in s.disabledClasses }
@@ -149,5 +155,8 @@ class SettingsStore(context: Context) {
         const val K_AIM_LOST_FRAMES = "aim_lost_frames"
         const val K_AIM_LOCK_RADIUS = "aim_lock_radius"
         const val K_AIM_SMOOTH = "aim_smooth"
+        const val K_AIM_FOV = "aim_fov"
+        const val K_AIM_VEL_SCALE = "aim_vel_scale"
+        const val K_AIM_VEL_ALPHA = "aim_vel_alpha"
     }
 }

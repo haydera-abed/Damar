@@ -28,6 +28,11 @@ data class AimConfig(
     val maxLostFrames: Int = 3,
     val lockRadiusPx: Float = 70f,
     val targetSmoothAlpha: Float = 0.65f,
+    // دائرة FOV: تقييد الاختيار الأولي للهدف (0 = بلا قيد)
+    val fovRadiusPx: Float = 150f,
+    // تنبؤ بمسار الهدف عبر تتبع السرعة
+    val velocityScale: Float = 0.3f,
+    val velocityAlpha: Float = 0.35f,
 )
 
 class AimBridge(
@@ -39,6 +44,8 @@ class AimBridge(
     private var lockedX: Float? = null
     private var lockedY: Float? = null
     private var lostFrames: Int = 0
+    private var velX: Float = 0f
+    private var velY: Float = 0f
 
     fun onDetection(output: DetectionOutput) {
         val cfg = config
@@ -79,9 +86,15 @@ class AimBridge(
                 val a = cfg.targetSmoothAlpha
                 aimX = prevX + (rawX - prevX) * a
                 aimY = prevY + (rawY - prevY) * a
+                // تتبع سرعة الهدف بـ EMA لتعويض التأخير
+                val dv = cfg.velocityAlpha
+                velX = velX * (1f - dv) + (aimX - prevX) * dv
+                velY = velY * (1f - dv) + (aimY - prevY) * dv
             } else {
                 aimX = rawX
                 aimY = rawY
+                velX = 0f
+                velY = 0f
             }
             lockedX = aimX
             lockedY = aimY
@@ -96,9 +109,11 @@ class AimBridge(
             return
         }
 
-        // 3. حساب الحركة وتطبيق التنعيم ومنطقة الحياد
-        val dx = aimX - roiCenterX
-        val dy = aimY - roiCenterY
+        // 3. حساب الحركة مع تعويض السرعة وتطبيق منطقة الحياد
+        val predX = aimX + velX * cfg.velocityScale
+        val predY = aimY + velY * cfg.velocityScale
+        val dx = predX - roiCenterX
+        val dy = predY - roiCenterY
         val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
 
         if (distance > cfg.deadzonePx) {
@@ -126,20 +141,31 @@ class AimBridge(
         if (targets.isEmpty()) return null
         val prevX = lockedX
         val prevY = lockedY
+
+        // إذا كان هناك هدف مثبّت، تابع أقرب هدف إليه ضمن نطاق القفل
         if (prevX != null && prevY != null) {
-            val closestToLock = targets.minByOrNull { d ->
-                val ty = d.top + (d.height * cfg.aimYOffsetRatio)
+            val best = targets.minByOrNull { d ->
+                val ty = d.top + d.height * cfg.aimYOffsetRatio
                 hypot((d.centerX - prevX).toDouble(), (ty - prevY).toDouble())
             }
-            if (closestToLock != null) {
-                val ty = closestToLock.top + (closestToLock.height * cfg.aimYOffsetRatio)
-                val dist = hypot((closestToLock.centerX - prevX).toDouble(), (ty - prevY).toDouble()).toFloat()
-                if (dist <= cfg.lockRadiusPx) return closestToLock
+            if (best != null) {
+                val ty = best.top + best.height * cfg.aimYOffsetRatio
+                if (hypot((best.centerX - prevX).toDouble(), (ty - prevY).toDouble()).toFloat() <= cfg.lockRadiusPx)
+                    return best
             }
         }
-        // وإلا اختر الأقرب لنقطة الكروس هير
-        return targets.minByOrNull { d ->
-            val ty = d.top + (d.height * cfg.aimYOffsetRatio)
+
+        // اختيار أولي: قصر البحث على دائرة FOV عند ضبطها
+        val fov = cfg.fovRadiusPx
+        val candidates = if (fov > 0f) {
+            targets.filter { d ->
+                val ty = d.top + d.height * cfg.aimYOffsetRatio
+                hypot((d.centerX - centerX).toDouble(), (ty - centerY).toDouble()) <= fov
+            }
+        } else targets
+
+        return candidates.minByOrNull { d ->
+            val ty = d.top + d.height * cfg.aimYOffsetRatio
             hypot((d.centerX - centerX).toDouble(), (ty - centerY).toDouble())
         }
     }
@@ -148,5 +174,7 @@ class AimBridge(
         lockedX = null
         lockedY = null
         lostFrames = 0
+        velX = 0f
+        velY = 0f
     }
 }

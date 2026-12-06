@@ -246,6 +246,20 @@ private fun AimHidSection(
             onAimConfig(cfg.copy(excludeTopNorm = v))
         }
     }
+    LabeledSlider(
+        label = "FOV radius",
+        value = cfg.fovRadiusPx,
+        valueText = if (cfg.fovRadiusPx < 1f) "off" else "${cfg.fovRadiusPx.roundToInt()} px",
+        range = 0f..350f,
+        steps = 13,
+    ) { v -> onAimConfig(cfg.copy(fovRadiusPx = v)) }
+    LabeledSlider(
+        label = "Velocity pred",
+        value = cfg.velocityScale,
+        valueText = if (cfg.velocityScale < 0.01f) "off" else "%.2f".format(cfg.velocityScale),
+        range = 0f..1f,
+        steps = 19,
+    ) { v -> onAimConfig(cfg.copy(velocityScale = v)) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(
             selected = state.hidMode == TransportMode.BLUETOOTH_HID,

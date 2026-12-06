@@ -115,6 +115,9 @@ fun VisionScreen(
                     excludeRightNorm = settings.aimConfig.excludeRightNorm,
                     excludeTopNorm = settings.aimConfig.excludeTopNorm,
                     excludeBottomNorm = settings.aimConfig.excludeBottomNorm,
+                    showFovCircle = settings.aimConfig.enabled,
+                    fovRadiusPx = settings.aimConfig.fovRadiusPx,
+                    aimEnabled = settings.aimConfig.enabled,
                 ),
                 modifier = Modifier.fillMaxSize(),
             )
