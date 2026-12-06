@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Matches USB Video Class devices.
+  - class 14 (0x0E, Video): devices that declare the video class at device level.
+  - class 239 / subclass 2 / protocol 1 (Miscellaneous, Interface Association Descriptor):
+    how nearly every UVC webcam and HDMI capture card (MS2109, MS2130, MS2131 and similar)
+    describes itself, because it bundles video with a UAC audio interface.
+  Android checks interface classes as well as the device class, so class 14 also matches composite
+  devices whose video interface is class 14.
+-->
+<resources>
+    <usb-device class="14" />
+    <usb-device class="239" subclass="2" protocol="1" />
+</resources>
