@@ -4,6 +4,9 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.damar.hidcontroller.ControllerConfig
+import com.damar.hidcontroller.HidMouseController
+import com.damar.hidcontroller.TransportMode
 import com.damar.vision.detector.Accelerator
 import com.damar.vision.detector.DetectorOptions
 import com.damar.vision.detector.ModelRepository
@@ -11,6 +14,8 @@ import com.damar.vision.detector.ModelSpec
 import com.damar.vision.image.RoiConfig
 import com.damar.vision.net.LocalAddresses
 import com.damar.vision.net.ModelUploadServer
+import com.damar.vision.pipeline.AimBridge
+import com.damar.vision.pipeline.AimConfig
 import com.damar.vision.pipeline.ModelState
 import com.damar.vision.pipeline.VisionPipeline
 import com.damar.vision.settings.AppSettings
@@ -57,6 +62,8 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
 
     val repository = ModelRepository(app)
     val pipeline = VisionPipeline(repository)
+    val hidController = HidMouseController(app, ControllerConfig())
+    val aimBridge = AimBridge(hidController)
     private val store = SettingsStore(app)
 
     val settings: StateFlow<AppSettings> = store.settings
@@ -66,7 +73,7 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** One-off notices for a snackbar. */
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    val messages: SharedFlow<String> = _messages.asStateFlow()
 
     /** Model input side, kept while a new model loads so the ROI does not jump. */
     private var lastInputSize = DEFAULT_INPUT
@@ -99,6 +106,7 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, UploadUiState())
 
     init {
+        pipeline.aimBridge = aimBridge
         viewModelScope.launch {
             classFilter.collect { f ->
                 pipeline.enabledClasses = f?.takeIf { it.disabled.isNotEmpty() }
@@ -117,6 +125,14 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun update(transform: (AppSettings) -> AppSettings) = store.update(transform)
+
+    fun setAimConfig(config: AimConfig) {
+        aimBridge.config = config
+    }
+
+    fun setHidMode(mode: TransportMode) {
+        hidController.connectAsync(mode)
+    }
 
     /** Rescans every model folder. With [loadSelected], also loads the saved model (or the first one). */
     fun refreshModels(loadSelected: Boolean = false) {
@@ -206,6 +222,7 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         uploadServer.stop()
         pipeline.release()
+        hidController.close()
     }
 
     private companion object {
