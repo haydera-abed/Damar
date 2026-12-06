@@ -120,6 +120,14 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
                 pipeline.iouThreshold = s.iou
                 pipeline.classAgnosticNms = s.classAgnosticNms
                 pipeline.detectionEnabled = s.detectionEnabled
+                pipeline.stabilizeDetections = s.stabilizeDetections
+                aimBridge.config = s.aimConfig
+                pipeline.excludeSelf = s.aimConfig.excludeSelf
+                pipeline.excludeLeftNorm = s.aimConfig.excludeLeftNorm
+                pipeline.excludeRightNorm = s.aimConfig.excludeRightNorm
+                pipeline.excludeTopNorm = s.aimConfig.excludeTopNorm
+                pipeline.excludeBottomNorm = s.aimConfig.excludeBottomNorm
+                pipeline.maxTargetWidthNorm = s.aimConfig.maxTargetWidthNorm
             }
         }
         refreshModels(loadSelected = true)
@@ -128,7 +136,15 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
     fun update(transform: (AppSettings) -> AppSettings) = store.update(transform)
 
     fun setAimConfig(config: AimConfig) {
+        // Eagerly update so the next inference frame sees the new config immediately.
         aimBridge.config = config
+        pipeline.excludeSelf = config.excludeSelf
+        pipeline.excludeLeftNorm = config.excludeLeftNorm
+        pipeline.excludeRightNorm = config.excludeRightNorm
+        pipeline.excludeTopNorm = config.excludeTopNorm
+        pipeline.excludeBottomNorm = config.excludeBottomNorm
+        pipeline.maxTargetWidthNorm = config.maxTargetWidthNorm
+        store.update { it.copy(aimConfig = config) }
     }
 
     fun setHidMode(mode: TransportMode) {

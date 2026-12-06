@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.damar.vision.detector.Detection
 import com.damar.vision.pipeline.PipelineResult
 import com.damar.vision.ui.theme.Accent
+import kotlin.math.hypot
 import kotlinx.coroutines.flow.StateFlow
 
 /** Distinct, high-contrast colors for class ids; class 0 uses the app accent. */
@@ -48,6 +49,19 @@ data class OverlayOptions(
     // إزاحة الكروس هير ببكسلات الـ ROI (اجعلها مطابقة للقيم في AimBridge.kt)
     val crosshairOffsetXPx: Float = 0f,
     val crosshairOffsetYPx: Float = 60f,
+    // منطقة استبعاد شخصيتك — تُرسم عندما يكون excludeSelf مفعّلاً والبانل مفتوحاً
+    val showExclusionZone: Boolean = false,
+    val excludeLeftNorm: Float = 0f,
+    val excludeRightNorm: Float = 0.6f,
+    val excludeTopNorm: Float = 0.62f,
+    val excludeBottomNorm: Float = 1f,
+    // دائرة FOV — تُرسم عندما يكون الـ aim مفعّلاً
+    val showFovCircle: Boolean = false,
+    val fovRadiusPx: Float = 150f,
+    // تلوين الهدف المثبَّت بالأخضر عند تفعيل الـ aim
+    val aimEnabled: Boolean = false,
+    // ESP: خطوط + مسافة + ألوان + سهم خارج الشاشة
+    val showEsp: Boolean = false,
 )
 
 /**
@@ -84,6 +98,8 @@ fun DetectionOverlay(
             )
             if (options.showRoi) drawRoiFrame(roi)
 
+            if (options.showExclusionZone) drawExclusionZone(roi, options)
+
             val out = r.output
             if (out.imageWidth > 0 && out.imageHeight > 0) {
                 // ROI bitmap pixels -> source pixels -> screen pixels.
@@ -96,17 +112,72 @@ fun DetectionOverlay(
                     y = roi.center.y + options.crosshairOffsetYPx * ky,
                 )
 
+                // دائرة FOV تُظهر نطاق الاختيار الأولي للهدف
+                if (options.showFovCircle && options.fovRadiusPx > 0f) {
+                    drawFovCircle(crosshairCenter, options.fovRadiusPx * kx)
+                }
+
                 // Draw farthest first so the nearest detection and its label end up on top.
                 for (index in out.detections.indices.reversed()) {
                     val d = out.detections[index]
                     val box = Rect(roi.left + d.left * kx, roi.top + d.top * ky, roi.left + d.right * kx, roi.top + d.bottom * ky)
-                    drawDetection(box, d, nearest = index == 0, options.showLabels, textMeasurer, labelStyle)
+                    val heightRatio = d.height / out.imageHeight.toFloat()
+                    val ec = if (options.showEsp) espColor(heightRatio) else null
+                    drawDetection(box, d, nearest = index == 0, options.showLabels, options.aimEnabled, ec, textMeasurer, labelStyle)
+                }
+
+                // ESP overlay — خطوط، مسافة، أسهم
+                if (options.showEsp) {
+                    for (d in out.detections) {
+                        val box = Rect(roi.left + d.left * kx, roi.top + d.top * ky, roi.left + d.right * kx, roi.top + d.bottom * ky)
+                        val heightRatio = d.height / out.imageHeight.toFloat()
+                        val ec = espColor(heightRatio)
+                        val aimPt = Offset(box.left + box.width * 0.5f, box.top + box.height * 0.18f)
+                        drawEspLine(crosshairCenter, aimPt, ec)
+                        drawDistanceLabel(box, heightRatio, textMeasurer, labelStyle)
+                        drawOffScreenArrow(crosshairCenter, aimPt, ec)
+                    }
                 }
             }
         }
 
         if (options.showCrosshair) drawCrosshair(crosshairCenter)
     }
+}
+
+private fun DrawScope.drawFovCircle(center: Offset, screenRadius: Float) {
+    if (screenRadius <= 0f) return
+    drawCircle(
+        color = Color(0xFF22C55E).copy(alpha = 0.45f),
+        radius = screenRadius,
+        center = center,
+        style = Stroke(
+            width = 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
+        ),
+    )
+}
+
+private fun DrawScope.drawExclusionZone(roi: Rect, options: OverlayOptions) {
+    val left = roi.left + options.excludeLeftNorm * roi.width
+    val right = roi.left + options.excludeRightNorm * roi.width
+    val top = roi.top + options.excludeTopNorm * roi.height
+    val bottom = roi.top + options.excludeBottomNorm * roi.height
+    if (right <= left || bottom <= top) return
+    val zoneTopLeft = Offset(left, top)
+    val zoneSize = Size(right - left, bottom - top)
+    // Semi-transparent red fill
+    drawRect(Color.Red.copy(alpha = 0.12f), zoneTopLeft, zoneSize)
+    // Dashed red border
+    drawRect(
+        color = Color.Red.copy(alpha = 0.70f),
+        topLeft = zoneTopLeft,
+        size = zoneSize,
+        style = Stroke(
+            width = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+        ),
+    )
 }
 
 private fun DrawScope.drawRoiFrame(roi: Rect) {
@@ -131,19 +202,86 @@ private fun DrawScope.drawRoiFrame(roi: Rect) {
     corner(roi.bottomRight, -1f, -1f)
 }
 
+/** لون حسب المسافة النسبية (نسبة ارتفاع المربع لارتفاع الصورة). */
+private fun espColor(heightRatio: Float): Color = when {
+    heightRatio > 0.35f -> Color(0xFFEF4444)  // أحمر = قريب
+    heightRatio > 0.15f -> Color(0xFFFBBF24)  // أصفر = متوسط
+    else                -> Color(0xFF22C55E)   // أخضر = بعيد
+}
+
+private fun DrawScope.drawEspLine(from: Offset, to: Offset, color: Color) {
+    drawLine(
+        color = color.copy(alpha = 0.55f),
+        start = from,
+        end = to,
+        strokeWidth = 1.dp.toPx(),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+    )
+}
+
+private fun DrawScope.drawDistanceLabel(
+    box: Rect,
+    heightRatio: Float,
+    textMeasurer: TextMeasurer,
+    style: TextStyle,
+) {
+    val label = when {
+        heightRatio > 0.35f -> "CLOSE"
+        heightRatio > 0.15f -> "MID"
+        else                -> "FAR"
+    }
+    val color = espColor(heightRatio)
+    val layout = textMeasurer.measure(label, style.copy(color = color, fontSize = 9.sp))
+    val pad = 2.dp.toPx()
+    val w = layout.size.width + pad * 2
+    val h = layout.size.height + pad
+    val left = (box.center.x - w / 2f).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+    val top = (box.bottom + 2.dp.toPx()).coerceAtMost(size.height - h)
+    drawRoundRect(Color.Black.copy(alpha = 0.55f), Offset(left, top), Size(w, h), CornerRadius(2.dp.toPx()))
+    drawText(layout, topLeft = Offset(left + pad, top + pad / 2))
+}
+
+/** يرسم سهماً على حافة الشاشة يشير نحو هدف خارج حدود الـ canvas. */
+private fun DrawScope.drawOffScreenArrow(crosshair: Offset, target: Offset, color: Color) {
+    if (target.x in 0f..size.width && target.y in 0f..size.height) return
+    val dx = target.x - crosshair.x
+    val dy = target.y - crosshair.y
+    val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+    val nx = dx / dist
+    val ny = dy / dist
+    val margin = 20.dp.toPx()
+    val candidates = listOfNotNull(
+        if (nx > 0f) (size.width  - margin - crosshair.x) / nx else null,
+        if (nx < 0f) (margin       - crosshair.x) / nx else null,
+        if (ny > 0f) (size.height - margin - crosshair.y) / ny else null,
+        if (ny < 0f) (margin       - crosshair.y) / ny else null,
+    ).filter { it > 0f }
+    val t = candidates.minOrNull() ?: return
+    val tip = Offset(crosshair.x + nx * t, crosshair.y + ny * t)
+    val arm = 14.dp.toPx(); val w = 2.5.dp.toPx()
+    drawLine(color, tip, Offset(tip.x - nx * arm + ny * arm * 0.4f, tip.y - ny * arm - nx * arm * 0.4f), w)
+    drawLine(color, tip, Offset(tip.x - nx * arm - ny * arm * 0.4f, tip.y - ny * arm + nx * arm * 0.4f), w)
+    drawCircle(color.copy(alpha = 0.9f), 4.dp.toPx(), tip)
+}
+
 private fun DrawScope.drawDetection(
     box: Rect,
     d: Detection,
     nearest: Boolean,
     showLabel: Boolean,
+    aimActive: Boolean,
+    espColor: Color?,
     textMeasurer: TextMeasurer,
     labelStyle: TextStyle,
 ) {
-    val color = colorForClass(d.classId)
+    val color = when {
+        nearest && aimActive -> Color(0xFF22C55E)
+        espColor != null     -> espColor
+        else                 -> colorForClass(d.classId)
+    }
     val stroke = (if (nearest) 3.dp else 1.5.dp).toPx()
     drawRect(color, box.topLeft, box.size, style = Stroke(stroke))
     if (nearest) {
-        // Mark the detection nearest the ROI center.
         drawCircle(color, radius = 3.dp.toPx(), center = box.center)
     }
     if (!showLabel) return

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.damar.vision.pipeline.AimLockStatus
 import com.damar.vision.pipeline.ModelState
 import com.damar.vision.pipeline.PipelineStats
 import com.damar.vision.source.SourceState
@@ -37,6 +38,8 @@ data class HudData(
     val detectionCount: Int,
     val roiCrop: Int,
     val roiOutput: Int,
+    val aimLockStatus: AimLockStatus? = null,
+    val aimErrorPx: Float = 0f,
 )
 
 private val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color(0xFFE5E7EB))
@@ -81,6 +84,18 @@ fun Hud(data: HudData, modifier: Modifier = Modifier) {
         Metric("roi", if (data.roiCrop == data.roiOutput) "${data.roiOutput} px" else "${data.roiCrop} -> ${data.roiOutput} px", Color(0xFFE5E7EB))
         Line(sourceText(data.activeSource, data.sourceState), sourceColor(data.sourceState))
         Line(modelText(data.model), modelColor(data.model))
+        data.aimLockStatus?.let { status ->
+            val (label, color) = when (status) {
+                AimLockStatus.IDLE      -> return@let
+                AimLockStatus.SEARCHING -> "aim SEARCHING" to Color(0xFF9CA3AF)
+                AimLockStatus.LOCKED    -> "aim LOCKED   " to Color(0xFF22C55E)
+                AimLockStatus.PREDICTING -> "aim PREDICT  " to Warning
+            }
+            Line(label, color)
+            if (status != AimLockStatus.SEARCHING && data.aimErrorPx > 0f) {
+                Metric("aim err", "%.1f px".format(data.aimErrorPx), msColor(data.aimErrorPx))
+            }
+        }
     }
 }
 

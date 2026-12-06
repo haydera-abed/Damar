@@ -193,8 +193,34 @@ private fun AimHidSection(
     LabeledSwitch("Aim assist", cfg.enabled) { on ->
         onAimConfig(cfg.copy(enabled = on))
     }
+    LabeledSwitch("ESP overlay", cfg.espEnabled) { on ->
+        onAimConfig(cfg.copy(espEnabled = on))
+    }
     LabeledSwitch("Triggerbot", cfg.triggerbotEnabled) { on ->
         onAimConfig(cfg.copy(triggerbotEnabled = on))
+    }
+    if (cfg.triggerbotEnabled) {
+        LabeledSlider(
+            label = "Trigger radius",
+            value = cfg.triggerRadiusPx,
+            valueText = "${cfg.triggerRadiusPx.roundToInt()} px",
+            range = 5f..80f,
+            steps = 14,
+        ) { v -> onAimConfig(cfg.copy(triggerRadiusPx = v)) }
+        LabeledSlider(
+            label = "Fire cooldown",
+            value = cfg.triggerCooldownMs.toFloat(),
+            valueText = "${cfg.triggerCooldownMs} ms",
+            range = 50f..500f,
+            steps = 8,
+        ) { v -> onAimConfig(cfg.copy(triggerCooldownMs = v.toLong())) }
+        LabeledSlider(
+            label = "Recoil comp Y",
+            value = cfg.recoilCompYPx,
+            valueText = if (cfg.recoilCompYPx == 0f) "off" else "${cfg.recoilCompYPx.roundToInt()} px",
+            range = -50f..50f,
+            steps = 19,
+        ) { v -> onAimConfig(cfg.copy(recoilCompYPx = v)) }
     }
     LabeledSwitch("Exclude self", cfg.excludeSelf) { on ->
         onAimConfig(cfg.copy(excludeSelf = on))
@@ -246,6 +272,41 @@ private fun AimHidSection(
             onAimConfig(cfg.copy(excludeTopNorm = v))
         }
     }
+    LabeledSlider(
+        label = "FOV radius",
+        value = cfg.fovRadiusPx,
+        valueText = if (cfg.fovRadiusPx < 1f) "off" else "${cfg.fovRadiusPx.roundToInt()} px",
+        range = 0f..350f,
+        steps = 13,
+    ) { v -> onAimConfig(cfg.copy(fovRadiusPx = v)) }
+    LabeledSlider(
+        label = "Velocity pred",
+        value = cfg.velocityScale,
+        valueText = if (cfg.velocityScale < 0.01f) "off" else "%.2f".format(cfg.velocityScale),
+        range = 0f..1f,
+        steps = 19,
+    ) { v -> onAimConfig(cfg.copy(velocityScale = v)) }
+    LabeledSlider(
+        label = "Min height",
+        value = cfg.minTargetHeightPx,
+        valueText = if (cfg.minTargetHeightPx < 1f) "off" else "${cfg.minTargetHeightPx.roundToInt()} px",
+        range = 0f..80f,
+        steps = 15,
+    ) { v -> onAimConfig(cfg.copy(minTargetHeightPx = v)) }
+    LabeledSlider(
+        label = "Aim curve",
+        value = cfg.aimCurve,
+        valueText = "%.1f".format(cfg.aimCurve),
+        range = 0.3f..2.0f,
+        steps = 16,
+    ) { v -> onAimConfig(cfg.copy(aimCurve = v)) }
+    LabeledSlider(
+        label = "Dampening",
+        value = cfg.pdKD,
+        valueText = if (cfg.pdKD < 0.01f) "off" else "%.2f".format(cfg.pdKD),
+        range = 0f..1.0f,
+        steps = 19,
+    ) { v -> onAimConfig(cfg.copy(pdKD = v)) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(
             selected = state.hidMode == TransportMode.BLUETOOTH_HID,
@@ -474,6 +535,7 @@ private fun ClassesSection(filter: ClassFilterState, actions: PanelActions) {
 private fun DetectionSection(state: PanelState, actions: PanelActions) {
     val s = state.settings
     LabeledSwitch("Run detection", s.detectionEnabled) { on -> actions.onSettings { it.copy(detectionEnabled = on) } }
+    LabeledSwitch("Stabilize (anti-flicker)", s.stabilizeDetections) { on -> actions.onSettings { it.copy(stabilizeDetections = on) } }
     LabeledSlider(
         label = "Confidence",
         value = s.confidence,

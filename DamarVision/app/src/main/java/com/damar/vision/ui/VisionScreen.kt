@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -22,9 +24,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.damar.hidcontroller.HidPermissions
 import com.damar.hidcontroller.TransportMode
+import com.damar.vision.pipeline.AimLockStatus
 import com.damar.vision.pipeline.PipelineStats
 import com.damar.vision.source.FrameSourceManager
 import com.damar.vision.source.SourceState
@@ -53,8 +58,20 @@ fun VisionScreen(
     val classFilter by vm.classFilter.collectAsStateWithLifecycle()
     val upload by vm.upload.collectAsStateWithLifecycle()
     val hidState by vm.hidController.connectionState.collectAsStateWithLifecycle()
-    var aimConfig by remember { mutableStateOf(vm.aimBridge.config) }
     var hidMode by remember { mutableStateOf<TransportMode?>(null) }
+    var pendingHidMode by remember { mutableStateOf<TransportMode?>(null) }
+    val context = LocalContext.current
+
+    val btPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val pending = pendingHidMode
+        pendingHidMode = null
+        if (pending != null && results.values.all { it }) {
+            hidMode = pending
+            vm.setHidMode(pending)
+        }
+    }
 
     // Statistics change every frame; four updates a second is readable and cheap.
     val stats by remember(vm) { vm.pipeline.stats.sample(250) }.collectAsStateWithLifecycle(PipelineStats())
@@ -64,6 +81,17 @@ fun VisionScreen(
         while (true) {
             value = sources.activeMeasuredFps
             delay(500)
+        }
+    }
+    data class AimSnapshot(val status: AimLockStatus?, val errorPx: Float)
+    val aimSnap by produceState(AimSnapshot(null, 0f), vm) {
+        while (true) {
+            val b = vm.aimBridge
+            value = AimSnapshot(
+                status = if (b.config.enabled) b.lockStatus else null,
+                errorPx = b.aimErrorPx,
+            )
+            delay(100)
         }
     }
 
@@ -92,8 +120,17 @@ fun VisionScreen(
                     showLabels = settings.showLabels,
                     showRoi = settings.showRoi,
                     showCrosshair = settings.showCrosshair,
-                    crosshairOffsetXPx = aimConfig.crosshairOffsetXPx,
-                    crosshairOffsetYPx = aimConfig.crosshairOffsetYPx,
+                    crosshairOffsetXPx = settings.aimConfig.crosshairOffsetXPx,
+                    crosshairOffsetYPx = settings.aimConfig.crosshairOffsetYPx,
+                    showExclusionZone = settings.aimConfig.excludeSelf && settings.panelExpanded,
+                    excludeLeftNorm = settings.aimConfig.excludeLeftNorm,
+                    excludeRightNorm = settings.aimConfig.excludeRightNorm,
+                    excludeTopNorm = settings.aimConfig.excludeTopNorm,
+                    excludeBottomNorm = settings.aimConfig.excludeBottomNorm,
+                    showFovCircle = settings.aimConfig.enabled,
+                    fovRadiusPx = settings.aimConfig.fovRadiusPx,
+                    aimEnabled = settings.aimConfig.enabled,
+                    showEsp = settings.aimConfig.espEnabled,
                 ),
                 modifier = Modifier.fillMaxSize(),
             )
@@ -113,6 +150,8 @@ fun VisionScreen(
                         detectionCount = detectionCount?.output?.detections?.size ?: 0,
                         roiCrop = stream?.let { roi.effectiveCropSize(it.width, it.height) } ?: roi.cropSize,
                         roiOutput = roi.outputSize,
+                        aimLockStatus = aimSnap.status,
+                        aimErrorPx = aimSnap.errorPx,
                     ),
                     Modifier.align(Alignment.TopStart).padding(10.dp),
                 )
@@ -129,22 +168,24 @@ fun VisionScreen(
                     streamShortSide = stream?.let { minOf(it.width, it.height) },
                     classFilter = classFilter,
                     upload = upload,
-                    aimConfig = aimConfig,
+                    aimConfig = settings.aimConfig,
                     hidStatus = hidState.toString(),
                     hidMode = hidMode,
                 ),
                 actions = actions,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 maxBodyHeight = panelBodyMax,
-                onAimConfig = {
-                    aimConfig = it
-                    vm.setAimConfig(it)
-                    vm.pipeline.excludeSelf = it.excludeSelf
-                    vm.pipeline.excludeTopNorm = it.excludeTopNorm
-                },
-                onHidMode = {
-                    hidMode = it
-                    vm.setHidMode(it)
+                onAimConfig = { vm.setAimConfig(it) },
+                onHidMode = { mode ->
+                    if (mode == TransportMode.BLUETOOTH_HID &&
+                        !HidPermissions.hasRuntimePermissions(context, mode)
+                    ) {
+                        pendingHidMode = mode
+                        btPermissionLauncher.launch(HidPermissions.requiredRuntimePermissions(mode))
+                    } else {
+                        hidMode = mode
+                        vm.setHidMode(mode)
+                    }
                 },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))

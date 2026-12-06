@@ -1,6 +1,7 @@
 package com.damar.vision.settings
 
 import com.damar.vision.detector.Accelerator
+import com.damar.vision.pipeline.AimConfig
 import com.damar.vision.source.SourceType
 
 /** Everything the user can set in the control panel. Persisted by [SettingsStore]. */
@@ -14,9 +15,10 @@ data class AppSettings(
     val modelId: String? = null,
     val accelerator: Accelerator = Accelerator.AUTO,
     val detectionEnabled: Boolean = true,
-    val confidence: Float = 0.35f,
+    val confidence: Float = 0.50f,
     val iou: Float = 0.45f,
     val classAgnosticNms: Boolean = false,
+    val stabilizeDetections: Boolean = true,
     /**
      * Field of view of the ROI as a multiple of the model input size: 1.0 crops input-size pixels 1:1,
      * 2.0 crops twice as wide and downscales. Clamped to the frame's shorter side.
@@ -29,6 +31,8 @@ data class AppSettings(
     val panelExpanded: Boolean = true,
     /** Per model ([com.damar.vision.detector.ModelSpec.id]): class ids switched off. Absent = all on. */
     val disabledClasses: Map<String, Set<Int>> = emptyMap(),
+    /** Aim-assist parameters, persisted across restarts. */
+    val aimConfig: AimConfig = AimConfig(),
 ) {
     fun disabledFor(modelId: String?): Set<Int> = modelId?.let { disabledClasses[it] }.orEmpty()
 
