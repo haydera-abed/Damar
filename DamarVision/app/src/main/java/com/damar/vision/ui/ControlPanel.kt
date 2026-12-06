@@ -276,6 +276,13 @@ private fun AimHidSection(
         range = 0f..1f,
         steps = 19,
     ) { v -> onAimConfig(cfg.copy(velocityScale = v)) }
+    LabeledSlider(
+        label = "Aim curve",
+        value = cfg.aimCurve,
+        valueText = "%.1f".format(cfg.aimCurve),
+        range = 0.3f..2.0f,
+        steps = 16,
+    ) { v -> onAimConfig(cfg.copy(aimCurve = v)) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(
             selected = state.hidMode == TransportMode.BLUETOOTH_HID,

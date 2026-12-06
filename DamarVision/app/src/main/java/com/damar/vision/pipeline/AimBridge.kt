@@ -5,6 +5,7 @@ import com.damar.hidcontroller.MouseButton
 import com.damar.vision.detector.Detection
 import com.damar.vision.detector.DetectionOutput
 import kotlin.math.hypot
+import kotlin.math.pow
 
 data class AimConfig(
     val enabled: Boolean = false,
@@ -33,6 +34,8 @@ data class AimConfig(
     // تنبؤ بمسار الهدف عبر تتبع السرعة
     val velocityScale: Float = 0.3f,
     val velocityAlpha: Float = 0.35f,
+    // منحنى السرعة: 0.5 = أسرع من بعيد | 1.0 = خطي | 2.0 = أدق من قريب
+    val aimCurve: Float = 0.7f,
     // تريجر بوت: نصف قطر نقطة التصويب للضغط (أدق من المربع)
     val triggerRadiusPx: Float = 20f,
     // تعويض ارتداد Y بعد الضغط: موجب = للأسفل، سالب = للأعلى
@@ -115,8 +118,12 @@ class AimBridge(
 
         // طبّق الحركة عند الخروج عن الـ deadzone أو عند وجود ارتداد نشط
         if (distance > cfg.deadzonePx || recoilY != 0f) {
-            val moveX = (dx * cfg.aimSpeed).coerceIn(-cfg.maxStepPx, cfg.maxStepPx)
-            val moveY = ((dy + recoilY) * cfg.aimSpeed).coerceIn(-cfg.maxStepPx, cfg.maxStepPx)
+            // منحنى السرعة: (distance/fov)^aimCurve × maxStep
+            val ref = cfg.fovRadiusPx.coerceAtLeast(1f)
+            val curveScale = (distance / ref).coerceAtMost(1f).pow(cfg.aimCurve)
+            val step = cfg.maxStepPx * curveScale
+            val moveX = if (distance > 0f) (dx / distance * step).coerceIn(-cfg.maxStepPx, cfg.maxStepPx) else 0f
+            val moveY = if (distance > 0f) ((dy / distance * step) + recoilY * cfg.aimSpeed).coerceIn(-cfg.maxStepPx, cfg.maxStepPx) else recoilY * cfg.aimSpeed
             hidController.move(moveX, moveY)
         }
 

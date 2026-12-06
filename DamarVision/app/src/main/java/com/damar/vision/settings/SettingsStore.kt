@@ -68,6 +68,7 @@ class SettingsStore(context: Context) {
                 fovRadiusPx = prefs.getFloat(K_AIM_FOV, d.aimConfig.fovRadiusPx),
                 velocityScale = prefs.getFloat(K_AIM_VEL_SCALE, d.aimConfig.velocityScale),
                 velocityAlpha = prefs.getFloat(K_AIM_VEL_ALPHA, d.aimConfig.velocityAlpha),
+                aimCurve = prefs.getFloat(K_AIM_CURVE, d.aimConfig.aimCurve),
                 triggerRadiusPx = prefs.getFloat(K_AIM_TRIGGER_RADIUS, d.aimConfig.triggerRadiusPx),
                 recoilCompYPx = prefs.getFloat(K_AIM_RECOIL, d.aimConfig.recoilCompYPx),
             ),
@@ -110,6 +111,7 @@ class SettingsStore(context: Context) {
         putFloat(K_AIM_FOV, s.aimConfig.fovRadiusPx)
         putFloat(K_AIM_VEL_SCALE, s.aimConfig.velocityScale)
         putFloat(K_AIM_VEL_ALPHA, s.aimConfig.velocityAlpha)
+        putFloat(K_AIM_CURVE, s.aimConfig.aimCurve)
         putFloat(K_AIM_TRIGGER_RADIUS, s.aimConfig.triggerRadiusPx)
         putFloat(K_AIM_RECOIL, s.aimConfig.recoilCompYPx)
         // One key per model; drop keys of models whose classes are all enabled again.
@@ -162,6 +164,7 @@ class SettingsStore(context: Context) {
         const val K_AIM_FOV = "aim_fov"
         const val K_AIM_VEL_SCALE = "aim_vel_scale"
         const val K_AIM_VEL_ALPHA = "aim_vel_alpha"
+        const val K_AIM_CURVE = "aim_curve"
         const val K_AIM_TRIGGER_RADIUS = "aim_trigger_radius"
         const val K_AIM_RECOIL = "aim_recoil"
     }
