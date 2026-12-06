@@ -3,6 +3,7 @@ package com.damar.vision.settings
 import android.content.Context
 import androidx.core.content.edit
 import com.damar.vision.detector.Accelerator
+import com.damar.vision.pipeline.AimConfig
 import com.damar.vision.source.SourceType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +47,25 @@ class SettingsStore(context: Context) {
                     key.removePrefix(K_DISABLED_PREFIX) to decodeIds(value as? String)
                 }
                 .filterValues { it.isNotEmpty() },
+            aimConfig = AimConfig(
+                enabled = prefs.getBoolean(K_AIM_ENABLED, d.aimConfig.enabled),
+                triggerbotEnabled = prefs.getBoolean(K_AIM_TRIGGERBOT, d.aimConfig.triggerbotEnabled),
+                aimYOffsetRatio = prefs.getFloat(K_AIM_Y_OFFSET, d.aimConfig.aimYOffsetRatio),
+                aimSpeed = prefs.getFloat(K_AIM_SPEED, d.aimConfig.aimSpeed),
+                deadzonePx = prefs.getFloat(K_AIM_DEADZONE, d.aimConfig.deadzonePx),
+                maxStepPx = prefs.getFloat(K_AIM_MAX_STEP, d.aimConfig.maxStepPx),
+                crosshairOffsetXPx = prefs.getFloat(K_AIM_CH_X, d.aimConfig.crosshairOffsetXPx),
+                crosshairOffsetYPx = prefs.getFloat(K_AIM_CH_Y, d.aimConfig.crosshairOffsetYPx),
+                excludeSelf = prefs.getBoolean(K_AIM_EXCL_SELF, d.aimConfig.excludeSelf),
+                excludeLeftNorm = prefs.getFloat(K_AIM_EXCL_LEFT, d.aimConfig.excludeLeftNorm),
+                excludeRightNorm = prefs.getFloat(K_AIM_EXCL_RIGHT, d.aimConfig.excludeRightNorm),
+                excludeTopNorm = prefs.getFloat(K_AIM_EXCL_TOP, d.aimConfig.excludeTopNorm),
+                excludeBottomNorm = prefs.getFloat(K_AIM_EXCL_BTM, d.aimConfig.excludeBottomNorm),
+                maxTargetWidthNorm = prefs.getFloat(K_AIM_MAX_W, d.aimConfig.maxTargetWidthNorm),
+                maxLostFrames = prefs.getInt(K_AIM_LOST_FRAMES, d.aimConfig.maxLostFrames),
+                lockRadiusPx = prefs.getFloat(K_AIM_LOCK_RADIUS, d.aimConfig.lockRadiusPx),
+                targetSmoothAlpha = prefs.getFloat(K_AIM_SMOOTH, d.aimConfig.targetSmoothAlpha),
+            ),
         )
     }
 
@@ -65,6 +85,23 @@ class SettingsStore(context: Context) {
         putBoolean(K_CROSSHAIR, s.showCrosshair)
         putBoolean(K_HUD, s.showHud)
         putBoolean(K_PANEL, s.panelExpanded)
+        putBoolean(K_AIM_ENABLED, s.aimConfig.enabled)
+        putBoolean(K_AIM_TRIGGERBOT, s.aimConfig.triggerbotEnabled)
+        putFloat(K_AIM_Y_OFFSET, s.aimConfig.aimYOffsetRatio)
+        putFloat(K_AIM_SPEED, s.aimConfig.aimSpeed)
+        putFloat(K_AIM_DEADZONE, s.aimConfig.deadzonePx)
+        putFloat(K_AIM_MAX_STEP, s.aimConfig.maxStepPx)
+        putFloat(K_AIM_CH_X, s.aimConfig.crosshairOffsetXPx)
+        putFloat(K_AIM_CH_Y, s.aimConfig.crosshairOffsetYPx)
+        putBoolean(K_AIM_EXCL_SELF, s.aimConfig.excludeSelf)
+        putFloat(K_AIM_EXCL_LEFT, s.aimConfig.excludeLeftNorm)
+        putFloat(K_AIM_EXCL_RIGHT, s.aimConfig.excludeRightNorm)
+        putFloat(K_AIM_EXCL_TOP, s.aimConfig.excludeTopNorm)
+        putFloat(K_AIM_EXCL_BTM, s.aimConfig.excludeBottomNorm)
+        putFloat(K_AIM_MAX_W, s.aimConfig.maxTargetWidthNorm)
+        putInt(K_AIM_LOST_FRAMES, s.aimConfig.maxLostFrames)
+        putFloat(K_AIM_LOCK_RADIUS, s.aimConfig.lockRadiusPx)
+        putFloat(K_AIM_SMOOTH, s.aimConfig.targetSmoothAlpha)
         // One key per model; drop keys of models whose classes are all enabled again.
         prefs.all.keys.filter { it.startsWith(K_DISABLED_PREFIX) }
             .filter { it.removePrefix(K_DISABLED_PREFIX) !in s.disabledClasses }
@@ -95,5 +132,22 @@ class SettingsStore(context: Context) {
         const val K_HUD = "show_hud"
         const val K_PANEL = "panel_expanded"
         const val K_DISABLED_PREFIX = "disabled_classes:"
+        const val K_AIM_ENABLED = "aim_enabled"
+        const val K_AIM_TRIGGERBOT = "aim_triggerbot"
+        const val K_AIM_Y_OFFSET = "aim_y_offset"
+        const val K_AIM_SPEED = "aim_speed"
+        const val K_AIM_DEADZONE = "aim_deadzone"
+        const val K_AIM_MAX_STEP = "aim_max_step"
+        const val K_AIM_CH_X = "aim_ch_x"
+        const val K_AIM_CH_Y = "aim_ch_y"
+        const val K_AIM_EXCL_SELF = "aim_excl_self"
+        const val K_AIM_EXCL_LEFT = "aim_excl_left"
+        const val K_AIM_EXCL_RIGHT = "aim_excl_right"
+        const val K_AIM_EXCL_TOP = "aim_excl_top"
+        const val K_AIM_EXCL_BTM = "aim_excl_btm"
+        const val K_AIM_MAX_W = "aim_max_w"
+        const val K_AIM_LOST_FRAMES = "aim_lost_frames"
+        const val K_AIM_LOCK_RADIUS = "aim_lock_radius"
+        const val K_AIM_SMOOTH = "aim_smooth"
     }
 }

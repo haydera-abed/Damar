@@ -48,6 +48,12 @@ data class OverlayOptions(
     // إزاحة الكروس هير ببكسلات الـ ROI (اجعلها مطابقة للقيم في AimBridge.kt)
     val crosshairOffsetXPx: Float = 0f,
     val crosshairOffsetYPx: Float = 60f,
+    // منطقة استبعاد شخصيتك — تُرسم عندما يكون excludeSelf مفعّلاً والبانل مفتوحاً
+    val showExclusionZone: Boolean = false,
+    val excludeLeftNorm: Float = 0f,
+    val excludeRightNorm: Float = 0.6f,
+    val excludeTopNorm: Float = 0.62f,
+    val excludeBottomNorm: Float = 1f,
 )
 
 /**
@@ -84,6 +90,8 @@ fun DetectionOverlay(
             )
             if (options.showRoi) drawRoiFrame(roi)
 
+            if (options.showExclusionZone) drawExclusionZone(roi, options)
+
             val out = r.output
             if (out.imageWidth > 0 && out.imageHeight > 0) {
                 // ROI bitmap pixels -> source pixels -> screen pixels.
@@ -107,6 +115,28 @@ fun DetectionOverlay(
 
         if (options.showCrosshair) drawCrosshair(crosshairCenter)
     }
+}
+
+private fun DrawScope.drawExclusionZone(roi: Rect, options: OverlayOptions) {
+    val left = roi.left + options.excludeLeftNorm * roi.width
+    val right = roi.left + options.excludeRightNorm * roi.width
+    val top = roi.top + options.excludeTopNorm * roi.height
+    val bottom = roi.top + options.excludeBottomNorm * roi.height
+    if (right <= left || bottom <= top) return
+    val zoneTopLeft = Offset(left, top)
+    val zoneSize = Size(right - left, bottom - top)
+    // Semi-transparent red fill
+    drawRect(Color.Red.copy(alpha = 0.12f), zoneTopLeft, zoneSize)
+    // Dashed red border
+    drawRect(
+        color = Color.Red.copy(alpha = 0.70f),
+        topLeft = zoneTopLeft,
+        size = zoneSize,
+        style = Stroke(
+            width = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+        ),
+    )
 }
 
 private fun DrawScope.drawRoiFrame(roi: Rect) {

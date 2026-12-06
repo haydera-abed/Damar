@@ -1,6 +1,7 @@
 package com.damar.vision.settings
 
 import com.damar.vision.detector.Accelerator
+import com.damar.vision.pipeline.AimConfig
 import com.damar.vision.source.SourceType
 
 /** Everything the user can set in the control panel. Persisted by [SettingsStore]. */
@@ -29,6 +30,8 @@ data class AppSettings(
     val panelExpanded: Boolean = true,
     /** Per model ([com.damar.vision.detector.ModelSpec.id]): class ids switched off. Absent = all on. */
     val disabledClasses: Map<String, Set<Int>> = emptyMap(),
+    /** Aim-assist parameters, persisted across restarts. */
+    val aimConfig: AimConfig = AimConfig(),
 ) {
     fun disabledFor(modelId: String?): Set<Int> = modelId?.let { disabledClasses[it] }.orEmpty()
 
