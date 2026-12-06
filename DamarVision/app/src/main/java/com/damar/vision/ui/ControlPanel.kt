@@ -205,6 +205,13 @@ private fun AimHidSection(
             steps = 14,
         ) { v -> onAimConfig(cfg.copy(triggerRadiusPx = v)) }
         LabeledSlider(
+            label = "Fire cooldown",
+            value = cfg.triggerCooldownMs.toFloat(),
+            valueText = "${cfg.triggerCooldownMs} ms",
+            range = 50f..500f,
+            steps = 8,
+        ) { v -> onAimConfig(cfg.copy(triggerCooldownMs = v.toLong())) }
+        LabeledSlider(
             label = "Recoil comp Y",
             value = cfg.recoilCompYPx,
             valueText = if (cfg.recoilCompYPx == 0f) "off" else "${cfg.recoilCompYPx.roundToInt()} px",
@@ -290,6 +297,13 @@ private fun AimHidSection(
         range = 0.3f..2.0f,
         steps = 16,
     ) { v -> onAimConfig(cfg.copy(aimCurve = v)) }
+    LabeledSlider(
+        label = "Dampening",
+        value = cfg.pdKD,
+        valueText = if (cfg.pdKD < 0.01f) "off" else "%.2f".format(cfg.pdKD),
+        range = 0f..1.0f,
+        steps = 19,
+    ) { v -> onAimConfig(cfg.copy(pdKD = v)) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(
             selected = state.hidMode == TransportMode.BLUETOOTH_HID,
