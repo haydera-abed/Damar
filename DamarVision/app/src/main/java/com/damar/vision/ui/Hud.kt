@@ -101,6 +101,7 @@ fun sourceText(active: SourceType?, state: SourceState): String {
     val prefix = when (active) {
         SourceType.CAMERA -> "CAM"
         SourceType.UVC -> "USB"
+        SourceType.PC_STREAM -> "PC"
         null -> "---"
     }
     return "$prefix " + when (state) {
