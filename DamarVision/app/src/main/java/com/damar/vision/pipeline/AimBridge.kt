@@ -50,6 +50,9 @@ class AimBridge(private val hidController: HidMouseController) {
         private set
     @Volatile var aimErrorPx: Float = 0f
         private set
+    /** The detection currently being tracked; null when not locked. */
+    @Volatile var lockedDetection: Detection? = null
+        private set
 
     private var lockedX: Float? = null
     private var lockedY: Float? = null
@@ -81,6 +84,7 @@ class AimBridge(private val hidController: HidMouseController) {
         val aimY: Float
 
         if (chosen != null) {
+            lockedDetection = chosen
             val rawX = chosen.centerX
             val rawY = chosen.top + (chosen.height * cfg.aimYOffsetRatio)
             val prevX = lockedX; val prevY = lockedY
@@ -187,6 +191,6 @@ class AimBridge(private val hidController: HidMouseController) {
     private fun resetLock() {
         lockedX = null; lockedY = null; lostFrames = 0
         velX = 0f; velY = 0f; recoilFramesLeft = 0; aimErrorPx = 0f
-        prevErrX = 0f; prevErrY = 0f
+        prevErrX = 0f; prevErrY = 0f; lockedDetection = null
     }
 }

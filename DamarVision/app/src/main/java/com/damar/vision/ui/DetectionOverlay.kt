@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.damar.vision.detector.Detection
 import com.damar.vision.pipeline.PipelineResult
+import kotlin.math.abs
 import com.damar.vision.ui.theme.Accent
 import kotlin.math.hypot
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +61,8 @@ data class OverlayOptions(
     val fovRadiusPx: Float = 150f,
     // تلوين الهدف المثبَّت بالأخضر عند تفعيل الـ aim
     val aimEnabled: Boolean = false,
+    // الكشف الذي يتابعه AimBridge حالياً — يُرسم بأقواس خضراء + شارة LOCK
+    val lockedDetection: Detection? = null,
     // ESP: خطوط + مسافة + ألوان + سهم خارج الشاشة
     val showEsp: Boolean = false,
 )
@@ -117,13 +120,15 @@ fun DetectionOverlay(
                     drawFovCircle(crosshairCenter, options.fovRadiusPx * kx)
                 }
 
+                val ld = options.lockedDetection
                 // Draw farthest first so the nearest detection and its label end up on top.
                 for (index in out.detections.indices.reversed()) {
                     val d = out.detections[index]
                     val box = Rect(roi.left + d.left * kx, roi.top + d.top * ky, roi.left + d.right * kx, roi.top + d.bottom * ky)
                     val heightRatio = d.height / out.imageHeight.toFloat()
                     val ec = if (options.showEsp) espColor(heightRatio) else null
-                    drawDetection(box, d, nearest = index == 0, options.showLabels, options.aimEnabled, ec, textMeasurer, labelStyle)
+                    val isLocked = ld != null && isSameDetection(d, ld)
+                    drawDetection(box, d, nearest = index == 0, options.showLabels, options.aimEnabled, isLocked, ec, textMeasurer, labelStyle)
                 }
 
                 // ESP overlay — خطوط، مسافة، أسهم
@@ -264,16 +269,27 @@ private fun DrawScope.drawOffScreenArrow(crosshair: Offset, target: Offset, colo
     drawCircle(color.copy(alpha = 0.9f), 4.dp.toPx(), tip)
 }
 
+private fun isSameDetection(a: Detection, b: Detection): Boolean {
+    val eps = 2f
+    return abs(a.left - b.left) < eps && abs(a.top - b.top) < eps &&
+        abs(a.right - b.right) < eps && abs(a.bottom - b.bottom) < eps
+}
+
 private fun DrawScope.drawDetection(
     box: Rect,
     d: Detection,
     nearest: Boolean,
     showLabel: Boolean,
     aimActive: Boolean,
+    isLocked: Boolean,
     espColor: Color?,
     textMeasurer: TextMeasurer,
     labelStyle: TextStyle,
 ) {
+    if (isLocked) {
+        drawLockedTarget(box, d, showLabel, textMeasurer, labelStyle)
+        return
+    }
     val color = when {
         nearest && aimActive -> Color(0xFF22C55E)
         espColor != null     -> espColor
@@ -291,11 +307,53 @@ private fun DrawScope.drawDetection(
     val pad = 3.dp.toPx()
     val w = layout.size.width + pad * 2
     val h = layout.size.height + pad
-    // Above the box when there is room, otherwise just inside its top edge.
     val top = if (box.top - h >= 0f) box.top - h else box.top
     val left = box.left.coerceIn(0f, (size.width - w).coerceAtLeast(0f))
     drawRoundRect(color, Offset(left, top), Size(w, h), CornerRadius(2.dp.toPx()))
     drawText(layout, topLeft = Offset(left + pad, top + pad / 2))
+}
+
+/** Renders the actively-tracked target: green corner brackets + center dot + LOCK badge. */
+private fun DrawScope.drawLockedTarget(
+    box: Rect,
+    d: Detection,
+    showLabel: Boolean,
+    textMeasurer: TextMeasurer,
+    labelStyle: TextStyle,
+) {
+    val lockColor = Color(0xFF00FF88)
+    val stroke = 3.dp.toPx()
+    val arm = minOf(box.width, box.height) * 0.22f
+
+    // Corner brackets
+    fun corner(x: Float, y: Float, dx: Float, dy: Float) {
+        drawLine(lockColor, Offset(x, y), Offset(x + dx * arm, y), stroke)
+        drawLine(lockColor, Offset(x, y), Offset(x, y + dy * arm), stroke)
+    }
+    corner(box.left, box.top, 1f, 1f)
+    corner(box.right, box.top, -1f, 1f)
+    corner(box.left, box.bottom, 1f, -1f)
+    corner(box.right, box.bottom, -1f, -1f)
+
+    // Faint box fill so the target stands out
+    drawRect(lockColor.copy(alpha = 0.08f), box.topLeft, box.size)
+
+    // Center aim dot
+    drawCircle(lockColor, radius = 4.dp.toPx(), center = box.center)
+    drawCircle(Color.Black.copy(alpha = 0.6f), radius = 2.dp.toPx(), center = box.center)
+
+    if (!showLabel) return
+
+    // "LOCK" badge above box
+    val badge = "LOCK ${(d.score * 100).toInt()}%"
+    val layout = textMeasurer.measure(badge, labelStyle.copy(color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+    val pad = 3.dp.toPx()
+    val w = layout.size.width + pad * 2
+    val h = layout.size.height + pad
+    val bTop = if (box.top - h >= 0f) box.top - h else box.top
+    val bLeft = box.left.coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+    drawRoundRect(lockColor, Offset(bLeft, bTop), Size(w, h), CornerRadius(2.dp.toPx()))
+    drawText(layout, topLeft = Offset(bLeft + pad, bTop + pad / 2))
 }
 
 private fun DrawScope.drawCrosshair(c: Offset) {

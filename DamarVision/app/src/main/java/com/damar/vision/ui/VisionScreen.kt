@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.damar.hidcontroller.HidPermissions
 import com.damar.hidcontroller.TransportMode
+import com.damar.vision.detector.Detection
 import com.damar.vision.pipeline.AimLockStatus
 import com.damar.vision.pipeline.PipelineStats
 import com.damar.vision.source.FrameSourceManager
@@ -83,13 +84,14 @@ fun VisionScreen(
             delay(500)
         }
     }
-    data class AimSnapshot(val status: AimLockStatus?, val errorPx: Float)
-    val aimSnap by produceState(AimSnapshot(null, 0f), vm) {
+    data class AimSnapshot(val status: AimLockStatus?, val errorPx: Float, val locked: Detection?)
+    val aimSnap by produceState(AimSnapshot(null, 0f, null), vm) {
         while (true) {
             val b = vm.aimBridge
             value = AimSnapshot(
                 status = if (b.config.enabled) b.lockStatus else null,
                 errorPx = b.aimErrorPx,
+                locked = if (b.config.enabled) b.lockedDetection else null,
             )
             delay(100)
         }
@@ -130,6 +132,7 @@ fun VisionScreen(
                     showFovCircle = settings.aimConfig.enabled,
                     fovRadiusPx = settings.aimConfig.fovRadiusPx,
                     aimEnabled = settings.aimConfig.enabled,
+                    lockedDetection = aimSnap.locked,
                     showEsp = settings.aimConfig.espEnabled,
                 ),
                 modifier = Modifier.fillMaxSize(),
