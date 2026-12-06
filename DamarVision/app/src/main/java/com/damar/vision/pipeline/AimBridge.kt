@@ -64,19 +64,8 @@ class AimBridge(
         val roiCenterX = (imgW * 0.5f) + cfg.crosshairOffsetXPx
         val roiCenterY = (imgH * 0.5f) + cfg.crosshairOffsetYPx
 
-        // 1. فلترة الأهداف الصالحة (استبعاد شخصيتك)
-        val validTargets = output.detections.filter { d ->
-            if (!cfg.excludeSelf) return@filter true
-            val cxNorm = d.centerX / imgW
-            val cyNorm = d.centerY / imgH
-            val widthNorm = d.width / imgW
-            val inSelfZone = cxNorm in cfg.excludeLeftNorm..cfg.excludeRightNorm &&
-                             cyNorm in cfg.excludeTopNorm..cfg.excludeBottomNorm
-            !inSelfZone && widthNorm <= cfg.maxTargetWidthNorm
-        }
-
-        // 2. اختيار الهدف (تفضيل الاستمرار على نفس الهدف المثبّت)
-        val chosen = pickTarget(validTargets, roiCenterX, roiCenterY, cfg)
+        // الكشف مُصفَّى مسبقاً من VisionPipeline — نختار الهدف مباشرة
+        val chosen = pickTarget(output.detections, roiCenterX, roiCenterY, cfg)
 
         val aimX: Float
         val aimY: Float
@@ -124,7 +113,8 @@ class AimBridge(
         // تعويض الارتداد: أضف offset Y بعد الضغط
         val recoilY = if (recoilFramesLeft > 0) { recoilFramesLeft--; cfg.recoilCompYPx } else 0f
 
-        if (distance > cfg.deadzonePx) {
+        // طبّق الحركة عند الخروج عن الـ deadzone أو عند وجود ارتداد نشط
+        if (distance > cfg.deadzonePx || recoilY != 0f) {
             val moveX = (dx * cfg.aimSpeed).coerceIn(-cfg.maxStepPx, cfg.maxStepPx)
             val moveY = ((dy + recoilY) * cfg.aimSpeed).coerceIn(-cfg.maxStepPx, cfg.maxStepPx)
             hidController.move(moveX, moveY)
