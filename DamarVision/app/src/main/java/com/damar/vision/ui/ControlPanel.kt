@@ -196,6 +196,36 @@ private fun AimHidSection(
     LabeledSwitch("Triggerbot", cfg.triggerbotEnabled) { on ->
         onAimConfig(cfg.copy(triggerbotEnabled = on))
     }
+    LabeledSwitch("Exclude self", cfg.excludeSelf) { on ->
+        onAimConfig(cfg.copy(excludeSelf = on))
+    }
+    LabeledSlider(
+        label = "Aim speed",
+        value = cfg.aimSpeed,
+        valueText = "%.2f".format(cfg.aimSpeed),
+        range = 0.05f..0.60f,
+        steps = 10,
+    ) { v ->
+        onAimConfig(cfg.copy(aimSpeed = v))
+    }
+    LabeledSlider(
+        label = "Deadzone",
+        value = cfg.deadzonePx,
+        valueText = "${cfg.deadzonePx.roundToInt()} px",
+        range = 0f..15f,
+        steps = 14,
+    ) { v ->
+        onAimConfig(cfg.copy(deadzonePx = v))
+    }
+    LabeledSlider(
+        label = "Crosshair Y",
+        value = cfg.crosshairOffsetYPx,
+        valueText = "${cfg.crosshairOffsetYPx.roundToInt()} px",
+        range = -100f..120f,
+        steps = 43,
+    ) { v ->
+        onAimConfig(cfg.copy(crosshairOffsetYPx = v))
+    }
     LabeledSlider(
         label = "Aim Y offset",
         value = cfg.aimYOffsetRatio,
@@ -204,6 +234,17 @@ private fun AimHidSection(
         steps = 15,
     ) { v ->
         onAimConfig(cfg.copy(aimYOffsetRatio = v))
+    }
+    if (cfg.excludeSelf) {
+        LabeledSlider(
+            label = "Self top",
+            value = cfg.excludeTopNorm,
+            valueText = "${(cfg.excludeTopNorm * 100).roundToInt()}%",
+            range = 0.40f..0.90f,
+            steps = 9,
+        ) { v ->
+            onAimConfig(cfg.copy(excludeTopNorm = v))
+        }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(
