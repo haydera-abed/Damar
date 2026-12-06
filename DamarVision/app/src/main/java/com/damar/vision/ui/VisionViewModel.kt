@@ -73,7 +73,8 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** One-off notices for a snackbar. */
-    val messages: SharedFlow<String> = _messages.asStateFlow()
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
 
     /** Model input side, kept while a new model loads so the ROI does not jump. */
     private var lastInputSize = DEFAULT_INPUT
