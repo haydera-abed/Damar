@@ -1,0 +1,127 @@
+package com.damar.vision.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.damar.vision.pipeline.PipelineStats
+import com.damar.vision.source.FrameSourceManager
+import com.damar.vision.source.SourceState
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.sample
+
+/**
+ * The whole screen: preview and overlay in a box with the stream's aspect ratio (letterboxed on black),
+ * the HUD in the top-left corner and the control panel along the bottom.
+ */
+@OptIn(FlowPreview::class)
+@Composable
+fun VisionScreen(
+    vm: VisionViewModel,
+    sources: FrameSourceManager,
+    actions: PanelActions,
+) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val active by sources.active.collectAsStateWithLifecycle()
+    val sourceState by sources.activeState.collectAsStateWithLifecycle()
+    val usbDevices by sources.usbMonitor.devices.collectAsStateWithLifecycle()
+    val models by vm.models.collectAsStateWithLifecycle()
+    val model by vm.pipeline.model.collectAsStateWithLifecycle()
+    val roi by vm.roiConfig.collectAsStateWithLifecycle()
+    val classFilter by vm.classFilter.collectAsStateWithLifecycle()
+    val upload by vm.upload.collectAsStateWithLifecycle()
+    // Statistics change every frame; four updates a second is readable and cheap.
+    val stats by remember(vm) { vm.pipeline.stats.sample(250) }.collectAsStateWithLifecycle(PipelineStats())
+    val detectionCount by remember(vm) { vm.pipeline.results.sample(250) }
+        .collectAsStateWithLifecycle(null)
+    val sourceFps by produceState(0f, sources) {
+        while (true) {
+            value = sources.activeMeasuredFps
+            delay(500)
+        }
+    }
+
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm) {
+        vm.messages.collect { snackbar.showSnackbar(it) }
+    }
+
+    val stream = (sourceState as? SourceState.Streaming)?.info
+    val aspect = stream?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // Preview and overlay share one box sized to the stream's aspect ratio, so the capture card
+        // picture is never stretched and one scale factor maps frame pixels to the screen.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .wrapContentSize(Alignment.Center)
+                .aspectRatio(aspect),
+        ) {
+            PreviewLayer(active, sources, Modifier.fillMaxSize())
+            DetectionOverlay(
+                results = vm.pipeline.results,
+                visible = stream != null,
+                options = OverlayOptions(settings.showLabels, settings.showRoi, settings.showCrosshair),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            // The panel body never takes more than ~40% of the height, so the picture stays visible.
+            val panelBodyMax = (maxHeight * 0.4f).coerceAtLeast(120.dp)
+            if (settings.showHud) {
+                Hud(
+                    HudData(
+                        stats = stats,
+                        sourceFps = sourceFps,
+                        activeSource = active,
+                        sourceState = sourceState,
+                        model = model,
+                        detectionCount = detectionCount?.output?.detections?.size ?: 0,
+                        roiCrop = stream?.let { roi.effectiveCropSize(it.width, it.height) } ?: roi.cropSize,
+                        roiOutput = roi.outputSize,
+                    ),
+                    Modifier.align(Alignment.TopStart).padding(10.dp),
+                )
+            }
+            ControlPanel(
+                state = PanelState(
+                    settings = settings,
+                    activeSource = active,
+                    sourceState = sourceState,
+                    usbDevices = usbDevices,
+                    models = models,
+                    model = model,
+                    roi = roi,
+                    streamShortSide = stream?.let { minOf(it.width, it.height) },
+                    classFilter = classFilter,
+                    upload = upload,
+                ),
+                actions = actions,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                maxBodyHeight = panelBodyMax,
+            )
+            SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+        }
+    }
+}
