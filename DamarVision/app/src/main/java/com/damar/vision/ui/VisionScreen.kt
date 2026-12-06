@@ -15,13 +15,16 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.damar.hidcontroller.TransportMode
 import com.damar.vision.pipeline.PipelineStats
 import com.damar.vision.source.FrameSourceManager
 import com.damar.vision.source.SourceState
@@ -49,6 +52,10 @@ fun VisionScreen(
     val roi by vm.roiConfig.collectAsStateWithLifecycle()
     val classFilter by vm.classFilter.collectAsStateWithLifecycle()
     val upload by vm.upload.collectAsStateWithLifecycle()
+    val hidState by vm.hidController.connectionState.collectAsStateWithLifecycle()
+    var aimConfig by remember { mutableStateOf(vm.aimBridge.config) }
+    var hidMode by remember { mutableStateOf<TransportMode?>(null) }
+
     // Statistics change every frame; four updates a second is readable and cheap.
     val stats by remember(vm) { vm.pipeline.stats.sample(250) }.collectAsStateWithLifecycle(PipelineStats())
     val detectionCount by remember(vm) { vm.pipeline.results.sample(250) }
@@ -116,10 +123,21 @@ fun VisionScreen(
                     streamShortSide = stream?.let { minOf(it.width, it.height) },
                     classFilter = classFilter,
                     upload = upload,
+                    aimConfig = aimConfig,
+                    hidStatus = hidState.toString(),
+                    hidMode = hidMode,
                 ),
                 actions = actions,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 maxBodyHeight = panelBodyMax,
+                onAimConfig = {
+                    aimConfig = it
+                    vm.setAimConfig(it)
+                },
+                onHidMode = {
+                    hidMode = it
+                    vm.setHidMode(it)
+                },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
         }
