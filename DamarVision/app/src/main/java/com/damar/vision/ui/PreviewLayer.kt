@@ -38,15 +38,31 @@ fun PreviewLayer(active: SourceType?, sources: FrameSourceManager, modifier: Mod
                 onRelease = { sources.setUvcPreview(null) },
             )
         }
+        SourceType.PC_STREAM -> key(SourceType.PC_STREAM) {
+            AndroidView(
+                modifier = modifier,
+                factory = { context ->
+                    SurfaceView(context).apply {
+                        holder.addCallback(object : SurfaceHolder.Callback {
+                            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+                            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                sources.setPcStreamPreview(PreviewTarget.PlainSurface(holder.surface, width, height))
+                            }
+                            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                sources.setPcStreamPreview(null)
+                            }
+                        })
+                    }
+                },
+                onRelease = { sources.setPcStreamPreview(null) },
+            )
+        }
         SourceType.CAMERA, null -> key(SourceType.CAMERA) {
             AndroidView(
                 modifier = modifier,
                 factory = { context ->
                     PreviewView(context).apply {
-                        // The view already has the stream's aspect ratio, so FIT and FILL coincide; FIT
-                        // guarantees the overlay's coordinate mapping holds even if they differ slightly.
                         scaleType = PreviewView.ScaleType.FIT_CENTER
-                        // TextureView: composes correctly under the Compose overlay and panel.
                         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                         sources.setCameraPreview(PreviewTarget.CameraXSurfaceProvider(surfaceProvider))
                     }
