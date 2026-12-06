@@ -45,14 +45,13 @@ data class OverlayOptions(
     val showLabels: Boolean = true,
     val showRoi: Boolean = true,
     val showCrosshair: Boolean = true,
+    // إزاحة الكروس هير ببكسلات الـ ROI (اجعلها مطابقة للقيم في AimBridge.kt)
+    val crosshairOffsetXPx: Float = 0f,
+    val crosshairOffsetYPx: Float = 60f,
 )
 
 /**
  * Draws detections, the ROI frame and the center crosshair over the preview.
- *
- * Must be laid out over exactly the same box as the preview (the stream's aspect ratio), so one scale
- * factor maps source pixels to the screen. Results are read in the draw phase, so a new frame of
- * results redraws only this canvas without recomposing anything.
  */
 @Composable
 fun DetectionOverlay(
@@ -71,7 +70,7 @@ fun DetectionOverlay(
     )
 
     Canvas(modifier) {
-        val center = Offset(size.width / 2f, size.height / 2f)
+        var crosshairCenter = Offset(size.width / 2f, size.height / 2f)
         val r = result?.takeIf { visible }
 
         if (r != null && r.sourceWidth > 0 && r.sourceHeight > 0) {
@@ -90,6 +89,13 @@ fun DetectionOverlay(
                 // ROI bitmap pixels -> source pixels -> screen pixels.
                 val kx = roi.width / out.imageWidth
                 val ky = roi.height / out.imageHeight
+
+                // تحريك علامة الكروس هير لتطابق نقطة اللعبة
+                crosshairCenter = Offset(
+                    x = roi.center.x + options.crosshairOffsetXPx * kx,
+                    y = roi.center.y + options.crosshairOffsetYPx * ky,
+                )
+
                 // Draw farthest first so the nearest detection and its label end up on top.
                 for (index in out.detections.indices.reversed()) {
                     val d = out.detections[index]
@@ -99,7 +105,7 @@ fun DetectionOverlay(
             }
         }
 
-        if (options.showCrosshair) drawCrosshair(center)
+        if (options.showCrosshair) drawCrosshair(crosshairCenter)
     }
 }
 
