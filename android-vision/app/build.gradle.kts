@@ -58,6 +58,14 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric UI snapshot tests need the merged resources.
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            // Optional mirror for the Android jars Robolectric downloads: -ProbolectricRepo=<maven url>
+            providers.gradleProperty("robolectricRepo").orNull?.let {
+                test.systemProperty("robolectric.dependency.repo.url", it)
+            }
+        }
     }
 }
 
@@ -101,4 +109,8 @@ dependencies {
     implementation(libs.uvc.android)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

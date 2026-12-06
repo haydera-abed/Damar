@@ -76,8 +76,7 @@ class CameraXSource(
     private var previewTarget: PreviewTarget.CameraXSurfaceProvider? = null
     private var released = false
 
-    /** Measured delivery rate, frames per second. */
-    val measuredFps: Float get() = fpsMeter.fps
+    override val measuredFps: Float get() = fpsMeter.fps
 
     override fun start(consumer: FrameConsumer) {
         mainExecutor.execute { startOnMain(consumer) }
@@ -128,7 +127,7 @@ class CameraXSource(
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            _state.value = SourceState.Unavailable("Camera permission not granted")
+            _state.value = SourceState.Unavailable("Camera permission not granted", needsPermission = true)
             return
         }
         this.consumer = consumer

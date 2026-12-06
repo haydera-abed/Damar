@@ -96,8 +96,8 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
     /** Skip inference and only pass frames through (keeps FPS figures meaningful with no model). */
     @Volatile var detectionEnabled = true
 
-    /** Called on the inference thread when a model with a different input size is ready. */
-    @Volatile var onModelInputSize: ((width: Int, height: Int) -> Unit)? = null
+    /** Suppress overlapping boxes across classes rather than within each class. */
+    @Volatile var classAgnosticNms = false
 
     private val _model = MutableStateFlow<ModelState>(ModelState.None)
     val model: StateFlow<ModelState> = _model.asStateFlow()
@@ -141,9 +141,6 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
                 _model.value = ModelState.Ready(
                     spec, next.accelerator, next.inputWidth, next.inputHeight, next.numClasses, next.labels,
                 )
-                if (previous == null || previous.inputWidth != next.inputWidth || previous.inputHeight != next.inputHeight) {
-                    onModelInputSize?.invoke(next.inputWidth, next.inputHeight)
-                }
             } catch (t: Throwable) {
                 Log.e(TAG, "Loading ${spec.name} failed", t)
                 val reason = t.message ?: t.javaClass.simpleName
@@ -198,6 +195,7 @@ class VisionPipeline(private val repository: ModelRepository) : FrameConsumer {
         val output = if (det != null && detectionEnabled) {
             det.confidenceThreshold = confidenceThreshold
             det.iouThreshold = iouThreshold
+            det.classAgnosticNms = classAgnosticNms
             try {
                 det.detect(bitmap)
             } catch (t: Throwable) {

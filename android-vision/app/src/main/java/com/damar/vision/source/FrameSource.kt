@@ -19,8 +19,11 @@ sealed interface SourceState {
     data object Starting : SourceState
     /** Frames are flowing. [info] describes the negotiated stream. */
     data class Streaming(val info: StreamInfo) : SourceState
-    /** The source cannot run right now, e.g. no USB device or the camera permission is missing. */
-    data class Unavailable(val reason: String) : SourceState
+    /**
+     * The source cannot run right now, e.g. no USB device or the camera permission is missing.
+     * [needsPermission] is true when granting a runtime permission would fix it.
+     */
+    data class Unavailable(val reason: String, val needsPermission: Boolean = false) : SourceState
     data class Error(val message: String, val cause: Throwable? = null) : SourceState
 }
 
@@ -96,6 +99,9 @@ sealed interface PreviewTarget {
 interface FrameSource {
     val type: SourceType
     val state: StateFlow<SourceState>
+
+    /** Frames per second actually delivered over the last second. */
+    val measuredFps: Float
 
     /** Begin capture. Safe to call again after [stop]. */
     fun start(consumer: FrameConsumer)

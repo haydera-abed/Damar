@@ -74,8 +74,7 @@ class UvcCaptureSource(
     private var description = ""
     private var released = false
 
-    /** Measured delivery rate, frames per second. */
-    val measuredFps: Float get() = fpsMeter.fps
+    override val measuredFps: Float get() = fpsMeter.fps
 
     /**
      * Choose which device to open on the next [start]. Null means "the first UVC device on the bus".

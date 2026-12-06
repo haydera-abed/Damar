@@ -10,8 +10,12 @@ Requires JDK 17+ and the Android SDK (platform 36). Point `local.properties` at 
 
 ```bash
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # decoder, NMS and metadata tests
+./gradlew testDebugUnitTest      # decoder, NMS, metadata and UI snapshot tests
 ```
+
+The UI snapshot test (Robolectric) renders the HUD, overlay and control panel with fake data into
+`app/build/snapshots/*.png`, so layout can be reviewed without a device. Robolectric downloads
+Android jars from Maven Central on first run; pass `-ProbolectricRepo=<maven url>` to use a mirror.
 
 ## Models
 
@@ -22,7 +26,16 @@ Drop `.tflite` YOLO exports into `app/src/main/assets/models/`, or copy them at 
 
 ```
 app/src/main/java/com/damar/vision/
-├── MainActivity.kt              Phase 2 harness (preview + text HUD); replaced by the Compose UI in Phase 3
+├── MainActivity.kt              Wires sources, ViewModel and the Compose screen; USB intents, permissions
+├── ui/
+│   ├── VisionScreen.kt          Root layout: aspect-correct preview + overlay, HUD, control panel
+│   ├── PreviewLayer.kt          CameraX PreviewView or UVC SurfaceView, whichever input is active
+│   ├── DetectionOverlay.kt      Boxes, labels, ROI frame and center crosshair (Canvas)
+│   ├── Hud.kt                   FPS, inference/pipeline/latency timings, source and model status
+│   ├── ControlPanel.kt          Collapsible panel: input, model, accelerator, sliders, display toggles
+│   ├── VisionViewModel.kt       Pipeline, settings, model list, model import
+│   └── theme/Theme.kt           Dark Material 3 theme
+├── settings/                    AppSettings + SharedPreferences persistence
 ├── source/
 │   ├── FrameSource.kt           FrameSource interface, Frame, SourceState, PreviewTarget
 │   ├── CameraXSource.kt         CameraX ImageAnalysis, KEEP_ONLY_LATEST, RGBA, 60 FPS AE range

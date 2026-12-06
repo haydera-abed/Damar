@@ -1,0 +1,35 @@
+package com.damar.vision.settings
+
+import com.damar.vision.detector.Accelerator
+import com.damar.vision.source.SourceType
+
+/** Everything the user can set in the control panel. Persisted by [SettingsStore]. */
+data class AppSettings(
+    /** Input chosen by the user; auto-switching to a USB card does not overwrite it. */
+    val source: SourceType = SourceType.CAMERA,
+    val frontCamera: Boolean = false,
+    /** Switch to a capture card as soon as one is plugged in, and back when it is unplugged. */
+    val autoSwitchUsb: Boolean = true,
+    /** [com.damar.vision.detector.ModelSpec.id] of the selected model, or null for "first found". */
+    val modelId: String? = null,
+    val accelerator: Accelerator = Accelerator.AUTO,
+    val detectionEnabled: Boolean = true,
+    val confidence: Float = 0.35f,
+    val iou: Float = 0.45f,
+    val classAgnosticNms: Boolean = false,
+    /**
+     * Field of view of the ROI as a multiple of the model input size: 1.0 crops input-size pixels 1:1,
+     * 2.0 crops twice as wide and downscales. Clamped to the frame's shorter side.
+     */
+    val cropScale: Float = 1f,
+    val showLabels: Boolean = true,
+    val showRoi: Boolean = true,
+    val showCrosshair: Boolean = true,
+    val showHud: Boolean = true,
+    val panelExpanded: Boolean = true,
+) {
+    companion object {
+        const val CROP_SCALE_MIN = 1f
+        const val CROP_SCALE_MAX = 4f
+    }
+}

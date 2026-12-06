@@ -3,119 +3,94 @@ package com.damar.vision
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Bundle
-import android.view.Gravity
-import android.view.SurfaceHolder
-import android.view.SurfaceView
-import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.view.PreviewView
+import androidx.activity.viewModels
+import androidx.camera.core.CameraSelector
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.damar.vision.detector.ModelRepository
-import com.damar.vision.detector.ModelSpec
-import com.damar.vision.image.RoiConfig
-import com.damar.vision.pipeline.ModelState
-import com.damar.vision.pipeline.VisionPipeline
 import com.damar.vision.source.FrameSourceManager
-import com.damar.vision.source.PreviewTarget
-import com.damar.vision.source.SourceState
-import com.damar.vision.source.SourceType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.combine
+import com.damar.vision.ui.PanelActions
+import com.damar.vision.ui.VisionScreen
+import com.damar.vision.ui.VisionViewModel
+import com.damar.vision.ui.theme.DamarTheme
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-/**
- * Phase 2 harness: live preview of the active input plus a text HUD, with buttons to switch input and
- * cycle models. Phase 3 replaces this screen with the Compose UI and drawn overlay; the pipeline
- * classes it wires together stay the same.
- */
 class MainActivity : ComponentActivity() {
 
-    private lateinit var repository: ModelRepository
-    private lateinit var pipeline: VisionPipeline
+    private val vm: VisionViewModel by viewModels()
     private lateinit var sources: FrameSourceManager
 
-    private lateinit var previewView: PreviewView
-    private lateinit var uvcSurface: SurfaceView
-    private lateinit var hud: TextView
-
-    private var models: List<ModelSpec> = emptyList()
-    private var modelIndex = -1
-
     private val requestCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        // Without the camera the USB input still works; start either way.
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) sources.start()
-        if (!granted) hud.text = getString(R.string.app_name) + ": camera permission denied"
+        // Restart either way: with permission the camera opens; without it the source reports why.
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            if (granted) sources.restartActive() else sources.start()
+        }
+    }
+
+    private val pickModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(vm::importModel)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        buildViews()
-
-        repository = ModelRepository(this)
-        pipeline = VisionPipeline(repository)
-        sources = FrameSourceManager(this, this, lifecycleScope, pipeline)
-
-        // Crop the ROI at the model's input size so the detector never resizes.
-        pipeline.onModelInputSize = { w, h ->
-            runOnUiThread { sources.updateRoi(RoiConfig(outputSize = minOf(w, h))) }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        previewView.implementationMode = PreviewView.ImplementationMode.PERFORMANCE
-        sources.setCameraPreview(PreviewTarget.CameraXSurfaceProvider(previewView.surfaceProvider))
-        uvcSurface.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) = Unit
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                sources.setUvcPreview(PreviewTarget.PlainSurface(holder.surface, width, height))
-            }
-            override fun surfaceDestroyed(holder: SurfaceHolder) {
-                sources.setUvcPreview(null)
-            }
-        })
+        sources = FrameSourceManager(this, this, lifecycleScope, vm.pipeline, vm.roiConfig.value)
+        val initial = vm.settings.value
+        sources.autoSwitchToUsb = initial.autoSwitchUsb
+        sources.switchTo(initial.source) // not started yet: only records the preferred input
+        sources.setLensFacing(lensFor(initial.frontCamera))
 
+        // The ROI follows the loaded model's input size and the field-of-view setting.
         lifecycleScope.launch {
-            models = withContext(Dispatchers.IO) { repository.scan() }
-            if (models.isNotEmpty()) nextModel()
+            repeatOnLifecycle(Lifecycle.State.CREATED) {
+                vm.roiConfig.collect { sources.updateRoi(it) }
+            }
         }
 
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                sources.active.collect { type ->
-                    previewView.visibility = if (type == SourceType.UVC) View.GONE else View.VISIBLE
-                    uvcSurface.visibility = if (type == SourceType.UVC) View.VISIBLE else View.GONE
-                }
-            }
-        }
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(sources.activeState, pipeline.model, pipeline.stats, pipeline.results) { s, m, st, r ->
-                    buildString {
-                        appendLine(sourceLine(s))
-                        appendLine(modelLine(m))
-                        appendLine("FPS %.1f  inference %.1f ms  total %.1f ms  latency %.1f ms  dropped %d"
-                            .format(st.processedFps, st.inferenceMs, st.totalMs, st.latencyMs, st.droppedFrames))
-                        val dets = r?.output?.detections.orEmpty()
-                        append("detections ${dets.size}")
-                        dets.firstOrNull()?.let { d ->
-                            append("  nearest: ${d.label} %.2f at (%.0f, %.0f)".format(d.score, d.centerX, d.centerY))
-                        }
-                    }
-                }.collect { hud.text = it }
+        val actions = PanelActions(
+            onSource = { type ->
+                vm.update { it.copy(source = type) }
+                sources.switchTo(type)
+            },
+            onFrontCamera = { front ->
+                vm.update { it.copy(frontCamera = front) }
+                sources.setLensFacing(lensFor(front))
+            },
+            onAutoSwitchUsb = { on ->
+                vm.update { it.copy(autoSwitchUsb = on) }
+                sources.autoSwitchToUsb = on
+            },
+            onUsbDevice = sources::useUsbDevice,
+            onRequestCameraPermission = { requestCamera.launch(Manifest.permission.CAMERA) },
+            onModel = vm::selectModel,
+            onImportModel = { pickModel.launch(arrayOf("application/octet-stream", "*/*")) },
+            onRescanModels = { vm.refreshModels() },
+            onAccelerator = vm::setAccelerator,
+            onSettings = vm::update,
+        )
+
+        setContent {
+            DamarTheme {
+                VisionScreen(vm, sources, actions)
             }
         }
 
@@ -124,9 +99,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            sources.start()
-        } else {
+        sources.start()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestCamera.launch(Manifest.permission.CAMERA)
         }
     }
@@ -138,7 +112,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         sources.release()
-        pipeline.release()
         super.onDestroy()
     }
 
@@ -153,65 +126,6 @@ class MainActivity : ComponentActivity() {
         sources.onUsbDeviceAttachedIntent(device)
     }
 
-    private fun nextModel() {
-        if (models.isEmpty()) return
-        modelIndex = (modelIndex + 1) % models.size
-        pipeline.loadModel(models[modelIndex])
-    }
-
-    private fun sourceLine(state: SourceState): String = when (state) {
-        SourceState.Idle -> "Source: idle"
-        SourceState.Starting -> "Source: starting..."
-        is SourceState.Streaming -> "Source: ${state.info.description}"
-        is SourceState.Unavailable -> "Source: ${state.reason}"
-        is SourceState.Error -> "Source error: ${state.message}"
-    }
-
-    private fun modelLine(state: ModelState): String = when (state) {
-        ModelState.None -> if (models.isEmpty()) {
-            "Model: none found (add .tflite files to assets/models or ${repository.externalDir})"
-        } else {
-            "Model: none"
-        }
-        is ModelState.Loading -> "Model: loading ${state.spec.name}..."
-        is ModelState.Ready -> "Model: ${state.spec.name} ${state.inputWidth}x${state.inputHeight}, " +
-            "${state.numClasses} classes, ${state.accelerator.label}"
-        is ModelState.Failed -> "Model ${state.spec.name} failed: ${state.message}"
-    }
-
-    private fun buildViews() {
-        previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
-        uvcSurface = SurfaceView(this).apply { visibility = View.GONE }
-        hud = TextView(this).apply {
-            setTextColor(Color.rgb(52, 211, 153))
-            setBackgroundColor(Color.argb(150, 0, 0, 0))
-            textSize = 12f
-            setPadding(16, 12, 16, 12)
-            typeface = android.graphics.Typeface.MONOSPACE
-        }
-        val sourceButton = Button(this).apply {
-            text = "Switch input"
-            setOnClickListener {
-                val next = if (sources.active.value == SourceType.UVC) SourceType.CAMERA else SourceType.UVC
-                sources.switchTo(next)
-            }
-        }
-        val modelButton = Button(this).apply {
-            text = "Next model"
-            setOnClickListener { nextModel() }
-        }
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(sourceButton)
-            addView(modelButton)
-        }
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(previewView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(uvcSurface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
-            addView(hud, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
-            addView(buttons, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
-        }
-        setContentView(root)
-    }
+    private fun lensFor(front: Boolean) =
+        if (front) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
 }

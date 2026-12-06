@@ -99,6 +99,18 @@ class FrameSourceManager(
         _active.value = null
     }
 
+    /** Stop and start the active input again, e.g. after the camera permission was granted. */
+    @MainThread
+    fun restartActive() {
+        val type = _active.value ?: return
+        sourceFor(type).stop()
+        _active.value = null
+        startSource(type)
+    }
+
+    /** Delivery rate of the active input. */
+    val activeMeasuredFps: Float get() = _active.value?.let { sourceFor(it).measuredFps } ?: 0f
+
     /** User choice of input. */
     @MainThread
     fun switchTo(type: SourceType) {

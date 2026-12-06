@@ -1,0 +1,170 @@
+package com.damar.vision.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.damar.vision.detector.Detection
+import com.damar.vision.pipeline.PipelineResult
+import com.damar.vision.ui.theme.Accent
+import kotlinx.coroutines.flow.StateFlow
+
+/** Distinct, high-contrast colors for class ids; class 0 uses the app accent. */
+private val classColors = listOf(
+    Accent,
+    Color(0xFF60A5FA),
+    Color(0xFFFBBF24),
+    Color(0xFFF472B6),
+    Color(0xFFA78BFA),
+    Color(0xFF22D3EE),
+    Color(0xFFFB923C),
+    Color(0xFFA3E635),
+)
+
+fun colorForClass(classId: Int): Color = classColors[Math.floorMod(classId, classColors.size)]
+
+/** What to draw besides the boxes. */
+data class OverlayOptions(
+    val showLabels: Boolean = true,
+    val showRoi: Boolean = true,
+    val showCrosshair: Boolean = true,
+)
+
+/**
+ * Draws detections, the ROI frame and the center crosshair over the preview.
+ *
+ * Must be laid out over exactly the same box as the preview (the stream's aspect ratio), so one scale
+ * factor maps source pixels to the screen. Results are read in the draw phase, so a new frame of
+ * results redraws only this canvas without recomposing anything.
+ */
+@Composable
+fun DetectionOverlay(
+    results: StateFlow<PipelineResult?>,
+    visible: Boolean,
+    options: OverlayOptions,
+    modifier: Modifier = Modifier,
+) {
+    val result by results.collectAsStateWithLifecycle()
+    val textMeasurer = rememberTextMeasurer(cacheSize = 32)
+    val labelStyle = TextStyle(
+        color = Color.Black,
+        fontSize = 11.sp,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold,
+    )
+
+    Canvas(modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val r = result?.takeIf { visible }
+
+        if (r != null && r.sourceWidth > 0 && r.sourceHeight > 0) {
+            val sx = size.width / r.sourceWidth
+            val sy = size.height / r.sourceHeight
+            val roi = Rect(
+                r.roiInSource.left * sx,
+                r.roiInSource.top * sy,
+                r.roiInSource.right * sx,
+                r.roiInSource.bottom * sy,
+            )
+            if (options.showRoi) drawRoiFrame(roi)
+
+            val out = r.output
+            if (out.imageWidth > 0 && out.imageHeight > 0) {
+                // ROI bitmap pixels -> source pixels -> screen pixels.
+                val kx = roi.width / out.imageWidth
+                val ky = roi.height / out.imageHeight
+                // Draw farthest first so the nearest detection and its label end up on top.
+                for (index in out.detections.indices.reversed()) {
+                    val d = out.detections[index]
+                    val box = Rect(roi.left + d.left * kx, roi.top + d.top * ky, roi.left + d.right * kx, roi.top + d.bottom * ky)
+                    drawDetection(box, d, nearest = index == 0, options.showLabels, textMeasurer, labelStyle)
+                }
+            }
+        }
+
+        if (options.showCrosshair) drawCrosshair(center)
+    }
+}
+
+private fun DrawScope.drawRoiFrame(roi: Rect) {
+    val thin = 1.dp.toPx()
+    drawRect(
+        color = Color.White.copy(alpha = 0.35f),
+        topLeft = roi.topLeft,
+        size = roi.size,
+        style = Stroke(width = thin, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))),
+    )
+    // Solid corner brackets make the ROI readable on busy footage.
+    val len = minOf(roi.width, roi.height) * 0.12f
+    val w = 2.5.dp.toPx()
+    val c = Color.White.copy(alpha = 0.85f)
+    fun corner(p: Offset, dx: Float, dy: Float) {
+        drawLine(c, p, p + Offset(dx * len, 0f), w)
+        drawLine(c, p, p + Offset(0f, dy * len), w)
+    }
+    corner(roi.topLeft, 1f, 1f)
+    corner(roi.topRight, -1f, 1f)
+    corner(roi.bottomLeft, 1f, -1f)
+    corner(roi.bottomRight, -1f, -1f)
+}
+
+private fun DrawScope.drawDetection(
+    box: Rect,
+    d: Detection,
+    nearest: Boolean,
+    showLabel: Boolean,
+    textMeasurer: TextMeasurer,
+    labelStyle: TextStyle,
+) {
+    val color = colorForClass(d.classId)
+    val stroke = (if (nearest) 3.dp else 1.5.dp).toPx()
+    drawRect(color, box.topLeft, box.size, style = Stroke(stroke))
+    if (nearest) {
+        // Mark the detection nearest the ROI center.
+        drawCircle(color, radius = 3.dp.toPx(), center = box.center)
+    }
+    if (!showLabel) return
+
+    val text = "${d.label} ${(d.score * 100).toInt()}%"
+    val layout = textMeasurer.measure(text, labelStyle)
+    val pad = 3.dp.toPx()
+    val w = layout.size.width + pad * 2
+    val h = layout.size.height + pad
+    // Above the box when there is room, otherwise just inside its top edge.
+    val top = if (box.top - h >= 0f) box.top - h else box.top
+    val left = box.left.coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+    drawRoundRect(color, Offset(left, top), Size(w, h), CornerRadius(2.dp.toPx()))
+    drawText(layout, topLeft = Offset(left + pad, top + pad / 2))
+}
+
+private fun DrawScope.drawCrosshair(c: Offset) {
+    val gap = 4.dp.toPx()
+    val arm = 12.dp.toPx()
+    val w = 1.5.dp.toPx()
+    val shadow = Color.Black.copy(alpha = 0.6f)
+    val color = Color.White
+    for ((col, width) in listOf(shadow to w + 2.dp.toPx(), color to w)) {
+        drawLine(col, Offset(c.x - gap - arm, c.y), Offset(c.x - gap, c.y), width)
+        drawLine(col, Offset(c.x + gap, c.y), Offset(c.x + gap + arm, c.y), width)
+        drawLine(col, Offset(c.x, c.y - gap - arm), Offset(c.x, c.y - gap), width)
+        drawLine(col, Offset(c.x, c.y + gap), Offset(c.x, c.y + gap + arm), width)
+    }
+    drawCircle(color, radius = 1.5.dp.toPx(), center = c)
+}
