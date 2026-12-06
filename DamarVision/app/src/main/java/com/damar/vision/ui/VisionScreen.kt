@@ -83,9 +83,14 @@ fun VisionScreen(
             delay(500)
         }
     }
-    val aimLockStatus by produceState<AimLockStatus?>(null, vm) {
+    data class AimSnapshot(val status: AimLockStatus?, val errorPx: Float)
+    val aimSnap by produceState(AimSnapshot(null, 0f), vm) {
         while (true) {
-            value = if (vm.aimBridge.config.enabled) vm.aimBridge.lockStatus else null
+            val b = vm.aimBridge
+            value = AimSnapshot(
+                status = if (b.config.enabled) b.lockStatus else null,
+                errorPx = b.aimErrorPx,
+            )
             delay(100)
         }
     }
@@ -144,7 +149,8 @@ fun VisionScreen(
                         detectionCount = detectionCount?.output?.detections?.size ?: 0,
                         roiCrop = stream?.let { roi.effectiveCropSize(it.width, it.height) } ?: roi.cropSize,
                         roiOutput = roi.outputSize,
-                        aimLockStatus = aimLockStatus,
+                        aimLockStatus = aimSnap.status,
+                        aimErrorPx = aimSnap.errorPx,
                     ),
                     Modifier.align(Alignment.TopStart).padding(10.dp),
                 )

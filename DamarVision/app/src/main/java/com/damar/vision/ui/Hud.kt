@@ -39,6 +39,7 @@ data class HudData(
     val roiCrop: Int,
     val roiOutput: Int,
     val aimLockStatus: AimLockStatus? = null,
+    val aimErrorPx: Float = 0f,
 )
 
 private val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color(0xFFE5E7EB))
@@ -91,6 +92,9 @@ fun Hud(data: HudData, modifier: Modifier = Modifier) {
                 AimLockStatus.PREDICTING -> "aim PREDICT  " to Warning
             }
             Line(label, color)
+            if (status != AimLockStatus.SEARCHING && data.aimErrorPx > 0f) {
+                Metric("aim err", "%.1f px".format(data.aimErrorPx), msColor(data.aimErrorPx))
+            }
         }
     }
 }

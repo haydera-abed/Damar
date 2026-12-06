@@ -71,6 +71,7 @@ class SettingsStore(context: Context) {
                 aimCurve = prefs.getFloat(K_AIM_CURVE, d.aimConfig.aimCurve),
                 triggerRadiusPx = prefs.getFloat(K_AIM_TRIGGER_RADIUS, d.aimConfig.triggerRadiusPx),
                 recoilCompYPx = prefs.getFloat(K_AIM_RECOIL, d.aimConfig.recoilCompYPx),
+                minTargetHeightPx = prefs.getFloat(K_AIM_MIN_HEIGHT, d.aimConfig.minTargetHeightPx),
             ),
         )
     }
@@ -114,6 +115,7 @@ class SettingsStore(context: Context) {
         putFloat(K_AIM_CURVE, s.aimConfig.aimCurve)
         putFloat(K_AIM_TRIGGER_RADIUS, s.aimConfig.triggerRadiusPx)
         putFloat(K_AIM_RECOIL, s.aimConfig.recoilCompYPx)
+        putFloat(K_AIM_MIN_HEIGHT, s.aimConfig.minTargetHeightPx)
         // One key per model; drop keys of models whose classes are all enabled again.
         prefs.all.keys.filter { it.startsWith(K_DISABLED_PREFIX) }
             .filter { it.removePrefix(K_DISABLED_PREFIX) !in s.disabledClasses }
@@ -167,5 +169,6 @@ class SettingsStore(context: Context) {
         const val K_AIM_CURVE = "aim_curve"
         const val K_AIM_TRIGGER_RADIUS = "aim_trigger_radius"
         const val K_AIM_RECOIL = "aim_recoil"
+        const val K_AIM_MIN_HEIGHT = "aim_min_height"
     }
 }

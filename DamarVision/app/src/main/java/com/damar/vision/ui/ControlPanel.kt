@@ -277,6 +277,13 @@ private fun AimHidSection(
         steps = 19,
     ) { v -> onAimConfig(cfg.copy(velocityScale = v)) }
     LabeledSlider(
+        label = "Min height",
+        value = cfg.minTargetHeightPx,
+        valueText = if (cfg.minTargetHeightPx < 1f) "off" else "${cfg.minTargetHeightPx.roundToInt()} px",
+        range = 0f..80f,
+        steps = 15,
+    ) { v -> onAimConfig(cfg.copy(minTargetHeightPx = v)) }
+    LabeledSlider(
         label = "Aim curve",
         value = cfg.aimCurve,
         valueText = "%.1f".format(cfg.aimCurve),

@@ -42,6 +42,8 @@ data class AimConfig(
     val triggerRadiusPx: Float = 20f,
     // تعويض ارتداد Y بعد الضغط: موجب = للأسفل، سالب = للأعلى
     val recoilCompYPx: Float = 0f,
+    // الحد الأدنى لارتفاع الهدف بالبيكسل — يتجاهل الرؤوس البعيدة الصغيرة (0 = بلا قيد)
+    val minTargetHeightPx: Float = 0f,
 )
 
 class AimBridge(
@@ -49,6 +51,8 @@ class AimBridge(
 ) {
     @Volatile var config: AimConfig = AimConfig()
     @Volatile var lockStatus: AimLockStatus = AimLockStatus.IDLE
+        private set
+    @Volatile var aimErrorPx: Float = 0f
         private set
 
     private var lockedX: Float? = null
@@ -119,6 +123,7 @@ class AimBridge(
         val dx = predX - roiCenterX
         val dy = predY - roiCenterY
         val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        aimErrorPx = distance
 
         // تعويض الارتداد: أضف offset Y بعد الضغط
         val recoilY = if (recoilFramesLeft > 0) { recoilFramesLeft--; cfg.recoilCompYPx } else 0f
@@ -167,18 +172,21 @@ class AimBridge(
             }
         }
 
-        // اختيار أولي: قصر البحث على دائرة FOV عند ضبطها
+        // اختيار أولي: قصر البحث على دائرة FOV + تجاهل الهداف الصغيرة جداً
         val fov = cfg.fovRadiusPx
-        val candidates = if (fov > 0f) {
-            targets.filter { d ->
-                val ty = d.top + d.height * cfg.aimYOffsetRatio
-                hypot((d.centerX - centerX).toDouble(), (ty - centerY).toDouble()) <= fov
-            }
-        } else targets
+        val minH = cfg.minTargetHeightPx
+        val candidates = targets.filter { d ->
+            if (minH > 0f && d.height < minH) return@filter false
+            if (fov <= 0f) return@filter true
+            val ty = d.top + d.height * cfg.aimYOffsetRatio
+            hypot((d.centerX - centerX).toDouble(), (ty - centerY).toDouble()) <= fov
+        }
 
+        // الوزن = مسافة ÷ ثقة — يفضل الأقرب والأكثر ثقة معاً
         return candidates.minByOrNull { d ->
             val ty = d.top + d.height * cfg.aimYOffsetRatio
-            hypot((d.centerX - centerX).toDouble(), (ty - centerY).toDouble())
+            val dist = hypot((d.centerX - centerX).toDouble(), (ty - centerY).toDouble()).toFloat()
+            dist / d.score.coerceAtLeast(0.01f)
         }
     }
 
@@ -189,5 +197,6 @@ class AimBridge(
         velX = 0f
         velY = 0f
         recoilFramesLeft = 0
+        aimErrorPx = 0f
     }
 }
