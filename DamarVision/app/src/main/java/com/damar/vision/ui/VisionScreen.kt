@@ -88,7 +88,13 @@ fun VisionScreen(
             DetectionOverlay(
                 results = vm.pipeline.results,
                 visible = stream != null,
-                options = OverlayOptions(settings.showLabels, settings.showRoi, settings.showCrosshair),
+                options = OverlayOptions(
+                    showLabels = settings.showLabels,
+                    showRoi = settings.showRoi,
+                    showCrosshair = settings.showCrosshair,
+                    crosshairOffsetXPx = aimConfig.crosshairOffsetXPx,
+                    crosshairOffsetYPx = aimConfig.crosshairOffsetYPx,
+                ),
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -133,6 +139,8 @@ fun VisionScreen(
                 onAimConfig = {
                     aimConfig = it
                     vm.setAimConfig(it)
+                    vm.pipeline.excludeSelf = it.excludeSelf
+                    vm.pipeline.excludeTopNorm = it.excludeTopNorm
                 },
                 onHidMode = {
                     hidMode = it
