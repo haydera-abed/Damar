@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Optional: reference this from your launcher activity to be offered as the app to open when
+  a supported USB-serial adapter is plugged in (this also pre-grants the USB permission):
+
+  <intent-filter>
+      <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+  </intent-filter>
+  <meta-data
+      android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+      android:resource="@xml/hid_usb_device_filter" />
+
+  vendor-id / product-id are decimal.
+-->
+<resources>
+    <!-- Silicon Labs CP210x (ESP32-S3-DevKitC "UART" port, most CP2102 adapters) -->
+    <usb-device vendor-id="4292" product-id="60000" />
+    <!-- WCH CH340 / CH341 / CH343 / CH9102 -->
+    <usb-device vendor-id="6790" product-id="29987" />
+    <usb-device vendor-id="6790" product-id="21795" />
+    <usb-device vendor-id="6790" product-id="21972" />
+    <usb-device vendor-id="6790" product-id="21971" />
+    <!-- FTDI FT232R / FT231X -->
+    <usb-device vendor-id="1027" product-id="24577" />
+    <usb-device vendor-id="1027" product-id="24597" />
+    <!-- Prolific PL2303 -->
+    <usb-device vendor-id="1659" product-id="8963" />
+    <!-- Espressif USB-Serial/JTAG and TinyUSB CDC -->
+    <usb-device vendor-id="12346" product-id="4097" />
+</resources>

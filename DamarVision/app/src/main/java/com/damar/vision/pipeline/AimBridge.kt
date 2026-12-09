@@ -1,0 +1,233 @@
+package com.damar.vision.pipeline
+
+import com.damar.hidcontroller.HidMouseController
+import com.damar.hidcontroller.MouseButton
+import com.damar.vision.detector.Detection
+import com.damar.vision.detector.DetectionOutput
+import com.damar.vision.tactical.RecoilController
+import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+enum class AimLockStatus { IDLE, SEARCHING, LOCKED, PREDICTING }
+
+data class AimConfig(
+    val enabled: Boolean = true,
+    val triggerbotEnabled: Boolean = false,
+    // إزاحة نقطة التصويب داخل المربع: 0.18 = عند الرأس / الصدر العلوي
+    val aimYOffsetRatio: Float = 0.18f,
+    val aimSpeed: Float = 0.40f,
+    val deadzonePx: Float = 3.5f,
+    val maxStepPx: Float = 60.0f,
+    val crosshairOffsetXPx: Float = 0f,
+    val crosshairOffsetYPx: Float = 0f,
+    val excludeSelf: Boolean = true,
+    val excludeLeftNorm: Float = 0.0f,
+    val excludeRightNorm: Float = 0.28f,
+    val excludeTopNorm: Float = 0.58f,
+    val excludeBottomNorm: Float = 1.0f,
+    // فقط الكشوفات بثقة أقل من هذه القيمة تُفلتر في منطقة أسفل-يسار (الأعداء الحقيقيون أعلى ثقة)
+    val excludeSelfMaxScore: Float = 0.72f,
+    val maxTargetWidthNorm: Float = 0.80f,
+    val maxLostFrames: Int = 4,
+    val lockRadiusPx: Float = 100f,
+    val targetSmoothAlpha: Float = 0.70f,
+    val fovRadiusPx: Float = 400f,
+    val velocityScale: Float = 0.5f,
+    val velocityAlpha: Float = 0.30f,
+    // منحنى السرعة: 1.0 خطي (لا تجاوز) | 1.5 أدق قرب الهدف | 2.0 أشد دقة
+    val aimCurve: Float = 1.0f,
+    // مرجع مستقل لحساب حجم الخطوة (بكسل) — مستقل عن fovRadiusPx
+    val stepRefPx: Float = 160f,
+    // حد أدنى لسرعة الهدف (بكسل/إطار) — إذا أقل لا تُطبّق التنبؤات (لمنع الاهتزاز على الهدف الثابت)
+    val velGateMinPx: Float = 2.5f,
+    val triggerRadiusPx: Float = 20f,
+    val recoilCompYPx: Float = 0f,
+    val minTargetHeightPx: Float = 0f,
+    // PD controller: معامل التخميد المشتق — يمنع الإفراط في التصويب والاهتزاز
+    val pdKD: Float = 0.0f,
+    // الحد الأدنى للفاصل الزمني بين الضغطات بالميلي ثانية (يمنع فيضان النقرات)
+    val triggerCooldownMs: Long = 120L,
+    // ESP: إظهار الخطوط والألوان والمسافة على الـ overlay بشكل مستقل عن الـ aim
+    val espEnabled: Boolean = false,
+    // --- تحسينات التصويب ---
+    // إذا كان الخطأ أكبر من هذه القيمة (بكسل) ينتقل فوراً بدلاً من منحنى الحركة (0 = معطّل)
+    val snapThresholdPx: Float = 0f,
+    // خصم المسافة للهدف المقفل (0.75 = 25% أسهل للحفاظ عليه من تبديله بهدف آخر قريب)
+    val lockHysteresis: Float = 0.75f,
+    // تلاشي السرعة أثناء التنبؤ لمنع الإفراط في التصحيح عند عودة الهدف (0.0–1.0)
+    val predictionDecay: Float = 0.65f,
+    // عند وجود كشوفات "head" و"body" (نماذج Head+Body): استهداف الرأس أولاً وتصويب مباشر على مركزه
+    val preferHeadClass: Boolean = true,
+    // ESP — خطوط Tracer من أسفل الشاشة لأقدام العدو
+    val espSnapLines: Boolean = true,
+    // ESP — تظليل شبه شفاف داخل مربع كل عدو
+    val espBoxFill: Boolean = false,
+    // ESP — هيكل عظمي تقريبي مبني على أبعاد المربع
+    val espSkeleton: Boolean = false,
+)
+
+class AimBridge(private val hidController: HidMouseController) {
+    @Volatile var config: AimConfig = AimConfig()
+    @Volatile var recoilController: RecoilController? = null
+    @Volatile var lockStatus: AimLockStatus = AimLockStatus.IDLE
+        private set
+    @Volatile var aimErrorPx: Float = 0f
+        private set
+
+    private var lockedX: Float? = null
+    private var lockedY: Float? = null
+    private var lostFrames: Int = 0
+    private var velX: Float = 0f
+    private var velY: Float = 0f
+    private var recoilFramesLeft: Int = 0
+    // حالة PD: الخطأ في الإطار السابق لحساب المشتق
+    private var prevErrX: Float = 0f
+    private var prevErrY: Float = 0f
+    // وقت آخر نقرة للتريجر بوت
+    private var lastTriggerTimeMs: Long = 0L
+
+    fun onDetection(output: DetectionOutput) {
+        val cfg = config
+        if (!cfg.enabled) {
+            lockStatus = AimLockStatus.IDLE
+            resetLock()
+            return
+        }
+        val imgW = output.imageWidth.toFloat().coerceAtLeast(1f)
+        val imgH = output.imageHeight.toFloat().coerceAtLeast(1f)
+        val roiCenterX = (imgW * 0.5f) + cfg.crosshairOffsetXPx
+        val roiCenterY = (imgH * 0.5f) + cfg.crosshairOffsetYPx
+
+        val chosen = pickTarget(output.detections, roiCenterX, roiCenterY, cfg)
+
+        val aimX: Float
+        val aimY: Float
+
+        if (chosen != null) {
+            val rawX = chosen.centerX
+            val rawY = aimPointY(chosen, cfg)
+            val prevX = lockedX; val prevY = lockedY
+            if (prevX != null && prevY != null) {
+                // Alpha تكيّفي: يتسارع كلما كان الهدف بعيداً لتقليل وقت الوصول
+                val errorMag = hypot((rawX - prevX).toDouble(), (rawY - prevY).toDouble()).toFloat()
+                val adaptFactor = (errorMag / cfg.fovRadiusPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val a = cfg.targetSmoothAlpha + adaptFactor * (1f - cfg.targetSmoothAlpha)
+                aimX = prevX + (rawX - prevX) * a
+                aimY = prevY + (rawY - prevY) * a
+                val dv = cfg.velocityAlpha
+                velX = velX * (1f - dv) + (aimX - prevX) * dv
+                velY = velY * (1f - dv) + (aimY - prevY) * dv
+            } else {
+                aimX = rawX; aimY = rawY; velX = 0f; velY = 0f
+            }
+            lockedX = aimX; lockedY = aimY; lostFrames = 0
+            lockStatus = AimLockStatus.LOCKED
+        } else if (lockedX != null && lockedY != null && lostFrames < cfg.maxLostFrames) {
+            lostFrames++
+            // تلاشي السرعة أثناء التنبؤ لمنع الإفراط في التصحيح عند عودة الهدف
+            val decay = cfg.predictionDecay.pow(lostFrames.toFloat())
+            aimX = lockedX!! + velX * lostFrames * decay
+            aimY = lockedY!! + velY * lostFrames * decay
+            lockStatus = AimLockStatus.PREDICTING
+        } else {
+            lockStatus = AimLockStatus.SEARCHING
+            resetLock()
+            // Apply recoil-only compensation even when no target is visible
+            val (rcDx, rcDy) = recoilController?.tick() ?: Pair(0f, 0f)
+            if (rcDx != 0f || rcDy != 0f) hidController.move(rcDx, rcDy)
+            return
+        }
+
+        // velocity gate: لا تُطبّق التنبؤ إذا كان الهدف شبه ثابت (يمنع الاهتزاز)
+        val velMag = sqrt((velX * velX + velY * velY).toDouble()).toFloat()
+        val activeVelScale = if (velMag >= cfg.velGateMinPx) cfg.velocityScale else 0f
+        val predX = aimX + velX * activeVelScale
+        val predY = aimY + velY * activeVelScale
+        val dx = predX - roiCenterX
+        val dy = predY - roiCenterY
+        val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        aimErrorPx = distance
+
+        val recoilY = if (recoilFramesLeft > 0) { recoilFramesLeft--; cfg.recoilCompYPx } else 0f
+        val (rcDx, rcDy) = recoilController?.tick() ?: Pair(0f, 0f)
+
+        if (distance > cfg.deadzonePx || recoilY != 0f || rcDx != 0f || rcDy != 0f) {
+            // stepRefPx مستقل عن fovRadiusPx — يضمن خطوات كافية في جميع الاتجاهات
+            val ref = cfg.stepRefPx.coerceAtLeast(1f)
+            val snap = cfg.snapThresholdPx > 0f && distance > cfg.snapThresholdPx
+            val curveScale = if (snap) 1f else (distance / ref).coerceAtMost(1f).pow(cfg.aimCurve)
+            val step = cfg.maxStepPx * curveScale
+
+            val dErrX = dx - prevErrX
+            val dErrY = dy - prevErrY
+            val moveX = if (distance > 0f) {
+                (dx / distance * step - dErrX * cfg.pdKD).coerceIn(-cfg.maxStepPx, cfg.maxStepPx)
+            } else 0f
+            val moveY = if (distance > 0f) {
+                ((dy / distance * step - dErrY * cfg.pdKD) + recoilY * cfg.aimSpeed).coerceIn(-cfg.maxStepPx, cfg.maxStepPx)
+            } else recoilY * cfg.aimSpeed
+            hidController.move(moveX + rcDx, moveY + rcDy)
+        }
+
+        prevErrX = dx
+        prevErrY = dy
+
+        // التريجر بوت — ينقر فقط عند وقوع الكروس هير في نصف قطر التصويب مع cooldown
+        if (cfg.triggerbotEnabled && chosen != null) {
+            val distToAimPt = hypot((aimX - roiCenterX).toDouble(), (aimY - roiCenterY).toDouble()).toFloat()
+            if (distToAimPt < cfg.triggerRadiusPx) {
+                val now = System.currentTimeMillis()
+                if (now - lastTriggerTimeMs >= cfg.triggerCooldownMs) {
+                    hidController.click(MouseButton.LEFT)
+                    lastTriggerTimeMs = now
+                    if (cfg.recoilCompYPx != 0f) recoilFramesLeft = 3
+                }
+            }
+        }
+    }
+
+    private fun aimPointY(d: Detection, cfg: AimConfig): Float {
+        val isHead = cfg.preferHeadClass && d.label.contains("head", ignoreCase = true)
+        return if (isHead) d.centerY else d.top + d.height * cfg.aimYOffsetRatio
+    }
+
+    private fun pickTarget(
+        targets: List<Detection>,
+        centerX: Float,
+        centerY: Float,
+        cfg: AimConfig,
+    ): Detection? {
+        if (targets.isEmpty()) return null
+        val prevX = lockedX; val prevY = lockedY
+        val fov = cfg.fovRadiusPx
+        val minH = cfg.minTargetHeightPx
+        // عند تفعيل preferHeadClass: استهداف كشوفات الرأس أولاً إذا وُجدت في مجال الرؤية
+        val pool = if (cfg.preferHeadClass) {
+            val heads = targets.filter { it.label.contains("head", ignoreCase = true) }
+            heads.ifEmpty { targets }
+        } else targets
+        val candidates = pool.filter { d ->
+            if (minH > 0f && d.height < minH) return@filter false
+            if (fov <= 0f) return@filter true
+            val ty = aimPointY(d, cfg)
+            hypot((d.centerX - centerX).toDouble(), (ty - centerY).toDouble()) <= fov
+        }
+        // أولوية الأقرب: المسافة فقط × Hysteresis (بدون قسمة على الثقة)
+        // الهدف المقفل يحصل على خصم مسافة (lockHysteresis) ليصعب فقدانه بهدف قريب آخر
+        return candidates.minByOrNull { d ->
+            val ty = aimPointY(d, cfg)
+            val dist = hypot((d.centerX - centerX).toDouble(), (ty - centerY).toDouble()).toFloat()
+            val isLocked = prevX != null && prevY != null &&
+                hypot((d.centerX - prevX).toDouble(), (ty - prevY).toDouble()) <= cfg.lockRadiusPx
+            val hysteresisFactor = if (isLocked) cfg.lockHysteresis else 1f
+            dist * hysteresisFactor
+        }
+    }
+
+    private fun resetLock() {
+        lockedX = null; lockedY = null; lostFrames = 0
+        velX = 0f; velY = 0f; recoilFramesLeft = 0; aimErrorPx = 0f
+        prevErrX = 0f; prevErrY = 0f
+    }
+}

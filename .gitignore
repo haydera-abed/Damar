@@ -1,0 +1,25 @@
+﻿# Gradle
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+
+# Android
+**/*.apk
+**/*.aab
+**/*.ap_
+**/*.dex
+**/bin/
+**/gen/
+
+# IDE
+.idea/
+*.iws
+*.ipr
+.DS_Store
+
+# Keys
+*.jks
+*.keystore
+google-services.json

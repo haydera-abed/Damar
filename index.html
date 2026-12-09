@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>دمار: مطاردة الليل</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/addons/" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="topRight" class="panel">
+      <div class="line"><span>معك</span><b id="cash">$0</b></div>
+      <div class="line"><span>مجوهرات</span><b id="goods" class="pur">$0</b></div>
+      <div class="line"><span>قذر في المخبأ</span><b id="dirty" class="dirty">$0</b></div>
+      <div class="line"><span>نظيف</span><b id="bank">$0</b></div>
+      <div class="goal">
+        <div class="bar"><i id="goalFill"></i></div>
+        <small id="goalText"></small>
+      </div>
+    </div>
+
+    <div id="topLeft">
+      <div id="stars"></div>
+      <div id="wantedText"></div>
+      <div id="loseBar" class="bar hidden"><i id="loseFill"></i></div>
+    </div>
+
+    <div id="arrest" class="hidden">
+      <div>يتم القبض عليك! اهرب!</div>
+      <div class="bar"><i id="arrestFill"></i></div>
+    </div>
+
+    <div id="toast"></div>
+    <div id="cross" class="hidden"></div>
+    <div id="hurt"></div>
+
+    <div id="bottomCenter">
+      <div id="progress" class="hidden">
+        <div id="progLabel"></div>
+        <div class="bar"><i id="progFill"></i></div>
+      </div>
+      <div id="hint"></div>
+    </div>
+
+    <canvas id="minimap" width="200" height="200"></canvas>
+
+    <div id="bottomRight">
+      <div id="speedo" class="hidden"><b id="kmh">0</b><small>كم/س</small></div>
+      <div id="tags"><div id="maskTag"></div><div id="weapon"></div></div>
+      <div id="hpWrap"><small>الصحة</small><div class="bar"><i id="hpFill"></i></div></div>
+      <div id="stamWrap"><small>اللياقة</small><div class="bar"><i id="stamFill"></i></div></div>
+    </div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="card">
+      <h1>دمار</h1>
+      <h2>مطاردة الليل</h2>
+      <p class="lead">اسرق المتاجر والبنوك في مدينة لا تنام، اهرب من الشرطة، وخبّئ غنيمتك في المخبأ.
+        بِع المجوهرات عند <b class="pur">المشتري</b>، واغسل المال القذر في <b class="cy">المغسلة</b>.
+        اجمع <b>$250,000</b> نظيفة لتصبح أخطر لص في المدينة.</p>
+      <div class="controls">
+        <div><kbd>W A S D</kbd> الحركة / القيادة</div>
+        <div><kbd>الفأرة</kbd> تدوير الكاميرا</div>
+        <div><kbd>Shift</kbd> الركض</div>
+        <div><kbd>E</kbd> (مطولاً) السرقة / الإيداع</div>
+        <div><kbd>F</kbd> ركوب / نزول السيارة</div>
+        <div><kbd>Space</kbd> فرامل اليد</div>
+        <div><kbd>H</kbd> البوق / صفارة الدورية</div>
+        <div><kbd>X</kbd> القناع</div>
+        <div><kbd>Q</kbd> إشهار المسدس &nbsp; <kbd>نقرة</kbd> إطلاق</div>
+        <div><kbd>B</kbd> شراء مسدس (عند المشتري)</div>
+        <div><kbd>Z</kbd> الاستسلام</div>
+        <div><kbd>R</kbd> المطر &nbsp; <kbd>M</kbd> الصوت</div>
+      </div>
+      <p class="tip">🚨 لا نجوم هنا: السرقة تطلق إنذاراً فتتجه الشرطة إلى المكان، ولا تلاحقك إلا إذا رأتك وتعرّفت عليك (قناع، سلاح، حقيبة غنيمة، أو السيارة التي هربت بها). اسرق بالقناع وإلا صوّرت الكاميرات وجهك، ثم انزعه وبدّل سيارتك لتختلط بالناس.</p>
+      <p class="tip">💡 الأزقة الضيقة بين المباني لا تدخلها سيارات الشرطة. ابتعد عن أنظارهم لتنتهي الملاحقة، ولا يمكنك الإيداع وأنت مطارَد.</p>
+      <div class="roles"><button id="startBtn">🙂 ابدأ كمدني</button><button id="copBtn" class="blue">👮 ابدأ كشرطي</button></div>
+      <p class="tip">المدني لا تلاحقه الشرطة. إذا سرقت أو لبست القناع أو أشهرت سلاحاً تصبح <b>مجرماً</b>، وتعود مدنياً من المخبأ (C) حين لا يبحث عنك أحد. الشرطي يتلقى بلاغات السرقة ويطارد اللصوص ويعتقلهم (E مطولاً) مقابل مكافأة.</p>
+    </div>
+  </div>
+
+  <div id="busted" class="overlay hidden">
+    <div class="card">
+      <h1 class="red">تم القبض عليك!</h1>
+      <p id="bustText"></p>
+      <button id="bustBtn">العودة إلى المخبأ</button>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="card">
+      <h1>إيقاف مؤقت</h1>
+      <button id="resumeBtn">متابعة</button>
+      <button id="roleBtn" class="blue">تغيير الدور</button>
+    </div>
+  </div>
+
+  <div id="win" class="overlay hidden">
+    <div class="card">
+      <h1 class="gold">مبروك!</h1>
+      <p>جمعت $250,000 وأصبحت أخطر لص في المدينة. يمكنك مواصلة اللعب وتحطيم رقمك.</p>
+      <button id="winBtn">متابعة اللعب</button>
+    </div>
+  </div>
+
+  <div id="loading">جارٍ بناء المدينة…</div>
+
+  <script type="module" src="src/game.js"></script>
+</body>
+</html>
