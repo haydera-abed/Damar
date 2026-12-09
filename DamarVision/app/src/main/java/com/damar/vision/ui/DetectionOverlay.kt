@@ -142,6 +142,10 @@ fun DetectionOverlay(
                     val heightRatio = d.height / out.imageHeight.toFloat()
                     val ec = if (options.showEsp) espColor(heightRatio) else null
                     drawDetection(box, d, nearest = index == 0, options.showLabels, options.aimEnabled, ec, textMeasurer, labelStyle)
+                    // Distance % label whenever aim is active (even without full ESP)
+                    if (options.aimEnabled && !options.showEsp) {
+                        drawDistanceLabel(box, heightRatio, textMeasurer, labelStyle)
+                    }
                 }
 
                 // ESP overlay — خطوط، مسافة، أسهم
@@ -423,7 +427,8 @@ private fun DrawScope.drawDetection(
     labelStyle: TextStyle,
 ) {
     val color = when {
-        nearest && aimActive -> Color(0xFF22C55E)
+        nearest && aimActive -> Color(0xFFEF4444)   // أحمر = هدف مقفل
+        aimActive            -> Color(0xFFFBBF24)   // أصفر = أهداف أخرى
         espColor != null     -> espColor
         else                 -> colorForClass(d.classId)
     }

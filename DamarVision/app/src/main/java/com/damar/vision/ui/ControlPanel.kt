@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -134,6 +135,7 @@ fun ControlPanel(
     actions: PanelActions,
     modifier: Modifier = Modifier,
     maxBodyHeight: Dp = 260.dp,
+    landscape: Boolean = false,
     onAimConfig: (AimConfig) -> Unit = {},
     onHidMode: (TransportMode) -> Unit = {},
 ) {
@@ -141,9 +143,15 @@ fun ControlPanel(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("التوجيه", "الكشف", "المصدر", "تكتيك")
 
+    val surfaceMod = if (landscape) modifier.fillMaxHeight() else modifier.fillMaxWidth()
+    val surfaceShape = if (landscape)
+        RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)
+    else
+        RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+
     Surface(
-        modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+        surfaceMod,
+        shape = surfaceShape,
         color = PanelBackground,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {

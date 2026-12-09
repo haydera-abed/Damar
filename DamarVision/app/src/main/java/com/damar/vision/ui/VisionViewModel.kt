@@ -38,6 +38,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Classes of the loaded model and which are switched off. */
@@ -48,6 +51,16 @@ data class ClassFilterState(
     val disabled: Set<Int>,
 ) {
     val enabledCount: Int get() = labels.size - disabled.count { it in labels.indices }
+}
+
+/** إحصاءات الجلسة الحالية — تتراكم منذ بدء التطبيق أو آخر إعادة تعيين. */
+data class SessionStats(
+    val totalDetections: Long = 0L,
+    val framesProcessed: Long = 0L,
+    val avgFps: Float = 0f,
+    val sessionStartMs: Long = System.currentTimeMillis(),
+) {
+    val runtimeSeconds: Long get() = (System.currentTimeMillis() - sessionStartMs) / 1000L
 }
 
 /** Wi-Fi upload server, as the panel shows it. */
@@ -76,6 +89,9 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
     val recoilController = RecoilController()
 
     val audioRadarState: StateFlow<AudioRadarState> = audioRadar.state
+
+    private val _sessionStats = MutableStateFlow(SessionStats())
+    val sessionStats: StateFlow<SessionStats> = _sessionStats.asStateFlow()
 
     val settings: StateFlow<AppSettings> = store.settings
 
@@ -177,6 +193,19 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             audioRadar.state.collect { state ->
                 recoilController.setFiring(state.isFiringDetected)
+            }
+        }
+        // تتبع إحصاءات الجلسة
+        viewModelScope.launch {
+            pipeline.results.collect { result ->
+                if (result == null) return@collect
+                _sessionStats.value = _sessionStats.value.let { s ->
+                    val newDetections = s.totalDetections + result.output.detections.size
+                    val newFrames = s.framesProcessed + 1
+                    val fps = pipeline.stats.value.processedFps
+                    val newAvg = if (fps > 0f) (s.avgFps * (newFrames - 1) + fps) / newFrames else s.avgFps
+                    s.copy(totalDetections = newDetections, framesProcessed = newFrames, avgFps = newAvg)
+                }
             }
         }
         refreshModels(loadSelected = true)
@@ -286,7 +315,25 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
         pipeline.loadModel(spec, DetectorOptions(accelerator = settings.value.accelerator))
     }
 
+    fun resetSessionStats() {
+        _sessionStats.value = SessionStats()
+    }
+
+    private fun saveSessionLog() {
+        try {
+            val s = _sessionStats.value
+            val dir = getApplication<Application>().getExternalFilesDir(null) ?: return
+            val file = File(dir, "session_log.txt")
+            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+            val line = "${fmt.format(Date(s.sessionStartMs))} | مدة: ${s.runtimeSeconds}ث | " +
+                "كشوفات: ${s.totalDetections} | إطارات: ${s.framesProcessed} | " +
+                "معدل: ${"%.1f".format(s.avgFps)} fps\n"
+            file.appendText(line)
+        } catch (_: Exception) {}
+    }
+
     override fun onCleared() {
+        saveSessionLog()
         uploadServer.stop()
         pipeline.release()
         hidController.close()

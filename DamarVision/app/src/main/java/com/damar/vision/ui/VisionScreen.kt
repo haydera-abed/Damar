@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.SnackbarHost
@@ -62,6 +63,7 @@ fun VisionScreen(
     val upload by vm.upload.collectAsStateWithLifecycle()
     val hidState by vm.hidController.connectionState.collectAsStateWithLifecycle()
     val profiles by vm.profiles.collectAsStateWithLifecycle()
+    val sessionStats by vm.sessionStats.collectAsStateWithLifecycle()
     var hidMode by remember { mutableStateOf<TransportMode?>(null) }
     var pendingHidMode by remember { mutableStateOf<TransportMode?>(null) }
     val context = LocalContext.current
@@ -153,8 +155,9 @@ fun VisionScreen(
         }
 
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            // The panel body never takes more than ~40% of the height, so the picture stays visible.
-            val panelBodyMax = (maxHeight * 0.4f).coerceAtLeast(120.dp)
+            val isLandscape = maxWidth > maxHeight
+            // The panel body never takes more than ~40% of the available dimension
+            val panelBodyMax = if (isLandscape) maxHeight else (maxHeight * 0.4f).coerceAtLeast(120.dp)
             if (settings.showHud) {
                 Hud(
                     HudData(
@@ -172,11 +175,13 @@ fun VisionScreen(
                         motionEnabled = settings.enableMicroMotion,
                         audioEnabled = settings.enableAudioRadar,
                         recoilEnabled = settings.enableRecoilControl,
+                        sessionStats = sessionStats,
                     ),
                     Modifier.align(Alignment.TopStart).padding(10.dp),
                 )
             }
             ControlPanel(
+                landscape = isLandscape,
                 state = PanelState(
                     settings = settings,
                     activeSource = active,
@@ -218,7 +223,10 @@ fun VisionScreen(
                         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },
                 ),
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = if (isLandscape)
+                    Modifier.align(Alignment.CenterEnd).widthIn(max = (maxWidth * 0.38f).coerceAtLeast(240.dp))
+                else
+                    Modifier.align(Alignment.BottomCenter),
                 maxBodyHeight = panelBodyMax,
                 onAimConfig = { vm.setAimConfig(it) },
                 onHidMode = { mode ->

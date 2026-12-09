@@ -9,6 +9,47 @@ import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sqrt
 
+/**
+ * فلتر كالمان ثنائي الأبعاد — حالة [x, y, vx, vy].
+ * يوازن بين ضجيج القياس (R) وضجيج العملية (Q) لتتبع أنعم من المتوسط المتحرك البسيط.
+ */
+private class KalmanTracker2D(
+    private val processNoise: Float = 0.5f,
+    private val measureNoise: Float = 4.0f,
+) {
+    // الحالة: [x, y, vx, vy]
+    private var x = 0f; private var y = 0f
+    private var vx = 0f; private var vy = 0f
+    // مصفوفة عدم اليقين P (مبسّطة: قطرية فقط)
+    private var px = 999f; private var py = 999f
+    private var pvx = 999f; private var pvy = 999f
+
+    fun reset() { px = 999f; py = 999f; pvx = 999f; pvy = 999f }
+
+    /** تنبّؤ لإطار واحد dt=1 */
+    fun predict(): Pair<Float, Float> {
+        x += vx; y += vy
+        px += pvx + processNoise
+        py += pvy + processNoise
+        pvx += processNoise
+        pvy += processNoise
+        return x to y
+    }
+
+    /** تحديث بالقياس (mx, my) ويُعيد الموضع المصحَّح */
+    fun update(mx: Float, my: Float): Pair<Float, Float> {
+        val kx = px / (px + measureNoise)
+        val ky = py / (py + measureNoise)
+        val innX = mx - x; val innY = my - y
+        x += kx * innX; y += ky * innY
+        vx += kx * innX * 0.3f   // تعلّم سريع للسرعة
+        vy += ky * innY * 0.3f
+        px *= (1f - kx); py *= (1f - ky)
+        pvx *= (1f - kx); pvy *= (1f - ky)
+        return x to y
+    }
+}
+
 enum class AimLockStatus { IDLE, SEARCHING, LOCKED, PREDICTING }
 
 data class AimConfig(
@@ -86,6 +127,8 @@ class AimBridge(private val hidController: HidMouseController) {
     private var prevErrY: Float = 0f
     // وقت آخر نقرة للتريجر بوت
     private var lastTriggerTimeMs: Long = 0L
+    // فلتر كالمان للتتبع الأنعم
+    private val kalman = KalmanTracker2D(processNoise = 0.5f, measureNoise = 4.0f)
 
     fun onDetection(output: DetectionOutput) {
         val cfg = config
@@ -107,28 +150,31 @@ class AimBridge(private val hidController: HidMouseController) {
         if (chosen != null) {
             val rawX = chosen.centerX
             val rawY = aimPointY(chosen, cfg)
+            if (lockedX == null) {
+                // تهيئة الكالمان عند أول تثبيت
+                kalman.reset()
+                kalman.update(rawX, rawY)
+            }
+            kalman.predict()
+            val (kx, ky) = kalman.update(rawX, rawY)
             val prevX = lockedX; val prevY = lockedY
+            aimX = kx; aimY = ky
             if (prevX != null && prevY != null) {
-                // Alpha تكيّفي: يتسارع كلما كان الهدف بعيداً لتقليل وقت الوصول
-                val errorMag = hypot((rawX - prevX).toDouble(), (rawY - prevY).toDouble()).toFloat()
-                val adaptFactor = (errorMag / cfg.fovRadiusPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                val a = cfg.targetSmoothAlpha + adaptFactor * (1f - cfg.targetSmoothAlpha)
-                aimX = prevX + (rawX - prevX) * a
-                aimY = prevY + (rawY - prevY) * a
                 val dv = cfg.velocityAlpha
                 velX = velX * (1f - dv) + (aimX - prevX) * dv
                 velY = velY * (1f - dv) + (aimY - prevY) * dv
             } else {
-                aimX = rawX; aimY = rawY; velX = 0f; velY = 0f
+                velX = 0f; velY = 0f
             }
             lockedX = aimX; lockedY = aimY; lostFrames = 0
             lockStatus = AimLockStatus.LOCKED
         } else if (lockedX != null && lockedY != null && lostFrames < cfg.maxLostFrames) {
             lostFrames++
-            // تلاشي السرعة أثناء التنبؤ لمنع الإفراط في التصحيح عند عودة الهدف
+            // استخدم تنبّؤ كالمان أثناء فقدان الهدف
+            val (kpx, kpy) = kalman.predict()
             val decay = cfg.predictionDecay.pow(lostFrames.toFloat())
-            aimX = lockedX!! + velX * lostFrames * decay
-            aimY = lockedY!! + velY * lostFrames * decay
+            aimX = kpx * decay + lockedX!! * (1f - decay)
+            aimY = kpy * decay + lockedY!! * (1f - decay)
             lockStatus = AimLockStatus.PREDICTING
         } else {
             lockStatus = AimLockStatus.SEARCHING
@@ -229,5 +275,6 @@ class AimBridge(private val hidController: HidMouseController) {
         lockedX = null; lockedY = null; lostFrames = 0
         velX = 0f; velY = 0f; recoilFramesLeft = 0; aimErrorPx = 0f
         prevErrX = 0f; prevErrY = 0f
+        kalman.reset()
     }
 }

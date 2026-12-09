@@ -50,6 +50,7 @@ data class HudData(
     val motionEnabled: Boolean = false,
     val audioEnabled: Boolean = false,
     val recoilEnabled: Boolean = false,
+    val sessionStats: SessionStats? = null,
 )
 
 private val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color(0xFFE5E7EB))
@@ -112,6 +113,10 @@ fun Hud(data: HudData, modifier: Modifier = Modifier) {
             if (status != AimLockStatus.SEARCHING && data.aimErrorPx > 0f) {
                 Metric("خطأ التوجيه", "%.1f px".format(data.aimErrorPx), msColor(data.aimErrorPx))
             }
+        }
+        data.sessionStats?.let { s ->
+            Metric("وقت الجلسة", "${s.runtimeSeconds}ث", Color(0xFF9CA3AF))
+            Metric("الكشوفات ", s.totalDetections.toString(), Accent)
         }
     }
 }
