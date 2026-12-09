@@ -2,6 +2,7 @@ package com.damar.vision.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
@@ -30,7 +31,23 @@ private val scheme = darkColorScheme(
     error = Danger,
 )
 
+private val lightScheme = lightColorScheme(
+    primary = Color(0xFF007A47),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFB7F5DA),
+    onPrimaryContainer = Color(0xFF00281A),
+    secondary = Color(0xFF1D4ED8),
+    background = Color(0xFFF8FAFC),
+    onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFE2E8F0),
+    onSurfaceVariant = Color(0xFF475569),
+    outline = Color(0xFFCBD5E1),
+    error = Danger,
+)
+
 @Composable
-fun DamarTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, content = content)
+fun DamarTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (darkTheme) scheme else lightScheme, content = content)
 }

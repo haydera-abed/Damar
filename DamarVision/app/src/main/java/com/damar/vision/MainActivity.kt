@@ -25,7 +25,10 @@ import com.damar.vision.source.FrameSourceManager
 import com.damar.vision.ui.PanelActions
 import com.damar.vision.ui.VisionScreen
 import com.damar.vision.ui.VisionViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import com.damar.vision.ui.theme.DamarTheme
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -98,7 +101,8 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            DamarTheme {
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            DamarTheme(darkTheme = settings.darkTheme) {
                 VisionScreen(vm, sources, actions)
             }
         }

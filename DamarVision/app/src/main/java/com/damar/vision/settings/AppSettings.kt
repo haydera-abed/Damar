@@ -43,6 +43,10 @@ data class AppSettings(
     val enableRecoilControl: Boolean = false,
     val selectedWeaponProfile: String = "Medium AR",
     val recoilStrength: Float = 1.0f,
+    // ── واجهة ─────────────────────────────────────────────────────────────────
+    val darkTheme: Boolean = true,
+    /** رقم سري لقفل الإعدادات؛ null = غير محدد */
+    val settingsPin: String? = null,
 ) {
     fun disabledFor(modelId: String?): Set<Int> = modelId?.let { disabledClasses[it] }.orEmpty()
 

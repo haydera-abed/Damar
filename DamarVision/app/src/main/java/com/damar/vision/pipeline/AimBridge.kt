@@ -115,6 +115,9 @@ class AimBridge(private val hidController: HidMouseController) {
         private set
     @Volatile var aimErrorPx: Float = 0f
         private set
+    /** حركة الهدف: 0=ثابت، 1=يتحرك، 2=يركض */
+    @Volatile var targetMotion: Int = 0
+        private set
 
     private var lockedX: Float? = null
     private var lockedY: Float? = null
@@ -168,6 +171,8 @@ class AimBridge(private val hidController: HidMouseController) {
             }
             lockedX = aimX; lockedY = aimY; lostFrames = 0
             lockStatus = AimLockStatus.LOCKED
+            val velMagNow = sqrt((velX * velX + velY * velY).toDouble()).toFloat()
+            targetMotion = when { velMagNow < 1.5f -> 0; velMagNow < 8f -> 1; else -> 2 }
         } else if (lockedX != null && lockedY != null && lostFrames < cfg.maxLostFrames) {
             lostFrames++
             // استخدم تنبّؤ كالمان أثناء فقدان الهدف

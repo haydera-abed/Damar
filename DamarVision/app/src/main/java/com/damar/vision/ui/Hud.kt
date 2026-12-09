@@ -1,11 +1,14 @@
 package com.damar.vision.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -14,9 +17,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +62,10 @@ data class HudData(
     val audioEnabled: Boolean = false,
     val recoilEnabled: Boolean = false,
     val sessionStats: SessionStats? = null,
+    /** تاريخ FPS الأخير لرسم الـ Sparkline — آخر 30 قراءة */
+    val fpsHistory: List<Float> = emptyList(),
+    /** حركة الهدف المقفل: null=لا يوجد، 0=ثابت، 1=يتحرك، 2=يركض */
+    val targetMotion: Int? = null,
 )
 
 private val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color(0xFFE5E7EB))
@@ -94,6 +109,10 @@ fun Hud(data: HudData, modifier: Modifier = Modifier) {
             StatusDot("🔊", data.audioEnabled, Color(0xFF60A5FA))
             StatusDot("↓", data.recoilEnabled, Color(0xFFF472B6))
         }
+        // رسم بياني FPS
+        if (data.fpsHistory.size >= 3) {
+            FpsSparkline(data.fpsHistory)
+        }
         Metric("استدلال  ", "%.1f ms".format(data.stats.inferenceMs), msColor(data.stats.inferenceMs))
         Metric("معالجة   ", "%.1f ms".format(data.stats.totalMs), msColor(data.stats.totalMs))
         Metric("تأخر     ", "%.1f ms".format(data.stats.latencyMs), msColor(data.stats.latencyMs))
@@ -114,10 +133,38 @@ fun Hud(data: HudData, modifier: Modifier = Modifier) {
                 Metric("خطأ التوجيه", "%.1f px".format(data.aimErrorPx), msColor(data.aimErrorPx))
             }
         }
+        // حركة الهدف
+        data.targetMotion?.let { m ->
+            val (label, color) = when (m) {
+                0 -> "الهدف: ثابت  " to Color(0xFF9CA3AF)
+                1 -> "الهدف: يتحرك" to Warning
+                2 -> "الهدف: يركض " to Danger
+                else -> return@let
+            }
+            Line(label, color)
+        }
         data.sessionStats?.let { s ->
             Metric("وقت الجلسة", "${s.runtimeSeconds}ث", Color(0xFF9CA3AF))
             Metric("الكشوفات ", s.totalDetections.toString(), Accent)
         }
+    }
+}
+
+@Composable
+private fun FpsSparkline(history: List<Float>) {
+    val color = fpsColor(history.last())
+    Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+        val max = history.max().coerceAtLeast(1f)
+        val min = history.min()
+        val range = (max - min).coerceAtLeast(1f)
+        val step = size.width / (history.size - 1)
+        val path = Path()
+        history.forEachIndexed { i, v ->
+            val x = i * step
+            val y = size.height - (v - min) / range * size.height
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, color.copy(alpha = 0.8f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 

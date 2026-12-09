@@ -121,6 +121,8 @@ class PanelActions(
     val onLoadProfile: (String) -> Unit = {},
     val onDeleteProfile: (String) -> Unit = {},
     val onRequestAudioPermission: () -> Unit = {},
+    val onExportSettings: () -> Unit = {},
+    val onImportSettings: () -> Unit = {},
 )
 
 /**
@@ -141,6 +143,9 @@ fun ControlPanel(
 ) {
     val s = state.settings
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showPinUnlock by remember { mutableStateOf(false) }
+    var pinUnlockInput by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf(false) }
     val tabs = listOf("التوجيه", "الكشف", "المصدر", "تكتيك")
 
     val surfaceMod = if (landscape) modifier.fillMaxHeight() else modifier.fillMaxWidth()
@@ -156,11 +161,45 @@ fun ControlPanel(
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column {
+            // ── PIN Unlock Dialog ──────────────────────────────────────
+            if (showPinUnlock) {
+                AlertDialog(
+                    onDismissRequest = { showPinUnlock = false; pinUnlockInput = ""; pinError = false },
+                    title = { Text("أدخل الرقم السري") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedTextField(
+                                value = pinUnlockInput,
+                                onValueChange = { if (it.length <= 6) pinUnlockInput = it.filter { c -> c.isDigit() } },
+                                label = { Text("الرقم السري") },
+                                singleLine = true,
+                                isError = pinError,
+                            )
+                            if (pinError) Text("رقم غير صحيح", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            if (pinUnlockInput == s.settingsPin) {
+                                actions.onSettings { it.copy(panelExpanded = true) }
+                                showPinUnlock = false; pinUnlockInput = ""; pinError = false
+                            } else { pinError = true }
+                        }) { Text("فتح") }
+                    },
+                    dismissButton = { TextButton(onClick = { showPinUnlock = false; pinUnlockInput = ""; pinError = false }) { Text("إلغاء") } },
+                )
+            }
             // ── Header (always visible) ──────────────────────────────────
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { actions.onSettings { it.copy(panelExpanded = !it.panelExpanded) } }
+                    .clickable {
+                        if (!s.panelExpanded && s.settingsPin != null) {
+                            pinUnlockInput = ""; pinError = false; showPinUnlock = true
+                        } else {
+                            actions.onSettings { it.copy(panelExpanded = !it.panelExpanded) }
+                        }
+                    }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -427,6 +466,66 @@ private fun DetectTab(state: PanelState, actions: PanelActions) {
 private fun InputTab(state: PanelState, actions: PanelActions) {
     Section("مصدر الصورة") { InputSection(state, actions) }
     Section("نموذج الذكاء") { ModelSection(state, actions) }
+    Section("الإعدادات العامة") { GeneralSettingsSection(state.settings, actions) }
+}
+
+@Composable
+private fun GeneralSettingsSection(s: AppSettings, actions: PanelActions) {
+    // الثيم
+    LabeledSwitch("الوضع الداكن", s.darkTheme) { actions.onSettings { it.copy(darkTheme = !it.darkTheme) } }
+    // تصدير / استيراد
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(onClick = actions.onExportSettings, contentPadding = CompactButtonPadding) {
+            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp)); Text("تصدير JSON")
+        }
+        OutlinedButton(onClick = actions.onImportSettings, contentPadding = CompactButtonPadding) {
+            Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp)); Text("استيراد JSON")
+        }
+    }
+    // قفل بـ PIN
+    PinSection(s, actions)
+}
+
+@Composable
+private fun PinSection(s: AppSettings, actions: PanelActions) {
+    var showPinDialog by remember { mutableStateOf(false) }
+    var pinInput by remember { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+        Text("قفل الإعدادات", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = { pinInput = ""; showPinDialog = true }, contentPadding = CompactButtonPadding) {
+            Text(if (s.settingsPin != null) "تغيير الرقم السري" else "تفعيل القفل")
+        }
+    }
+    if (s.settingsPin != null) {
+        TextButton(onClick = { actions.onSettings { it.copy(settingsPin = null) } }) {
+            Text("إزالة القفل", color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            title = { Text("رقم سري جديد") },
+            text = {
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { if (it.length <= 6) pinInput = it.filter { c -> c.isDigit() } },
+                    label = { Text("4–6 أرقام") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (pinInput.length in 4..6) {
+                        actions.onSettings { it.copy(settingsPin = pinInput) }
+                        showPinDialog = false
+                    }
+                }) { Text("حفظ") }
+            },
+            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("إلغاء") } },
+        )
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -524,6 +623,10 @@ private fun ModelSection(state: PanelState, actions: PanelActions) {
         }
     }
     val m = state.model
+    // مؤشر التحميل
+    if (m is ModelState.Loading) {
+        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
+    }
     val detail = when (m) {
         is ModelState.Ready -> "${m.inputWidth}x${m.inputHeight}, ${m.numClasses} classes on ${m.accelerator.label}" +
             if (m.labels.isNotEmpty()) ": " + m.labels.take(4).joinToString() + if (m.labels.size > 4) "…" else "" else ""

@@ -37,6 +37,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.SoundPool
+import androidx.core.content.FileProvider
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -317,6 +321,51 @@ class VisionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resetSessionStats() {
         _sessionStats.value = SessionStats()
+    }
+
+    // ── تصدير / استيراد الإعدادات ────────────────────────────────────────────
+
+    fun exportSettings() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val app = getApplication<Application>()
+                val dir = app.getExternalFilesDir(null) ?: return@launch
+                val file = File(dir, "DamarSettings.json")
+                file.writeText(store.exportToJson())
+                val uri = FileProvider.getUriForFile(app, "${app.packageName}.provider", file)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                app.startActivity(Intent.createChooser(intent, "تصدير الإعدادات").also {
+                    it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                _messages.emit("تم تصدير الإعدادات")
+            } catch (e: Exception) {
+                _messages.emit("فشل التصدير: ${e.message}")
+            }
+        }
+    }
+
+    fun importSettings(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val app = getApplication<Application>()
+                val json = app.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+                    ?: return@launch
+                val imported = store.importFromJson(json)
+                if (imported != null) {
+                    store.update { imported }
+                    setAimConfig(imported.aimConfig)
+                    _messages.emit("تم استيراد الإعدادات بنجاح")
+                } else {
+                    _messages.emit("ملف الإعدادات غير صالح")
+                }
+            } catch (e: Exception) {
+                _messages.emit("فشل الاستيراد: ${e.message}")
+            }
+        }
     }
 
     private fun saveSessionLog() {

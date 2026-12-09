@@ -2,6 +2,8 @@ package com.damar.vision.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.SoundPool
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +68,21 @@ fun VisionScreen(
     val profiles by vm.profiles.collectAsStateWithLifecycle()
     val sessionStats by vm.sessionStats.collectAsStateWithLifecycle()
     var hidMode by remember { mutableStateOf<TransportMode?>(null) }
+
+    // ── Launcher: استيراد ملف إعدادات JSON ─────────────────────────────────
+    val importSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> if (uri != null) vm.importSettings(uri) }
+
+    // ── صوت عند قفل الهدف ──────────────────────────────────────────────────
+    val soundPool = remember {
+        SoundPool.Builder()
+            .setMaxStreams(1)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+            .build()
+    }
+    DisposableEffect(soundPool) { onDispose { soundPool.release() } }
+    var prevAimStatus by remember { mutableStateOf<AimLockStatus?>(null) }
     var pendingHidMode by remember { mutableStateOf<TransportMode?>(null) }
     val context = LocalContext.current
 
@@ -95,16 +113,55 @@ fun VisionScreen(
             delay(500)
         }
     }
-    data class AimSnapshot(val status: AimLockStatus?, val errorPx: Float)
+    data class AimSnapshot(val status: AimLockStatus?, val errorPx: Float, val targetMotion: Int = 0)
     val aimSnap by produceState(AimSnapshot(null, 0f), vm) {
         while (true) {
             val b = vm.aimBridge
             value = AimSnapshot(
                 status = if (b.config.enabled) b.lockStatus else null,
                 errorPx = b.aimErrorPx,
+                targetMotion = b.targetMotion,
             )
             delay(100)
         }
+    }
+
+    // تاريخ FPS لـ Sparkline — 30 نقطة
+    val fpsHistory = remember { ArrayDeque<Float>(30) }
+    LaunchedEffect(stats.processedFps) {
+        if (stats.processedFps > 0f) {
+            if (fpsHistory.size >= 30) fpsHistory.removeFirst()
+            fpsHistory.addLast(stats.processedFps)
+        }
+    }
+
+    // إشعار صوتي عند انتقال حالة التوجيه إلى LOCKED
+    LaunchedEffect(aimSnap.status) {
+        val cur = aimSnap.status
+        if (cur == AimLockStatus.LOCKED && prevAimStatus != AimLockStatus.LOCKED) {
+            // نغمة نقر قصيرة مولّدة برمجياً (بدون ملف صوتي خارجي)
+            try {
+                val sr = 44100; val dur = 0.04f
+                val samples = (sr * dur).toInt()
+                val pcm = ShortArray(samples) { i ->
+                    val t = i.toFloat() / sr
+                    (Short.MAX_VALUE * 0.5f * kotlin.math.sin(2 * Math.PI * 880.0 * t) *
+                        (1f - t / dur)).toInt().toShort()
+                }
+                val track = android.media.AudioTrack.Builder()
+                    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+                    .setAudioFormat(android.media.AudioFormat.Builder()
+                        .setSampleRate(sr).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(samples * 2)
+                    .setTransferMode(android.media.AudioTrack.MODE_STATIC).build()
+                track.write(pcm, 0, samples)
+                track.play()
+                delay(50)
+                track.stop(); track.release()
+            } catch (_: Exception) {}
+        }
+        prevAimStatus = cur
     }
 
     val snackbar = remember { SnackbarHostState() }
@@ -176,6 +233,8 @@ fun VisionScreen(
                         audioEnabled = settings.enableAudioRadar,
                         recoilEnabled = settings.enableRecoilControl,
                         sessionStats = sessionStats,
+                        fpsHistory = fpsHistory.toList(),
+                        targetMotion = if (aimSnap.status == AimLockStatus.LOCKED) aimSnap.targetMotion else null,
                     ),
                     Modifier.align(Alignment.TopStart).padding(10.dp),
                 )
@@ -222,6 +281,8 @@ fun VisionScreen(
                         if (hasPermission) vm.update { it.copy(enableAudioRadar = true) }
                         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },
+                    onExportSettings = { vm.exportSettings() },
+                    onImportSettings = { importSettingsLauncher.launch("application/json") },
                 ),
                 modifier = if (isLandscape)
                     Modifier.align(Alignment.CenterEnd).widthIn(max = (maxWidth * 0.38f).coerceAtLeast(240.dp))
