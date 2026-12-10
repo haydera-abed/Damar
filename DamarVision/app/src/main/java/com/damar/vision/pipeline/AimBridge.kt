@@ -15,7 +15,7 @@ import kotlin.math.sqrt
  */
 private class KalmanTracker2D(
     private val processNoise: Float = 0.5f,
-    private val measureNoise: Float = 4.0f,
+    private val measureNoise: Float = 1.5f,
 ) {
     // الحالة: [x, y, vx, vy]
     private var x = 0f; private var y = 0f
@@ -57,9 +57,10 @@ data class AimConfig(
     val triggerbotEnabled: Boolean = false,
     // إزاحة نقطة التصويب داخل المربع: 0.18 = عند الرأس / الصدر العلوي
     val aimYOffsetRatio: Float = 0.18f,
-    val aimSpeed: Float = 0.40f,
+    // سرعة التصويب: 1.0 = أقصى سرعة، 0.5 = نصف السرعة (يُضرب في maxStepPx فعلياً)
+    val aimSpeed: Float = 1.0f,
     val deadzonePx: Float = 3.5f,
-    val maxStepPx: Float = 60.0f,
+    val maxStepPx: Float = 120.0f,
     val crosshairOffsetXPx: Float = 0f,
     val crosshairOffsetYPx: Float = 0f,
     val excludeSelf: Boolean = true,
@@ -78,8 +79,8 @@ data class AimConfig(
     val velocityAlpha: Float = 0.30f,
     // منحنى السرعة: 1.0 خطي (لا تجاوز) | 1.5 أدق قرب الهدف | 2.0 أشد دقة
     val aimCurve: Float = 1.0f,
-    // مرجع مستقل لحساب حجم الخطوة (بكسل) — مستقل عن fovRadiusPx
-    val stepRefPx: Float = 160f,
+    // مرجع مستقل لحساب حجم الخطوة (بكسل) — كلما أصغر كلما وصل لأقصى سرعة أسرع
+    val stepRefPx: Float = 80f,
     // حد أدنى لسرعة الهدف (بكسل/إطار) — إذا أقل لا تُطبّق التنبؤات (لمنع الاهتزاز على الهدف الثابت)
     val velGateMinPx: Float = 2.5f,
     val triggerRadiusPx: Float = 20f,
@@ -92,8 +93,8 @@ data class AimConfig(
     // ESP: إظهار الخطوط والألوان والمسافة على الـ overlay بشكل مستقل عن الـ aim
     val espEnabled: Boolean = false,
     // --- تحسينات التصويب ---
-    // إذا كان الخطأ أكبر من هذه القيمة (بكسل) ينتقل فوراً بدلاً من منحنى الحركة (0 = معطّل)
-    val snapThresholdPx: Float = 0f,
+    // إذا كان الخطأ أكبر من هذه القيمة (بكسل) ينتقل بأقصى سرعة فوراً (0 = معطّل)
+    val snapThresholdPx: Float = 150f,
     // خصم المسافة للهدف المقفل (0.75 = 25% أسهل للحفاظ عليه من تبديله بهدف آخر قريب)
     val lockHysteresis: Float = 0.75f,
     // تلاشي السرعة أثناء التنبؤ لمنع الإفراط في التصحيح عند عودة الهدف (0.0–1.0)
@@ -131,7 +132,7 @@ class AimBridge(private val hidController: HidMouseController) {
     // وقت آخر نقرة للتريجر بوت
     private var lastTriggerTimeMs: Long = 0L
     // فلتر كالمان للتتبع الأنعم
-    private val kalman = KalmanTracker2D(processNoise = 0.5f, measureNoise = 4.0f)
+    private val kalman = KalmanTracker2D(processNoise = 1.0f, measureNoise = 1.5f)
 
     fun onDetection(output: DetectionOutput) {
         val cfg = config
@@ -208,7 +209,8 @@ class AimBridge(private val hidController: HidMouseController) {
             val ref = cfg.stepRefPx.coerceAtLeast(1f)
             val snap = cfg.snapThresholdPx > 0f && distance > cfg.snapThresholdPx
             val curveScale = if (snap) 1f else (distance / ref).coerceAtMost(1f).pow(cfg.aimCurve)
-            val step = cfg.maxStepPx * curveScale
+            // aimSpeed يتحكم بالسرعة الكلية (1.0 = كامل، 0.5 = نصف)
+            val step = cfg.maxStepPx * cfg.aimSpeed.coerceIn(0.01f, 2.0f) * curveScale
 
             val dErrX = dx - prevErrX
             val dErrY = dy - prevErrY
