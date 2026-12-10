@@ -1,0 +1,17 @@
+{
+    "camera_index":         0,
+    "camera_name":          "OBS Virtual Camera",
+    "model_path":           "yolov8n-pose.onnx",
+    "input_size":           640,
+    "target_fps":           60,
+    "confidence_threshold": 0.50,
+    "nms_iou_threshold":    0.45,
+    "deadzone_px":          5.0,
+    "sensitivity":          1.0,
+    "smoothing_factor":     0.35,
+    "audio_threshold":      0.02,
+    "audio_poll_ms":        10,
+    "udp_ip":               "192.168.4.1",
+    "udp_port":             7788,
+    "dry_run":              true
+}
