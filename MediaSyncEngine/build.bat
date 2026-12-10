@@ -85,8 +85,8 @@ if not defined OpenCV_DIR (
     echo   Download prebuilt OpenCV 4.x from:
     echo     https://github.com/opencv/opencv/releases
     goto :fail
-    :opencv_found
 )
+:opencv_found
 echo [OK] OpenCV: %OpenCV_DIR%
 
 :: ── CMake ──────────────────────────────────────────────────────────────────
