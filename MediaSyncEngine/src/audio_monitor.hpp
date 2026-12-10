@@ -1,45 +1,46 @@
 #pragma once
 #include <atomic>
-#include <chrono>
-#include <cstdint>
 #include <thread>
+#include <cstdint>
 
-struct AudioEvent {
-    bool  triggered{false};
-    float intensity{0.0f};
-    std::chrono::steady_clock::time_point timestamp{};
+enum class AudioDirection : uint8_t {
+    NONE   = 0,
+    LEFT   = 1,
+    CENTER = 2,
+    RIGHT  = 3
 };
 
-// Captures Windows system loopback audio via WASAPI and fires an event
-// when the RMS energy of a captured packet exceeds the configured threshold.
-// All COM work happens on the internal thread; the caller only calls poll().
+struct AudioEvent {
+    AudioDirection direction = AudioDirection::NONE;
+    float          intensity = 0.f;   // average RMS of the louder channel
+    bool           valid     = false;
+};
+
+struct AudioConfig {
+    float threshold_rms  = 0.02f;   // minimum RMS to trigger an event
+    float direction_ratio = 1.45f;  // L/R > ratio → LEFT, L/R < 1/ratio → RIGHT
+    int   poll_interval_ms = 10;
+};
+
 class AudioMonitor {
 public:
-    struct Config {
-        float rms_threshold{0.02f};
-        int   poll_interval_ms{10};
-    };
-
-    explicit AudioMonitor(Config cfg);
+    explicit AudioMonitor(AudioConfig cfg);
     ~AudioMonitor();
 
-    // Spawns the capture thread.  Non-fatal if WASAPI is unavailable.
     bool start();
     void stop();
 
-    // Returns and atomically clears the latest event (if triggered).
+    // Non-blocking: returns and clears the latest pending event
     AudioEvent poll();
 
 private:
-    void loop();
+    AudioConfig cfg_;
+    std::thread thread_;
+    std::atomic<bool>    running_{ false };
 
-    Config            cfg_;
-    std::thread       thread_;
-    std::atomic<bool> running_{false};
+    // Atomic storage for the latest event
+    std::atomic<uint32_t> evt_packed_{ 0 };  // direction(2b)|valid(1b) packed
+    std::atomic<float>    evt_intensity_{ 0.f };
 
-    // Written by the audio thread, read by poll() — all 32-bit atomics are
-    // lock-free on MSVC x64.
-    std::atomic<bool>    evt_flag_{false};
-    std::atomic<float>   evt_intensity_{0.0f};
-    std::atomic<int64_t> evt_time_ns_{0};
+    void capture_loop();
 };

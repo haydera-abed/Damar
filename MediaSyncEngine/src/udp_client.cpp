@@ -1,82 +1,102 @@
 #include "udp_client.hpp"
-#include <cstring>
-#include <iostream>
-#include <stdexcept>
 
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #pragma comment(lib, "ws2_32.lib")
 
-UdpClient::UdpClient(Config cfg) : cfg_(std::move(cfg)) {}
+#include <cstring>
+#include <iostream>
 
-UdpClient::~UdpClient() { close(); }
+UdpClient::UdpClient(UdpConfig cfg) : cfg_(std::move(cfg)) {}
 
-bool UdpClient::open() {
+UdpClient::~UdpClient() {
+    if (sock_ != ~0ULL) closesocket((SOCKET)sock_);
+    WSACleanup();
+}
+
+bool UdpClient::init() {
     if (cfg_.dry_run) {
-        std::cout << "[UDP] Dry-run mode active — packets will be computed but not sent\n";
+        std::cout << "[UdpClient] dry_run mode — packets will not be sent\n";
         return true;
     }
 
     WSADATA wsa{};
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-        std::cerr << "[UDP] WSAStartup failed: " << WSAGetLastError() << "\n";
+    if (WSAStartup(MAKEWORD(2,2), &wsa) != 0) {
+        std::cerr << "[UdpClient] WSAStartup failed\n";
         return false;
     }
 
-    sock_ = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (sock_ == INVALID_SOCKET) {
-        std::cerr << "[UDP] socket() failed: " << WSAGetLastError() << "\n";
-        WSACleanup();
-        return false;
+    SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) {
+        std::cerr << "[UdpClient] socket() failed\n";
+        WSACleanup(); return false;
     }
 
-    std::memset(&addr_, 0, sizeof(addr_));
-    addr_.sin_family = AF_INET;
-    addr_.sin_port   = htons(cfg_.target_port);
-    if (inet_pton(AF_INET, cfg_.target_ip.c_str(), &addr_.sin_addr) != 1) {
-        std::cerr << "[UDP] Invalid target IP: " << cfg_.target_ip << "\n";
-        closesocket(sock_);
-        sock_ = INVALID_SOCKET;
-        WSACleanup();
-        return false;
-    }
+    // Non-blocking, minimal buffer
+    DWORD nb = 1;
+    ioctlsocket(s, FIONBIO, &nb);
 
-    std::cout << "[UDP] Sending to " << cfg_.target_ip << ":" << cfg_.target_port << "\n";
+    int sndbuf = 4096;
+    setsockopt(s, SOL_SOCKET, SO_SNDBUF,
+               reinterpret_cast<const char*>(&sndbuf), sizeof(sndbuf));
+
+    sock_ = (uintptr_t)s;
+
+    std::cout << "[UdpClient] UDP → " << cfg_.remote_ip
+              << ":" << cfg_.remote_port << "\n";
     return true;
 }
 
-void UdpClient::close() {
-    if (sock_ != INVALID_SOCKET) {
-        closesocket(sock_);
-        sock_ = INVALID_SOCKET;
-        WSACleanup();
-    }
-}
+void UdpClient::obfuscate(SyncPacket& pkt) const {
+    uint8_t* b       = reinterpret_cast<uint8_t*>(&pkt);
+    uint8_t  base    = cfg_.base_key;
+    uint8_t  seq_lo  = b[1];   // seq low byte (plaintext, read before XOR)
 
-uint8_t UdpClient::xor_checksum(const uint8_t* data, int len) noexcept {
-    uint8_t x = 0;
-    for (int i = 0; i < len; ++i) x ^= data[i];
-    return x;
-}
+    // Byte 0: header — standard rolling key
+    b[0] ^= (base + 0 + seq_lo) & 0xFF;
 
-void UdpClient::xor_transform(uint8_t* data, int len) noexcept {
-    for (int i = 0; i < len; ++i)
-        data[i] ^= static_cast<uint8_t>((0x5A + i) & 0xFF);
+    // Bytes 1-2: seq — fixed keys so receiver can decode seq first
+    b[1] ^= (base ^ 0x11);
+    b[2] ^= (base ^ 0x22);
+
+    // Bytes 3-6: dx/dy — rolling key using seq_lo
+    for (int i = 3; i <= 6; ++i)
+        b[i] ^= (base + i + seq_lo) & 0xFF;
+
+    // Byte 7: flags
+    b[7] ^= (base + 7 + seq_lo) & 0xFF;
+
+    // Byte 8: checksum — fixed key
+    b[8] ^= (base ^ 0x33);
 }
 
 bool UdpClient::send(int16_t dx, int16_t dy, uint8_t flags) {
-    HidPacket pkt{};
-    pkt.header   = 0xA5;
-    pkt.dx       = dx;
-    pkt.dy       = dy;
-    pkt.flags    = flags;
-    pkt.checksum = xor_checksum(reinterpret_cast<uint8_t*>(&pkt), 6);  // over header..flags
+    SyncPacket pkt{};
+    pkt.header = 0xA5;
+    pkt.seq    = seq_++;
+    pkt.dx     = dx;
+    pkt.dy     = dy;
+    pkt.flags  = flags;
+
+    // Checksum over plaintext bytes 0-7
+    uint8_t chk = 0;
+    const uint8_t* raw = reinterpret_cast<const uint8_t*>(&pkt);
+    for (int i = 0; i < 8; ++i) chk ^= raw[i];
+    pkt.checksum = chk;
 
     if (cfg_.dry_run) return true;
 
-    xor_transform(reinterpret_cast<uint8_t*>(&pkt), sizeof(pkt));
+    obfuscate(pkt);
 
-    int n = sendto(sock_,
-                   reinterpret_cast<const char*>(&pkt), sizeof(pkt),
-                   0,
-                   reinterpret_cast<const sockaddr*>(&addr_), sizeof(addr_));
-    return n == static_cast<int>(sizeof(pkt));
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port   = htons(cfg_.remote_port);
+    inet_pton(AF_INET, cfg_.remote_ip.c_str(), &addr.sin_addr);
+
+    int sent = sendto((SOCKET)sock_,
+                      reinterpret_cast<const char*>(&pkt), sizeof(pkt), 0,
+                      reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
+    return sent == sizeof(pkt);
 }

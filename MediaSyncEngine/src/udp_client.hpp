@@ -1,55 +1,49 @@
 #pragma once
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <cstdint>
 #include <string>
+#include <cstdint>
 
-// 7-byte binary packet sent to the ESP32 over UDP.
-// Field layout (packed, little-endian):
-//   byte  0    : header magic 0xA5
-//   bytes 1-2  : dx  — signed 16-bit, pixels right of frame center
-//   bytes 3-4  : dy  — signed 16-bit, pixels below frame center
-//   byte  5    : flags — bit0=LMB, bit1=audio_event, bit2=pipeline_active
-//   byte  6    : checksum — XOR of plaintext bytes 0..5
-// All 7 bytes are then XOR-obfuscated with a fixed positional key (see below).
+// 9-byte SyncPacket layout (little-endian on wire after XOR obfuscation):
+//   [0]      header  = 0xA5
+//   [1-2]    seq     uint16_t  (little-endian)
+//   [3-4]    dx      int16_t
+//   [5-6]    dy      int16_t
+//   [7]      flags
+//   [8]      checksum
 #pragma pack(push, 1)
-struct HidPacket {
+struct SyncPacket {
     uint8_t  header;
+    uint16_t seq;
     int16_t  dx;
     int16_t  dy;
     uint8_t  flags;
     uint8_t  checksum;
 };
+static_assert(sizeof(SyncPacket) == 9, "SyncPacket must be 9 bytes");
 #pragma pack(pop)
-static_assert(sizeof(HidPacket) == 7, "HidPacket struct size mismatch");
+
+struct UdpConfig {
+    std::string remote_ip   = "192.168.4.1";
+    uint16_t    remote_port = 7788;
+    bool        dry_run     = true;
+    uint8_t     base_key    = 0x37;
+};
 
 class UdpClient {
 public:
-    struct Config {
-        std::string target_ip{"192.168.4.1"};
-        uint16_t    target_port{7788};
-        bool        dry_run{true};
-    };
-
-    explicit UdpClient(Config cfg);
+    explicit UdpClient(UdpConfig cfg);
     ~UdpClient();
 
-    bool open();
-    void close();
+    bool init();
+    bool send(int16_t dx, int16_t dy, uint8_t flags = 0);
 
-    // Returns true when the packet was sent (or dry_run is active).
-    bool send(int16_t dx, int16_t dy, uint8_t flags);
+    uint16_t seq() const { return seq_; }
 
 private:
-    // XOR of bytes data[0..len-1]
-    static uint8_t xor_checksum(const uint8_t* data, int len) noexcept;
-    // In-place fixed positional XOR obfuscation (self-inverse):
-    //   data[i] ^= (0x5A + i) & 0xFF
-    static void xor_transform(uint8_t* data, int len) noexcept;
+    UdpConfig cfg_;
+    uint16_t  seq_ = 0;
 
-    Config      cfg_;
-    SOCKET      sock_{INVALID_SOCKET};
-    sockaddr_in addr_{};
+    // Winsock socket handle stored as uintptr_t to avoid including winsock2.h in header
+    uintptr_t sock_ = ~0ULL;
+
+    void obfuscate(SyncPacket& pkt) const;
 };

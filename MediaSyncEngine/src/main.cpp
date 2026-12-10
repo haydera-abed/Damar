@@ -1,166 +1,190 @@
-#include <algorithm>
-#include <chrono>
-#include <fstream>
-#include <iomanip>
 #include <iostream>
+#include <fstream>
+#include <atomic>
+#include <chrono>
 #include <thread>
+#include <cmath>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <avrt.h>
+#pragma comment(lib, "avrt.lib")
 
 #include <nlohmann/json.hpp>
+#include <opencv2/opencv.hpp>
 
-#include "audio_monitor.hpp"
-#include "inference_engine.hpp"
-#include "udp_client.hpp"
 #include "video_source.hpp"
+#include "inference_engine.hpp"
+#include "motion_predictor.hpp"
+#include "audio_monitor.hpp"
+#include "udp_client.hpp"
 
 using json = nlohmann::json;
 
-static json load_config(const std::string& path) {
-    std::ifstream f(path);
-    if (!f.is_open()) throw std::runtime_error("Cannot open: " + path);
-    json j;
-    f >> j;
-    return j;
+static std::atomic<bool> g_running{ true };
+
+BOOL WINAPI ctrl_handler(DWORD ctrl) {
+    if (ctrl == CTRL_C_EVENT || ctrl == CTRL_CLOSE_EVENT) {
+        g_running = false;
+        return TRUE;
+    }
+    return FALSE;
 }
 
-// Keep the console alive on Ctrl+C so the last line is visible
-static std::atomic<bool> g_stop{false};
-BOOL WINAPI ctrl_handler(DWORD) { g_stop = true; return TRUE; }
-
-int main(int argc, char* argv[]) {
+int main() {
+    // ── Elevate process priority ──────────────────────────────────────────────
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     SetConsoleCtrlHandler(ctrl_handler, TRUE);
 
-    std::string cfg_path = (argc > 1) ? argv[1] : "config.json";
-
+    // ── Load config ───────────────────────────────────────────────────────────
     json cfg;
-    try {
-        cfg = load_config(cfg_path);
-    } catch (const std::exception& e) {
-        std::cerr << "[Main] Config error: " << e.what() << "\n";
-        return 1;
+    {
+        std::ifstream f("config.json");
+        if (!f) { std::cerr << "[main] config.json not found\n"; return 1; }
+        f >> cfg;
     }
 
     bool dry_run = cfg.value("dry_run", true);
 
-    std::cout << "========================================\n"
-              << "  MediaSyncEngine  |  "
-              << (dry_run ? "DRY-RUN (no packets sent)" : "LIVE") << "\n"
-              << "========================================\n\n";
+    // ── Video source ──────────────────────────────────────────────────────────
+    VideoConfig vcfg;
+    vcfg.camera_index = cfg.value("camera_index", 0);
+    vcfg.camera_name  = cfg.value("camera_name",  std::string("OBS Virtual Camera"));
+    vcfg.crop_size    = cfg.value("input_size",    640);
+    vcfg.target_fps   = cfg.value("target_fps",    60.0);
 
-    // ---- Video source -------------------------------------------------------
-    VideoSource::Config vs;
-    vs.camera_index = cfg.value("camera_index", 0);
-    vs.camera_name  = cfg.value("camera_name",  "OBS Virtual Camera");
-    vs.crop_size    = cfg.value("input_size",    640);
-    vs.target_fps   = cfg.value("target_fps",   60);
+    VideoSource vsrc(vcfg);
+    if (!vsrc.start()) { std::cerr << "[main] VideoSource failed\n"; return 1; }
 
-    VideoSource video(vs);
-    if (!video.open()) {
-        std::cerr << "[Main] VideoSource failed to open.\n";
-        return 1;
-    }
+    // ── Inference engine ─────────────────────────────────────────────────────
+    InferenceConfig icfg;
+    icfg.model_path           = cfg.value("model_path",            std::string("model.onnx"));
+    icfg.input_size           = cfg.value("input_size",            640);
+    icfg.confidence_threshold = cfg.value("confidence_threshold",  0.50f);
+    icfg.nms_iou_threshold    = cfg.value("nms_iou_threshold",     0.45f);
+    icfg.deadzone_px          = cfg.value("deadzone_px",           5.0f);
+    icfg.sensitivity          = cfg.value("sensitivity",           1.0f);
 
-    // ---- Inference engine ---------------------------------------------------
-    InferenceEngine::Config ie;
-    ie.model_path         = cfg.value("model_path",           "yolov8n-pose.onnx");
-    ie.input_size         = cfg.value("input_size",           640);
-    ie.conf_threshold     = cfg.value("confidence_threshold", 0.50f);
-    ie.nms_iou_threshold  = cfg.value("nms_iou_threshold",    0.45f);
-    ie.deadzone_px        = cfg.value("deadzone_px",          5.0f);
-    ie.sensitivity        = cfg.value("sensitivity",          1.0f);
-    ie.smoothing          = cfg.value("smoothing_factor",     0.35f);
+    InferenceEngine engine(icfg);
+    if (!engine.init()) { std::cerr << "[main] InferenceEngine failed\n"; return 1; }
 
-    InferenceEngine engine(ie);
-    if (!engine.load()) {
-        std::cerr << "[Main] InferenceEngine failed to load model.\n";
-        return 1;
-    }
+    // ── Motion predictor (Kalman) ─────────────────────────────────────────────
+    KalmanConfig kcfg;
+    kcfg.q_pos      = cfg.value("kalman_q_pos",      0.08f);
+    kcfg.q_vel      = cfg.value("kalman_q_vel",      0.80f);
+    kcfg.r_meas     = cfg.value("kalman_r_meas",     2.50f);
+    kcfg.latency_ms = cfg.value("kalman_latency_ms", 22.0f);
 
-    // ---- Audio monitor ------------------------------------------------------
-    AudioMonitor::Config am;
-    am.rms_threshold  = cfg.value("audio_threshold", 0.02f);
-    am.poll_interval_ms = cfg.value("audio_poll_ms", 10);
+    MotionPredictor predictor(kcfg);
 
-    AudioMonitor audio(am);
-    audio.start();  // non-fatal; logs its own error if WASAPI unavailable
+    // ── Audio monitor ─────────────────────────────────────────────────────────
+    AudioConfig acfg;
+    acfg.threshold_rms   = cfg.value("audio_threshold",      0.02f);
+    acfg.direction_ratio = cfg.value("audio_direction_ratio", 1.45f);
+    acfg.poll_interval_ms = cfg.value("audio_poll_ms",        10);
 
-    // ---- UDP client ---------------------------------------------------------
-    UdpClient::Config uc;
-    uc.target_ip   = cfg.value("udp_ip",   "192.168.4.1");
-    uc.target_port = cfg.value("udp_port", static_cast<uint16_t>(7788));
-    uc.dry_run     = dry_run;
+    AudioMonitor audio(acfg);
+    if (!audio.start()) std::cerr << "[main] AudioMonitor failed (non-fatal)\n";
 
-    UdpClient udp(uc);
-    if (!udp.open()) {
-        std::cerr << "[Main] UdpClient failed to open.\n";
-        return 1;
-    }
+    // ── UDP client ────────────────────────────────────────────────────────────
+    UdpConfig ucfg;
+    ucfg.remote_ip   = cfg.value("udp_ip",      std::string("192.168.4.1"));
+    ucfg.remote_port = cfg.value("udp_port",    (uint16_t)7788);
+    ucfg.dry_run     = dry_run;
+    ucfg.base_key    = (uint8_t)cfg.value("xor_base_key", 55);
 
-    // ---- Telemetry header ---------------------------------------------------
-    if (dry_run) {
-        std::cout
-            << std::left
-            << std::setw(7)  << "FPS"
-            << std::setw(9)  << "Cap ms"
-            << std::setw(11) << "Inf ms"
-            << std::setw(9)  << "dx"
-            << std::setw(9)  << "dy"
-            << std::setw(7)  << "conf"
-            << std::setw(7)  << "audio"
-            << "dets\n"
-            << std::string(68, '-') << "\n";
-    }
+    UdpClient udp(ucfg);
+    if (!udp.init()) { std::cerr << "[main] UdpClient failed\n"; return 1; }
 
-    // ---- Main loop ----------------------------------------------------------
-    uint64_t frame_n = 0;
-    while (!g_stop.load(std::memory_order_relaxed)) {
-        cv::Mat frame;
-        FrameTelemetry ft;
-        if (!video.read(frame, ft)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    // ── MMCSS for main inference thread ──────────────────────────────────────
+    DWORD task_idx = 0;
+    HANDLE mmcss   = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task_idx);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+
+    // ── Main loop ─────────────────────────────────────────────────────────────
+    cv::Mat      frame;
+    FrameTelemetry ftel;
+    uint64_t     loop_count = 0;
+    using Clock = std::chrono::steady_clock;
+    auto t_last_frame = Clock::now();
+
+    std::cout << "[main] Running"
+              << (dry_run ? " [dry_run]" : " [live]")
+              << " — Ctrl+C to stop\n";
+
+    while (g_running.load(std::memory_order_relaxed)) {
+        // Try to get the latest captured frame (non-blocking)
+        if (!vsrc.read(frame, ftel)) {
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
             continue;
         }
 
-        InferenceTelemetry it;
-        auto aim = engine.run(frame, it);
+        auto t0 = Clock::now();
+        double dt_s = std::chrono::duration<double>(t0 - t_last_frame).count();
+        t_last_frame = t0;
 
-        AudioEvent ae = audio.poll();
+        // Run inference
+        AimOffset offset = engine.run(frame.data, frame.cols, frame.rows);
 
-        int16_t dx = 0, dy = 0;
-        uint8_t flags = 0x04;  // bit2 = pipeline active
+        // Update Kalman filter
+        int16_t send_dx = 0, send_dy = 0;
+        uint8_t flags   = 0;
 
-        if (aim) {
-            dx = static_cast<int16_t>(
-                     std::clamp(aim->dx, -32767.f, 32767.f));
-            dy = static_cast<int16_t>(
-                     std::clamp(aim->dy, -32767.f, 32767.f));
+        if (offset.valid) {
+            // Convert frame-relative offset to absolute position estimate
+            float center = icfg.input_size * 0.5f;
+            float abs_x  = center + offset.dx;
+            float abs_y  = center + offset.dy;
+
+            predictor.update(abs_x, abs_y);
+
+            auto [pred_x, pred_y] = predictor.predict();
+
+            // Convert predicted absolute position back to delta from center
+            float pdx = pred_x - center;
+            float pdy = pred_y - center;
+
+            send_dx = static_cast<int16_t>(std::clamp(pdx, -32767.f, 32767.f));
+            send_dy = static_cast<int16_t>(std::clamp(pdy, -32767.f, 32767.f));
+            flags   = 0x01;  // target acquired
+        } else {
+            predictor.reset();
         }
-        if (ae.triggered) flags |= 0x02;  // bit1 = audio event
 
-        udp.send(dx, dy, flags);
-
-        // Print telemetry every 10 frames to avoid terminal flooding
-        if (dry_run && (frame_n % 10 == 0)) {
-            std::cout
-                << std::fixed << std::setprecision(1) << std::left
-                << std::setw(7)  << ft.fps_smooth
-                << std::setw(9)  << ft.capture_ms
-                << std::setw(11) << it.inference_ms
-                << std::setw(9)  << (aim ? aim->dx : 0.f)
-                << std::setw(9)  << (aim ? aim->dy : 0.f)
-                << std::setw(7)  << (aim ? aim->conf : 0.f)
-                << std::setw(7)  << (ae.triggered ? "YES" : "-")
-                << it.nms_count << "\n";
+        // Poll audio direction
+        AudioEvent aevt = audio.poll();
+        if (aevt.valid) {
+            uint8_t dir_bits = static_cast<uint8_t>(aevt.direction);
+            flags |= (dir_bits << 1);  // bits 1-2 carry direction
         }
-        ++frame_n;
+
+        // Send packet
+        udp.send(send_dx, send_dy, flags);
+
+        ++loop_count;
+
+        // Console telemetry in dry_run (every 30 frames)
+        if (dry_run && (loop_count % 30 == 0)) {
+            auto t1 = Clock::now();
+            double loop_ms = std::chrono::duration<double,std::milli>(t1 - t0).count();
+            std::cout << std::fixed
+                << "[telemetry] "
+                << "fps=" << std::setprecision(1) << ftel.fps_ema
+                << "  infer=" << std::setprecision(2) << engine.last_infer_ms() << "ms"
+                << "  kalman=" << (offset.valid ? "tracking" : "lost   ")
+                << "  dx=" << std::setprecision(1) << (float)send_dx
+                << "  dy=" << (float)send_dy
+                << "  conf=" << std::setprecision(2) << offset.conf
+                << "  audio=" << (aevt.valid ? std::to_string((int)aevt.direction) : "-")
+                << "  loop=" << std::setprecision(2) << loop_ms << "ms"
+                << "\n";
+        }
     }
 
-    std::cout << "\n[Main] Stopping…\n";
+    std::cout << "[main] Stopping…\n";
     audio.stop();
-    video.close();
-    udp.close();
+    vsrc.stop();
+    if (mmcss) AvRevertMmThreadCharacteristics(mmcss);
     return 0;
 }

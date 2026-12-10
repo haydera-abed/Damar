@@ -5,20 +5,29 @@
 #include <windows.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
-#include <wrl/client.h>
+#include <avrt.h>
+#pragma comment(lib, "avrt.lib")
 
 #include <cmath>
 #include <iostream>
+#include <chrono>
+#include <thread>
 
-using Microsoft::WRL::ComPtr;
+// WASAPI loopback — no COM headers needed beyond mmdeviceapi.h on Windows 10+
+// We use runtime COM init per thread (MTA).
 
-AudioMonitor::AudioMonitor(Config cfg) : cfg_(std::move(cfg)) {}
+static const IID   IID_IAudioClient        = __uuidof(IAudioClient);
+static const IID   IID_IAudioCaptureClient = __uuidof(IAudioCaptureClient);
+static const CLSID CLSID_MMDeviceEnumerator = __uuidof(MMDeviceEnumerator);
+static const IID   IID_IMMDeviceEnumerator  = __uuidof(IMMDeviceEnumerator);
+
+AudioMonitor::AudioMonitor(AudioConfig cfg) : cfg_(std::move(cfg)) {}
 
 AudioMonitor::~AudioMonitor() { stop(); }
 
 bool AudioMonitor::start() {
     running_ = true;
-    thread_  = std::thread(&AudioMonitor::loop, this);
+    thread_  = std::thread(&AudioMonitor::capture_loop, this);
     return true;
 }
 
@@ -28,102 +37,154 @@ void AudioMonitor::stop() {
 }
 
 AudioEvent AudioMonitor::poll() {
-    if (!evt_flag_.exchange(false)) return {};
+    uint32_t packed = evt_packed_.exchange(0, std::memory_order_acq_rel);
+    if (!(packed & 1u)) return {};   // valid bit clear
     AudioEvent e;
-    e.triggered = true;
-    e.intensity  = evt_intensity_.load(std::memory_order_relaxed);
-    int64_t ns  = evt_time_ns_.load(std::memory_order_relaxed);
-    e.timestamp  = std::chrono::steady_clock::time_point(std::chrono::nanoseconds(ns));
+    e.valid     = true;
+    e.direction = static_cast<AudioDirection>((packed >> 1) & 0x3);
+    e.intensity = evt_intensity_.load(std::memory_order_relaxed);
     return e;
 }
 
-void AudioMonitor::loop() {
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    const bool com_owned = SUCCEEDED(hr) || hr == RPC_E_CHANGED_MODE;
+void AudioMonitor::capture_loop() {
+    // MTA COM init for this background thread
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
-    auto die = [&](const char* msg) {
-        std::cerr << "[AudioMonitor] " << msg << " (hr=" << std::hex << hr << ")\n";
-        if (com_owned) CoUninitialize();
+    IMMDeviceEnumerator* enumerator = nullptr;
+    IMMDevice*           device     = nullptr;
+    IAudioClient*        client     = nullptr;
+    IAudioCaptureClient* capture    = nullptr;
+    WAVEFORMATEX*        pwfx       = nullptr;
+
+    auto cleanup = [&]{
+        if (capture)    capture->Release();
+        if (client)     client->Release();
+        if (device)     device->Release();
+        if (enumerator) enumerator->Release();
+        if (pwfx)       CoTaskMemFree(pwfx);
+        CoUninitialize();
     };
 
-    ComPtr<IMMDeviceEnumerator> enumerator;
-    hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
-                          IID_PPV_ARGS(&enumerator));
-    if (FAILED(hr)) { die("CoCreateInstance(MMDeviceEnumerator) failed"); return; }
-
-    ComPtr<IMMDevice> device;
-    hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
-    if (FAILED(hr)) { die("GetDefaultAudioEndpoint failed"); return; }
-
-    ComPtr<IAudioClient> audio_client;
-    hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                          reinterpret_cast<void**>(audio_client.GetAddressOf()));
-    if (FAILED(hr)) { die("IMMDevice::Activate failed"); return; }
-
-    WAVEFORMATEX* pwfx = nullptr;
-    hr = audio_client->GetMixFormat(&pwfx);
-    if (FAILED(hr)) { die("GetMixFormat failed"); return; }
-
-    const int    n_ch   = pwfx->nChannels;
-    const WORD   tag    = pwfx->wFormatTag;
-    const WORD   bits   = pwfx->wBitsPerSample;
-
-    // WASAPI mix format is almost always IEEE-float 32-bit.
-    // WAVE_FORMAT_EXTENSIBLE with SubFormat == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT also qualifies.
-    const bool is_float = (tag == WAVE_FORMAT_IEEE_FLOAT) ||
-                          (tag == WAVE_FORMAT_EXTENSIBLE && bits == 32);
-
-    // 20 ms buffer (100 ns per unit)
-    const REFERENCE_TIME buf_dur = 200000LL;
-    hr = audio_client->Initialize(AUDCLNT_SHAREMODE_SHARED,
-                                   AUDCLNT_STREAMFLAGS_LOOPBACK,
-                                   buf_dur, 0, pwfx, nullptr);
-    CoTaskMemFree(pwfx);
-
-    if (FAILED(hr)) { die("IAudioClient::Initialize failed"); return; }
-
-    ComPtr<IAudioCaptureClient> capture;
-    hr = audio_client->GetService(__uuidof(IAudioCaptureClient),
-                                   reinterpret_cast<void**>(capture.GetAddressOf()));
-    if (FAILED(hr)) { die("GetService(IAudioCaptureClient) failed"); return; }
-
-    hr = audio_client->Start();
-    if (FAILED(hr)) { die("IAudioClient::Start failed"); return; }
-
-    std::cout << "[AudioMonitor] WASAPI loopback started ("
-              << n_ch << " ch, " << (is_float ? "float32" : "other") << ")\n";
-
-    while (running_.load(std::memory_order_relaxed)) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(cfg_.poll_interval_ms));
-
-        UINT32 pkt_size = 0;
-        while (SUCCEEDED(capture->GetNextPacketSize(&pkt_size)) && pkt_size > 0) {
-            BYTE*  data   = nullptr;
-            UINT32 frames = 0;
-            DWORD  flags  = 0;
-            if (FAILED(capture->GetBuffer(&data, &frames, &flags, nullptr, nullptr)))
-                break;
-
-            if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT) && data && frames > 0 && is_float) {
-                const float* s     = reinterpret_cast<const float*>(data);
-                const int    total = static_cast<int>(frames) * n_ch;
-                float sum = 0.f;
-                for (int i = 0; i < total; ++i) sum += s[i] * s[i];
-                float rms = std::sqrt(sum / static_cast<float>(total));
-
-                if (rms > cfg_.rms_threshold) {
-                    evt_intensity_.store(rms, std::memory_order_relaxed);
-                    evt_time_ns_.store(
-                        std::chrono::duration_cast<std::chrono::nanoseconds>(
-                            std::chrono::steady_clock::now().time_since_epoch()).count(),
-                        std::memory_order_relaxed);
-                    evt_flag_.store(true, std::memory_order_release);
-                }
-            }
-            capture->ReleaseBuffer(frames);
-        }
+    if (FAILED(CoCreateInstance(CLSID_MMDeviceEnumerator, nullptr, CLSCTX_ALL,
+                                 IID_IMMDeviceEnumerator, (void**)&enumerator))) {
+        std::cerr << "[AudioMonitor] CoCreateInstance failed\n";
+        cleanup(); return;
     }
 
-    audio_client->Stop();
-    if (com_owned) CoUninitialize();
+    if (FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device))) {
+        std::cerr << "[AudioMonitor] GetDefaultAudioEndpoint failed\n";
+        cleanup(); return;
+    }
+
+    if (FAILED(device->Activate(IID_IAudioClient, CLSCTX_ALL, nullptr, (void**)&client))) {
+        std::cerr << "[AudioMonitor] IAudioClient Activate failed\n";
+        cleanup(); return;
+    }
+
+    if (FAILED(client->GetMixFormat(&pwfx))) {
+        std::cerr << "[AudioMonitor] GetMixFormat failed\n";
+        cleanup(); return;
+    }
+
+    // Loopback: AUDCLNT_STREAMFLAGS_LOOPBACK
+    REFERENCE_TIME buf_dur = 10000000LL; // 1 second in 100ns units
+    if (FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED,
+                                   AUDCLNT_STREAMFLAGS_LOOPBACK,
+                                   buf_dur, 0, pwfx, nullptr))) {
+        std::cerr << "[AudioMonitor] Initialize failed\n";
+        cleanup(); return;
+    }
+
+    if (FAILED(client->GetService(IID_IAudioCaptureClient, (void**)&capture))) {
+        std::cerr << "[AudioMonitor] GetService failed\n";
+        cleanup(); return;
+    }
+
+    client->Start();
+    std::cout << "[AudioMonitor] WASAPI loopback started ("
+              << pwfx->nChannels << "ch, "
+              << pwfx->nSamplesPerSec << " Hz)\n";
+
+    // Determine if format is float or int
+    bool is_float = (pwfx->wFormatTag == WAVE_FORMAT_IEEE_FLOAT) ||
+                    (pwfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
+                     reinterpret_cast<WAVEFORMATEXTENSIBLE*>(pwfx)->SubFormat ==
+                     KSDATAFORMAT_SUBTYPE_IEEE_FLOAT);
+
+    int nch = (int)pwfx->nChannels;
+
+    using Clock = std::chrono::steady_clock;
+    auto t_last = Clock::now();
+
+    while (running_.load(std::memory_order_relaxed)) {
+        UINT32   pkt_frames = 0;
+        BYTE*    data_ptr   = nullptr;
+        DWORD    flags      = 0;
+        UINT64   dev_pos    = 0, qpc_pos = 0;
+
+        // Accumulate RMS over poll_interval_ms
+        double sum_l = 0.0, sum_r = 0.0;
+        uint64_t n_l = 0, n_r = 0;
+
+        HRESULT hr;
+        while (SUCCEEDED(hr = capture->GetNextPacketSize(&pkt_frames)) && pkt_frames > 0) {
+            if (FAILED(capture->GetBuffer(&data_ptr, &pkt_frames, &flags, &dev_pos, &qpc_pos)))
+                break;
+            if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
+                if (is_float) {
+                    const float* samples = reinterpret_cast<const float*>(data_ptr);
+                    for (UINT32 i = 0; i < pkt_frames; ++i) {
+                        for (int c = 0; c < nch; ++c) {
+                            float s = samples[i * nch + c];
+                            if (c == 0 || nch == 1) { sum_l += (double)s*s; ++n_l; }
+                            if (c == 1 || nch == 1) { sum_r += (double)s*s; ++n_r; }
+                        }
+                    }
+                } else {
+                    // 16-bit PCM fallback
+                    const int16_t* samples = reinterpret_cast<const int16_t*>(data_ptr);
+                    const double inv32k = 1.0 / 32768.0;
+                    for (UINT32 i = 0; i < pkt_frames; ++i) {
+                        for (int c = 0; c < nch; ++c) {
+                            double s = samples[i * nch + c] * inv32k;
+                            if (c == 0 || nch == 1) { sum_l += s*s; ++n_l; }
+                            if (c == 1 || nch == 1) { sum_r += s*s; ++n_r; }
+                        }
+                    }
+                }
+            }
+            capture->ReleaseBuffer(pkt_frames);
+        }
+
+        auto now = Clock::now();
+        double elapsed_ms = std::chrono::duration<double,std::milli>(now - t_last).count();
+        if (elapsed_ms >= cfg_.poll_interval_ms) {
+            t_last = now;
+            if (n_l > 0 && n_r > 0) {
+                float rms_l = std::sqrt((float)(sum_l / n_l));
+                float rms_r = std::sqrt((float)(sum_r / n_r));
+                float rms_avg = (rms_l + rms_r) * 0.5f;
+
+                if (rms_avg >= cfg_.threshold_rms) {
+                    AudioDirection dir;
+                    float ratio = (rms_r > 1e-9f) ? (rms_l / rms_r) : 999.f;
+
+                    if      (ratio > cfg_.direction_ratio)         dir = AudioDirection::LEFT;
+                    else if (ratio < (1.f / cfg_.direction_ratio)) dir = AudioDirection::RIGHT;
+                    else                                           dir = AudioDirection::CENTER;
+
+                    // Pack: bit0=valid, bits1-2=direction
+                    uint32_t packed = 1u | ((uint32_t)dir << 1);
+                    evt_intensity_.store(rms_avg, std::memory_order_relaxed);
+                    evt_packed_.store(packed, std::memory_order_release);
+                }
+            }
+            sum_l = sum_r = 0.0; n_l = n_r = 0;
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    client->Stop();
+    cleanup();
 }

@@ -1,169 +1,212 @@
 # MediaSyncEngine — Setup Guide
 
-## 1. Export `yolov8n-pose.onnx`
+## 1. Export FP16 ONNX Model
 
-### Install Ultralytics
-```
-pip install ultralytics
-```
+If you have a `.tflite` model, first convert to ONNX then to FP16.
 
-### Export
-```python
+### From `yolov8n-pose_float32.tflite`
+
+```bash
+pip install ultralytics onnx onnxconverter-common onnxruntime
+
+# Option A — Export directly from Ultralytics (recommended)
+python - <<'EOF'
 from ultralytics import YOLO
+# Load from .tflite weights via re-export (use original .pt if available)
+model = YOLO("yolov8n-pose.pt")
+model.export(format="onnx", half=True, imgsz=640, opset=17)
+# Outputs: yolov8n-pose.onnx  (FP16 inputs/weights)
+EOF
 
-model = YOLO("yolov8n-pose.pt")          # ~6 MB download on first run
-model.export(
-    format   = "onnx",
-    imgsz    = 640,       # use 320 for lower latency / weaker GPU
-    opset    = 12,
-    simplify = True,
-    dynamic  = False,
-)
-# Output: yolov8n-pose.onnx  (~12 MB)
+# Option B — Convert FP32 ONNX to FP16
+python - <<'EOF'
+import onnx
+from onnxconverter_common import float16
+model = onnx.load("yolov8n-pose.onnx")
+model_fp16 = float16.convert_float_to_float16(model)
+onnx.save(model_fp16, "model.onnx")
+EOF
 ```
 
-Copy `yolov8n-pose.onnx` next to `mediasync.exe`, or point `config.json → model_path`
-to its full path.
+Place `model.onnx` in the same directory as `mediasync.exe` or update `config.json`.
 
 ---
 
-## 2. OBS Virtual Camera at 60 FPS
+## 2. OBS Virtual Camera — 60fps Center-Crop
 
-1. Open **OBS Studio**.
-2. **Settings → Video** → set *Common FPS Values* to **60**.
-3. Set *Base (Canvas) Resolution* and *Output (Scaled) Resolution* to your preferred
-   capture size (e.g. 1920×1080 — the app center-crops it to `input_size × input_size`).
-4. Add any source (Game Capture, Window Capture, etc.) to the OBS scene.
-5. **Tools → Virtual Camera → Start Virtual Camera**.
-6. Verify: open the Windows Camera app and select **OBS Virtual Camera**.
+1. Open OBS Studio → **Settings → Output**: set recording FPS to 60.
+2. In the main scene, add a **Display Capture** or **Game Capture** source.
+3. Right-click the source → **Filters** → **+** → **Crop/Pad**:
+   - Crop to a square region centered on your display (e.g., 1080×1080 from 1920×1080: Left=420, Right=420).
+4. Add a **Scale/Aspect Ratio** filter (if needed): 640×640.
+5. Click **Start Virtual Camera**.
 
-> **Tip:** To expose a specific window without the OBS canvas border, use
-> *Window Capture* as the OBS source and set the Output Resolution to match.
+`config.json` defaults: `"camera_name": "OBS Virtual Camera"`, `"input_size": 640`.
 
 ---
 
-## 3. Install Dependencies
+## 3. Build (Windows — MSVC x64 Release)
 
-### A — vcpkg (recommended)
+### Prerequisites
 
-```bat
-git clone https://github.com/microsoft/vcpkg C:\vcpkg
-C:\vcpkg\bootstrap-vcpkg.bat
-C:\vcpkg\vcpkg install opencv4[core,highgui,videoio]:x64-windows
-C:\vcpkg\vcpkg install nlohmann-json:x64-windows
+| Tool | Version |
+|------|---------|
+| Visual Studio 2022 | C++20, Desktop workload |
+| CMake | ≥ 3.21 |
+| vcpkg | latest (optional) |
+| ONNX Runtime | ≥ 1.17 with DirectML support |
+| OpenCV | ≥ 4.8 (prebuilt or vcpkg) |
+
+### Environment variables
+
+```cmd
+set ONNXRUNTIME_ROOT=C:\onnxruntime   # contains include\ and lib\
+set OpenCV_DIR=C:\opencv\build        # contains OpenCVConfig.cmake
 ```
 
-### B — ONNX Runtime DirectML (manual)
+### Build
 
-1. Go to <https://github.com/microsoft/onnxruntime/releases>
-2. Download the latest **`onnxruntime-win-x64-directml-*.zip`** package.
-3. Extract to `C:\onnxruntime-win-x64-directml-<version>\`
-4. Edit `CMakeLists.txt` → update `ONNXRUNTIME_ROOT_DIR` to match.
-
----
-
-## 4. Build (Release, x64)
-
-```bat
-cmake -B build ^
-      -DCMAKE_BUILD_TYPE=Release ^
-      -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake ^
-      -DVCPKG_TARGET_TRIPLET=x64-windows
-
+```cmd
+cd MediaSyncEngine
+cmake -B build -DCMAKE_BUILD_TYPE=Release -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ```
 
-The post-build step copies `onnxruntime.dll` and `DirectML.dll` next to the
-executable automatically.
+Output: `build\Release\mediasync.exe`
 
 ---
 
-## 5. Run in Dry-Run Mode (no ESP32 needed)
+## 4. `dry_run` Test (No ESP32 Required)
 
-`config.json` ships with `"dry_run": true`.
+`config.json` ships with `"dry_run": true`. In this mode:
 
-```bat
+- UDP packets are computed but **not sent** over the network.
+- Console telemetry prints every 30 frames.
+
+```cmd
 cd build\Release
 mediasync.exe
 ```
 
-Expected console output:
+Expected output:
 
 ```
-========================================
-  MediaSyncEngine  |  DRY-RUN (no packets sent)
-========================================
-
-[VideoSource] Opened: OBS Virtual Camera  res=1920x1080  fps=60
-[Inference]   DirectML execution provider active (GPU 0)
-[Inference]   Model: yolov8n-pose.onnx  input=640x640  I/O: images → output0
-[AudioMonitor] WASAPI loopback started (2 ch, float32)
-[UDP] Dry-run mode active — packets will be computed but not sent
-
-FPS    Cap ms   Inf ms     dx       dy       conf   audio  dets
---------------------------------------------------------------------
-58.9   2.1      14.3       -12.4    6.8      0.91   -      1
-59.1   2.0      13.8       -11.0    5.9      0.93   YES    1
-...
+[VideoSource] OBS Virtual Camera  640x640 @ 60 fps
+[InferenceEngine] DirectML EP enabled
+[InferenceEngine] Model loaded: model.onnx (FP16)
+[AudioMonitor] WASAPI loopback started (2ch, 48000 Hz)
+[UdpClient] dry_run mode — packets will not be sent
+[main] Running [dry_run] — Ctrl+C to stop
+[telemetry] fps=59.8  infer=5.14ms  kalman=tracking  dx=12.0  dy=-3.0  conf=0.87  audio=-  loop=6.1ms
 ```
 
 ---
 
-## 6. Flash the ESP32-S3 Firmware
+## 5. Live Mode
+
+Edit `config.json`:
+
+```json
+"dry_run": false,
+"udp_ip": "192.168.4.1"
+```
+
+Ensure the ESP32-S3 is powered and connected to the same WiFi (or acting as SoftAP).
+
+---
+
+## 6. Flash ESP32-S3 Firmware
 
 ### PlatformIO (recommended)
-```
+
+```bash
 cd firmware/esp32s3_hid
 pio run --target upload
 ```
 
+> **Important**: Set `ARDUINO_USB_MODE=0` in `platformio.ini` (already set).  
+> This enables Adafruit TinyUSB instead of the arduino-esp32 built-in USB stack, which is required for 1000Hz (`setPollInterval(1)`).
+
 ### Arduino IDE
-| Setting            | Value                              |
-|--------------------|------------------------------------|
-| Board              | ESP32S3 Dev Module                 |
-| USB Mode           | USB-OTG (Hardware CDC and JTAG)    |
-| USB CDC on Boot    | Disabled                           |
-| Upload Mode        | UART0 (for the initial flash only) |
 
-After the first UART flash, the native USB port acts as HID.
+1. Install **Adafruit TinyUSB Library** via Library Manager.
+2. Board: **ESP32-S3 Dev Module**.
+3. USB Mode: **TinyUSB** (Tools → USB Mode).
+4. Upload speed: 921600.
+5. Click **Upload**.
 
-### Customize USB VID/PID
-Open `esp32s3_hid.ino` and edit the four lines at the top:
+### WiFi credentials
+
+Edit the `#define` values in `esp32s3_hid.ino`:
+
 ```cpp
-#define USB_VID   0x046D   // your mouse VID (from Device Manager Hardware IDs)
-#define USB_PID   0xC548   // your mouse PID
-#define USB_MFG   "Logitech"
-#define USB_PROD  "USB Optical Mouse"
+#define WIFI_SSID  "YourSSID"
+#define WIFI_PASS  "YourPassword"
 ```
 
-### Wi-Fi
-- **Station mode** (default): fill in `WIFI_SSID` / `WIFI_PASSWORD`.
-- **SoftAP mode**: set `USE_SOFTAP 1` and join the `MediaSync-AP` network from the PC
-  (`config.json → udp_ip = "192.168.4.1"`).
+Or enable SoftAP (`USE_SOFTAP 1`) — the board creates `MediaSync` / `sync1234` and the host connects to it.
 
 ---
 
-## 7. Enable Live Mode
+## 7. Kalman & Performance Tuning
 
-1. Connect the ESP32-S3's **native USB port** to the PC.
-2. Wait for it to enumerate as the mouse VID/PID you configured.
-3. Edit `config.json`:
-   ```json
-   "udp_ip":  "192.168.x.x",   // ESP32's IP (or 192.168.4.1 for SoftAP)
-   "dry_run": false
-   ```
-4. Run `mediasync.exe`.
+| Parameter | Default | Effect |
+|-----------|---------|--------|
+| `kalman_q_pos` | 0.08 | Process noise for position — higher = faster tracking, more jitter |
+| `kalman_q_vel` | 0.80 | Process noise for velocity |
+| `kalman_r_meas` | 2.50 | Measurement noise — higher = smoother but laggier |
+| `kalman_latency_ms` | 22.0 | Pipeline latency to predict ahead for |
+| `deadzone_px` | 5.0 | Ignore offsets smaller than this |
+| `sensitivity` | 1.0 | Scale dx/dy before Kalman |
+| `audio_direction_ratio` | 1.45 | L/R RMS ratio threshold |
+| `xor_base_key` | 55 | UDP XOR obfuscation key — must match firmware |
+
+### ESP32-S3 HID tuning
+
+| Parameter | Default | Effect |
+|-----------|---------|--------|
+| `BEZ_STEPS` | 12 | Bezier curve steps per movement |
+| `KP_CTRL` | 0.72 | P-controller gain |
+| `JITTER_AMP` | 0.25 | LCG micro-jitter amplitude in pixels |
 
 ---
 
-## Tuning Reference
+## 8. Architecture Overview
 
-| `config.json` key      | Effect                                                   |
-|------------------------|----------------------------------------------------------|
-| `input_size`           | 320 = fast (≈5 ms GPU), 640 = accurate (≈15 ms GPU)     |
-| `confidence_threshold` | Lower = more detections, more false positives            |
-| `deadzone_px`          | Minimum offset before a move is sent                     |
-| `sensitivity`          | Multiplier applied to dx/dy before sending               |
-| `smoothing_factor`     | 0.0 = maximum smoothing, 1.0 = raw (no smoothing)        |
-| `audio_threshold`      | RMS level that triggers the audio flag                   |
-| `dry_run`              | true = console-only telemetry, no UDP traffic            |
+```
+OBS Virtual Camera
+        │  60fps, 640×640
+        ▼
+┌─────────────────────┐
+│   VideoSource        │  Lock-free triple-buffer (zero alloc per frame)
+│   (MMCSS Capture)   │  Dedicated capture thread
+└──────────┬──────────┘
+           │  cv::Mat (pre-allocated)
+           ▼
+┌─────────────────────┐
+│  InferenceEngine     │  ONNX Runtime + DirectML EP
+│  (MMCSS Pro Audio)  │  FP16/FP32 auto, IOBinding
+└──────────┬──────────┘
+           │  AimOffset {dx,dy,conf}
+           ▼
+┌─────────────────────┐
+│  MotionPredictor     │  2D Kalman [x,y,vx,vy]
+│  (latency comp.)    │  Predicts ahead by kalman_latency_ms
+└──────────┬──────────┘
+           │  predicted {dx,dy}
+           ▼
+┌─────────────────────┐    ┌──────────────────────┐
+│   UdpClient          │    │   AudioMonitor        │
+│  9-byte SyncPacket  │◄───│  WASAPI loopback       │
+│  Rolling XOR obfusc │    │  L/R RMS → direction  │
+└──────────┬──────────┘    └──────────────────────┘
+           │  UDP / WiFi
+           ▼
+┌─────────────────────┐
+│  ESP32-S3 Firmware  │  Adafruit TinyUSB 1000Hz
+│  Bezier+PID+jitter  │  esp_timer 1ms, sub-pixel accum
+└─────────────────────┘
+           │  USB HID
+           ▼
+        Host OS
+```
