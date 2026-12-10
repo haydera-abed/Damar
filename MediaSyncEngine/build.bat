@@ -106,7 +106,7 @@ echo.
 
 cmake -B "%BUILD_DIR%" ^
       -DCMAKE_BUILD_TYPE=Release ^
-      -G "Visual Studio 17 2022" -A x64 ^
+      -A x64 ^
       -DONNXRUNTIME_ROOT="%ONNXRUNTIME_ROOT%" ^
       -DOpenCV_DIR="%OpenCV_DIR%" ^
       "%~dp0"
